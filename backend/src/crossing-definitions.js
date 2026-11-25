@@ -116,6 +116,15 @@ function definitionProblems(def) {
       for (const t of before[slots[0]] || []) if (other.has(t)) problems.push(`schedule.tiplocsBefore: ${t} is on both sides`);
     }
   }
+  const st = sched.tiploc_station;
+  if (st !== undefined && typeof st !== 'string') {
+    const keys = isObj(st) ? Object.keys(st).filter(k => !isComment(k)) : [];
+    if (!isObj(st) || !keys.every(isSlot) || !keys.every(k => typeof st[k] === 'string')) {
+      problems.push(`schedule.tiploc_station must be a TIPLOC or { <direction slot>: TIPLOC }, is ${JSON.stringify(st)}`);
+    } else if (sched.stationSide !== undefined) {
+      problems.push('schedule.stationSide needs one station for both directions (schedule.tiploc_station a TIPLOC)');
+    }
+  }
   if (sched.stationSide !== undefined && !isSlot(sched.stationSide)) {
     problems.push(`schedule.stationSide must be a direction slot (${slots.join(', ')}), is ${JSON.stringify(sched.stationSide)}`);
   }
