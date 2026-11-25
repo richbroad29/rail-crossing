@@ -33,5 +33,12 @@ const cur = currentLogic({ directions: { up: {}, down: {} }, td: { area: 'BM' },
 check('current settings: engine class fast shows as passing, berths area-qualified',
   cur.up, { close: { stopping: { berth: 'BM:BH76', offset: 151 }, passing: { berth: 'BM:BH76', offset: 43 } }, leadSecs: 102, openLagSecs: { passenger: 22, freight: 36 } });
 
+// tools/logic-splits.js: the suggestion rule inside a group, and the score of a prediction.
+const { suggest, score } = require('../tools/logic-splits');
+const rowsS = Array.from({ length: 40 }, (_, i) => ({ x: new Map([[7, 100 + (i % 10)], [9, 30 + (i % 5)]]) }));
+check('suggest: the berth struck >= 60 s before in 95% (7), at its median; a late berth (9) is not eligible', suggest(rowsS), { b: 7, offset: 105, iqr: 5 });
+check('score: misses, early share, full 90 s warning, cover', score([{ x: new Map([[7, 100]]) }, { x: new Map([[7, 120]]) }, { x: new Map([[9, 50]]) }], () => ({ b: 7, offset: 110 })),
+  { n: 3, covered: 2 / 3, meanAbs: 10, full: 1 / 3, early: 0.5 });
+
 console.log();
 if (fail) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); } else console.log(`All ${pass} tests passed.`);
