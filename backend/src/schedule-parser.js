@@ -80,7 +80,10 @@ const MIDNIGHT_WRAP_THRESHOLD_MINS = 720;
 function analyseRoute(locations, crossingConfig) {
   const route = analyseSides(locations, crossingConfig, null);
   if (route.traverses || route.ambiguous) return route;
-  const station = crossingConfig.tiploc_station, side = crossingConfig.stationSide;
+  // Only a crossing with ONE station for both directions has a station-side rule (a per-direction map, below,
+  // names the station each direction's trains leave before crossing; none of them sits at the crossing).
+  const station = typeof crossingConfig.tiploc_station === 'string' ? crossingConfig.tiploc_station : null;
+  const side = crossingConfig.stationSide;
   if (!station || !side || !locations.length) return route;
   const ends = [locations[0].tiploc_code, locations[locations.length - 1].tiploc_code];
   if (!ends.includes(station)) return route;
@@ -332,6 +335,15 @@ function extractTrainFields(sched) {
 // made every one of them fall back to the wrong timing class.
 //
 // null is reserved for "not configured" — the only genuine don't-know.
+// The crossing's station for a direction. `schedule.tiploc_station` is one TIPLOC for both directions (Portslade:
+// the crossing is at the end of its platform), or a map { <direction slot>: TIPLOC } where each direction's trains
+// leave a different station just before the crossing (Yapton: up from Barnham, down from Ford).
+function stationFor(setting, direction) {
+  if (typeof setting === 'string') return setting;
+  if (setting && typeof setting === 'object') return setting[direction] || null;
+  return null;
+}
+
 function callsAt(locations, tiploc) {
   if (!tiploc) return null;
   for (const loc of locations) {
@@ -392,7 +404,7 @@ function buildLegEntry(fields, locations, schedCfg, leg) {
     // true/false when the schedule says whether it calls at the crossing station,
     // null when unknowable. Lets crossing-state classify a CIF train beyond the LDB
     // window instead of silently treating every CIF entry as non-stopping.
-    callsAtStation: callsAt(locations, schedCfg.tiploc_station),
+    callsAtStation: callsAt(locations, stationFor(schedCfg.tiploc_station, leg.direction)),
     // Whether it also calls at the station sitting INSIDE the approach berth
     // (schedule.tiploc_approach_call — Southwick, inside eastbound berth 0006).
     // That stop roughly doubles the approach-berth transit, so it selects which
@@ -758,5 +770,5 @@ async function applyUpdateExtract(updateFilePath, crossingsConfig, baseByCrossin
 module.exports = {
   parseScheduleFile, applyUpdateExtract, getLastParseStats,
   cifTimeToMins, minsToTimeStr,
-  analyseRoute, estimateCrossingTime, STP_RANKS
+  analyseRoute, estimateCrossingTime, STP_RANKS, stationFor
 };
