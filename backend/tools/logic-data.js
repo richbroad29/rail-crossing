@@ -150,15 +150,33 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
   const hi_ = h => { if (!hcIdx.has(h)) { hcIdx.set(h, hcs.length); hcs.push(h); } return hcIdx.get(h); };
   const dirs = spec.dirs;
   const counts = { closures: 0, noTrain: 0, trains: 0, byType: {}, linked: 0 };
+  // String tables for the features (ticket "Candidate splits"): timing points and timetable codes.
+  const tipIdx = new Map(), tiplocs = [], codeIdx = new Map(), codes = [];
+  const ti_ = x => { if (x == null) return -1; if (!tipIdx.has(x)) { tipIdx.set(x, tiplocs.length); tiplocs.push(x); } return tipIdx.get(x); };
+  const co_ = x => { if (x == null) return -1; if (!codeIdx.has(x)) { codeIdx.set(x, codes.length); codes.push(x); } return codeIdx.get(x); };
+  const routeSets = Object.fromEntries(dirs.map(d => [d, ((routes.directions || {})[d] || {}).routes ? routes.directions[d].routes.map(rt => new Set(rt.berths)) : []]));
   const trainRec = (r, c) => {
     const lk = cif ? link(cif, { descr: r.descr, dir: r.dir, t: r.t }) : null;
     if (lk) counts.linked++;
-    const type = typeOf(r.descr, lk, stationOf(seedOrDef, r.dir) || stationOf(def, r.dir));
+    const station = stationOf(seedOrDef, r.dir) || stationOf(def, r.dir);
+    const type = typeOf(r.descr, lk, station);
     counts.byType[`${r.dir} ${type}`] = (counts.byType[`${r.dir} ${type}`] || 0) + 1;
     const full = (pass.ended.get(r.entryId) || {}).path || [...r.seg, [r.toKey, r.t]];
-    const strikes = [];
-    for (const [key, t] of full) if (t >= c.start - BEFORE_MS && t <= c.end + AFTER_MS) strikes.push(bi(key), Math.round((t - c.start) / 1000));
-    return [dirs.indexOf(r.dir), TYPES.indexOf(type), hi_(r.descr), Math.round((r.t - c.start) / 1000), lk ? 1 : 0, ...strikes];
+    const strikes = [], keys = [];
+    for (const [key, t] of full) if (t >= c.start - BEFORE_MS && t <= c.end + AFTER_MS) { strikes.push(bi(key), Math.round((t - c.start) / 1000)); if (t <= r.t) keys.push(key); }
+    // Features a split could use, all known before the train reaches the crossing:
+    //   [routeIdx (learned route its strikes match best, -1 none), booked dwell s at the station before the crossing,
+    //    origin, destination (timing-point idx), power type, timing load (code idx), [calls within 30 min either side]]
+    let route = -1, best = 0;
+    routeSets[r.dir].forEach((set, i) => { let k = 0; for (const x of keys) if (set.has(x)) k++; if (k > best) { best = k; route = i; } });
+    let feat = [route, null, -1, -1, -1, -1, []];
+    if (lk) {
+      const st = station && lk.locs.find(l => l.tiploc === station);
+      const calls = lk.locs.filter(l => l.stop && Math.abs(l.ms - lk.xMs) <= 30 * 60e3 && l.tiploc !== station).map(l => ti_(l.tiploc));
+      feat = [route, st && st.stop ? st.dwellSecs : null, ti_(lk.locs[0].tiploc), ti_(lk.locs[lk.locs.length - 1].tiploc),
+        co_(lk.sched.power), co_(lk.sched.load), calls];
+    }
+    return { rec: [dirs.indexOf(r.dir), TYPES.indexOf(type), hi_(r.descr), Math.round((r.t - c.start) / 1000), lk ? 1 : 0, ...strikes], feat };
   };
   const out = [];
   let j = 0;
@@ -170,8 +188,8 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     if (!inside.length) { counts.noTrain++; out.push([Math.round(c.start / 1000), Math.round((c.end - c.start) / 1000), 0]); continue; }
     counts.trains += inside.length;
     const first = trainRec(inside[0], c);
-    const last = inside.length > 1 ? trainRec(inside[inside.length - 1], c) : 0;
-    out.push([Math.round(c.start / 1000), Math.round((c.end - c.start) / 1000), inside.length, first, last]);
+    const last = inside.length > 1 ? trainRec(inside[inside.length - 1], c) : null;
+    out.push([Math.round(c.start / 1000), Math.round((c.end - c.start) / 1000), inside.length, first.rec, last ? last.rec : 0, first.feat, last ? last.feat : 0]);
   }
 
   const dirInfo = dirs.map(d => {
@@ -189,8 +207,10 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     generated: { at: new Date().toISOString(), by: 'tools/logic-data.js', from, to, closuresFrom: closuresFile ? path.basename(closuresFile) : `barrier log ${barrier || (spec.barrier && spec.barrier.crossing)}`,
       timetable: cif ? path.basename(cifFile) : null, routes: path.basename(routesFile), definition: defPath ? path.basename(defPath) : null,
       strikesKept: { beforeStartSecs: BEFORE_MS / 1000, afterEndSecs: AFTER_MS / 1000 }, counts },
-    types: TYPES, dirs: dirInfo, berths, headcodes: hcs, current: currentLogic(def),
-    // closure: [startEpochSecs, durationSecs, nTrains, first, last|0]; train: [dirIdx, typeIdx, headcodeIdx,
+    types: TYPES, dirs: dirInfo, berths, headcodes: hcs, tiplocs, codes, current: currentLogic(def),
+    featureFields: ['route', 'bookedDwellSecs', 'origin', 'destination', 'power', 'timingLoad', 'callsWithin30min'],
+    // closure: [startEpochSecs, durationSecs, nTrains, first, last|0, firstFeatures, lastFeatures|0] (features: featureFields,
+    //   indices into tiplocs/codes, route into dirs[].routes); train: [dirIdx, typeIdx, headcodeIdx,
     //   clearSecs (its clear step, from the closure start), linked (1 = a timetable entry linked, 0 = none),
     //   berthIdx, secsFromStart, berthIdx, secsFromStart, ...]
     closures: out
