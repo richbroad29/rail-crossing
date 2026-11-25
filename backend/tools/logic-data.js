@@ -15,6 +15,7 @@
  *          [--logs DIR]          root holding td-all/, sclass/, td/ (default backend/data/logs)
  *          [--cif FILE]          a full CIF extract for train types (default: newest data/schedule/archive/cif-full-*)
  *          [--def FILE]          the definition whose current settings are shown (default <id>.json, else <id>.draft.json)
+ *          [--corpus FILE]       Network Rail CORPUS (default data/corpus/corpus-latest.json.gz): plain names for timing points
  *
  * Train types (map standing decision, 25 Nov), first that applies: test (headcode 1Q.., 3...); ecs and freight (timetable
  * category, else the headcode); stopping (booked to call at the station each direction leaves just before the crossing,
@@ -108,7 +109,19 @@ function currentLogic(def) {
   return out;
 }
 
-async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFile, configDir = path.join(ROOT, 'config', 'crossings') }) {
+// Plain names for timing points ("LTLHMPT" -> "Littlehampton"), from CORPUS, cleaned as the backend cleans them.
+function tiplocNames(corpusFile, tiplocs) {
+  const out = {};
+  if (!corpusFile || !fs.existsSync(corpusFile) || !tiplocs.length) return out;
+  const { _cleanDisplayName } = require('../src/corpus-fetcher');
+  const want = new Set(tiplocs);
+  const rows = JSON.parse(zlib.gunzipSync(fs.readFileSync(corpusFile)).toString()).TIPLOCDATA || [];
+  const title = x => x.toLowerCase().replace(/(^|[\s(\-\/&])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  for (const r of rows) if (want.has(r.TIPLOC) && !out[r.TIPLOC]) { const n = _cleanDisplayName(r.NLCDESC || ''); if (n) out[r.TIPLOC] = title(n); }
+  return out;
+}
+
+async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFile, corpusFile = path.join(ROOT, 'data', 'corpus', 'corpus-latest.json.gz'), configDir = path.join(ROOT, 'config', 'crossings') }) {
   const spec = loadSpec(id, configDir);
   const routesFile = path.join(configDir, `${id}.routes.json`);
   if (!fs.existsSync(routesFile)) throw new Error(`no learned routes: ${routesFile} (run tools/learn-routes.js first)`);
@@ -208,6 +221,7 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
       timetable: cif ? path.basename(cifFile) : null, routes: path.basename(routesFile), definition: defPath ? path.basename(defPath) : null,
       strikesKept: { beforeStartSecs: BEFORE_MS / 1000, afterEndSecs: AFTER_MS / 1000 }, counts },
     types: TYPES, dirs: dirInfo, berths, headcodes: hcs, tiplocs, codes, current: currentLogic(def),
+    tiplocNames: tiplocNames(corpusFile, [...tiplocs, ...dirInfo.map(d => d.station).filter(Boolean)]),
     featureFields: ['route', 'bookedDwellSecs', 'origin', 'destination', 'power', 'timingLoad', 'callsWithin30min'],
     // closure: [startEpochSecs, durationSecs, nTrains, first, last|0, firstFeatures, lastFeatures|0] (features: featureFields,
     //   indices into tiplocs/codes, route into dirs[].routes); train: [dirIdx, typeIdx, headcodeIdx,
@@ -223,7 +237,8 @@ async function main() {
   if (!id || !from || !to || !opt.out) { console.error('usage: node tools/logic-data.js <crossing> <from> <to> --out FILE [--barrier CODE | --closures FILE] [--logs DIR] [--cif FILE] [--def FILE]'); process.exit(2); }
   let cif = opt.cif || null;
   if (!cif) { const arch = path.join(ROOT, 'data', 'schedule', 'archive'); if (fs.existsSync(arch)) { const f = fs.readdirSync(arch).filter(x => /^cif-full-.*\.json\.gz$/.test(x)).sort().pop(); if (f) cif = path.join(arch, f); } }
-  const data = await build({ id, from, to, logs: opt.logs || path.join(ROOT, 'data', 'logs'), cifFile: cif, barrier: opt.barrier, closuresFile: opt.closures, defFile: opt.def });
+  const data = await build({ id, from, to, logs: opt.logs || path.join(ROOT, 'data', 'logs'), cifFile: cif, barrier: opt.barrier, closuresFile: opt.closures, defFile: opt.def,
+    ...(opt.corpus ? { corpusFile: opt.corpus } : {}) });
   fs.writeFileSync(opt.out, JSON.stringify(data));
   const c = data.generated.counts;
   console.log(`${id}: ${c.closures} closures (${c.noTrain} with no train), ${c.trains} trains (${c.linked} linked to the timetable), ${data.berths.length} berths, ${(fs.statSync(opt.out).size / 1e6).toFixed(1)} MB -> ${opt.out}`);
