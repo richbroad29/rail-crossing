@@ -37,7 +37,7 @@ const { compileRoutes } = require('./routes');
 const { linkEntries, entryKey } = require('./link');
 const ClosureTiming = require('./timing');
 const { trainTypeOf } = require('../train-type');
-const { parseLondonWallClock } = require('../time-utils');
+const { parseLondonWallClock, londonDateStamp } = require('../time-utils');
 const { FeedHealth, OUTAGE_MESSAGE } = require('./feed-health');
 const { stationFor } = require('../schedule-parser');
 
@@ -120,7 +120,14 @@ class BerthFirstEngine {
   // The board poll's cancelled services (design §5.5): a train the berths have whose stop at the crossing's station
   // is cancelled runs through it. Replaced on every poll, as the board itself is.
   updateLdbCancelled(services) { this.ldbCancelled = Array.isArray(services) ? services : []; }
-  updateScheduleTrains(trains) { this.scheduleLoaded = true; this.timing.updateScheduleTrains(trains || []); }
+  // Each entry is stamped with the London date it was parsed for (production parses, then loads, at once; an entry
+  // that already carries one keeps it), so its minutes are read from that date even after midnight (timing.js
+  // _scheduleTimeToDate, BERTH-FIRST 4).
+  updateScheduleTrains(trains) {
+    this.scheduleLoaded = true;
+    const day = londonDateStamp();
+    this.timing.updateScheduleTrains((trains || []).map(t => (t && !t.serviceDate ? { ...t, serviceDate: day } : t)));
+  }
 
   // Every berth event the listener emits (index.js / engines.js fan each out to every engine): the
   // tracker takes those of the routes' areas, the copied timing those of the crossing's own area.
