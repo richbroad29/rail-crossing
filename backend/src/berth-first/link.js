@@ -27,7 +27,7 @@ const TIE_MS = 2 * 60e3;         // two entries this close to each other in fit:
 
 const entryTime = (rec, kind) => {
   if (kind === 'ldb') { const d = new Date(rec.bestTime); return Number.isFinite(d.getTime()) ? d.getTime() : null; }
-  const d = londonMinsToDate(rec.estimatedCrossingMins);
+  const d = londonMinsToDate(rec.estimatedCrossingMins, rec.serviceDate);   // the date it was parsed for (timing.js BERTH-FIRST 4)
   return d ? d.getTime() : null;
 };
 
