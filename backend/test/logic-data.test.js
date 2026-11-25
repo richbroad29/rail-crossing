@@ -1,0 +1,37 @@
+'use strict';
+// tools/logic-data.js: closures from a decoded barrier log ("up" bit off .. "up" bit on), train types, current settings.
+const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
+const { closuresFromBarrier, typeOf, stationOf, currentLogic } = require('../tools/logic-data');
+let pass = 0, fail = 0;
+const check = (label, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${g}\n          expected: ${w}`); fail++; } };
+
+// A barrier log: one full closure, a phase from another crossing in between, then a closure cut off by the day's end.
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'logic-data-'));
+const ev = (feedTime, phase, crossing = 'YN') => JSON.stringify({ feedTime, phase, crossing });
+fs.writeFileSync(path.join(dir, 'barrier-2026-11-18.jsonl.gz'), zlib.gzipSync([
+  ev('2026-11-18T10:00:00.000Z', 'LOWER_START'), ev('2026-11-18T10:00:17.000Z', 'CLOSED'),
+  ev('2026-11-18T10:01:00.000Z', 'LOWER_START', 'XX'),
+  ev('2026-11-18T10:02:00.000Z', 'RAISE_START'), ev('2026-11-18T10:02:06.000Z', 'OPEN'),
+  ev('2026-11-18T23:59:50.000Z', 'LOWER_START')].join('\n')));
+const cl = closuresFromBarrier(dir, 'YN', ['2026-11-18']);
+check('one closure: lights on (up off) to fully up (up on); another crossing ignored; an unfinished one dropped',
+  cl.map(c => [new Date(c.start).toISOString(), new Date(c.end).toISOString()]), [['2026-11-18T10:00:00.000Z', '2026-11-18T10:02:06.000Z']]);
+fs.rmSync(dir, { recursive: true, force: true });
+
+const lk = (category, locs) => ({ sched: { category }, locs });
+check('test train by headcode, linked or not', [typeOf('1Q64', lk('OO', []), 'BRHM'), typeOf('3S93', null, 'BRHM')], ['test', 'test']);
+check('unlinked: empty stock and freight by headcode, passenger = none', [typeOf('5S94', null, 'BRHM'), typeOf('6O68', null, 'BRHM'), typeOf('2Z71', null, 'BRHM')], ['ecs', 'freight', 'none']);
+check('linked passenger: stops at the station = stopping, passes = passing',
+  [typeOf('1N05', lk('OO', [{ tiploc: 'BRHM', stop: true }]), 'BRHM'), typeOf('1C04', lk('OO', [{ tiploc: 'BRHM', stop: false }]), 'BRHM')], ['stopping', 'passing']);
+check('linked empty stock by category', typeOf('2Y99', lk('EE', []), 'BRHM'), 'ecs');
+check('station per direction: map, single, seed', [stationOf({ schedule: { tiploc_station: { up: 'BRHM', down: 'FORD' } } }, 'down'),
+  stationOf({ schedule: { tiploc_station: 'PSLDAWH' } }, 'east'), stationOf({ schedule: { before: { up: ['BRHM'] } } }, 'up')], ['FORD', 'PSLDAWH', 'BRHM']);
+const cur = currentLogic({ directions: { up: {}, down: {} }, td: { area: 'BM' }, timing: {
+  closeTrigger: { up: { classes: { stopping: { berth: 'BH76', offsetSecs: 151 }, fast: { berth: 'BH76', offsetSecs: 43 } }, crossingLeadSecs: 102 } },
+  openLagSecs: { up: { passenger: 22, freight: 36 } } } });
+check('current settings: engine class fast shows as passing, berths area-qualified',
+  cur.up, { close: { stopping: { berth: 'BM:BH76', offset: 151 }, passing: { berth: 'BM:BH76', offset: 43 } }, leadSecs: 102, openLagSecs: { passenger: 22, freight: 36 } });
+
+console.log();
+if (fail) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); } else console.log(`All ${pass} tests passed.`);
