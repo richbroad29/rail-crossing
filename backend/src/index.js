@@ -80,6 +80,9 @@ for (const [id, config] of Object.entries(crossingsConfig)) {
 // LDB polling loop
 async function pollAll() {
   for (const [id, config] of Object.entries(crossingsConfig)) {
+    // A crossing with no departure board (`ldb` absent: Yapton, whose trains leave Barnham and Ford, not a station
+    // at the crossing) is timed from its berths and timetable alone.
+    if (!config.ldb || !config.ldb.station) continue;
     try {
       const cancelled = [];
       const trains = await pollCrossing(id, config, auth, {

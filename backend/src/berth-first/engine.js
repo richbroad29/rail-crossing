@@ -39,6 +39,7 @@ const ClosureTiming = require('./timing');
 const { trainTypeOf } = require('../train-type');
 const { parseLondonWallClock } = require('../time-utils');
 const { FeedHealth, OUTAGE_MESSAGE } = require('./feed-health');
+const { stationFor } = require('../schedule-parser');
 
 const CROSSED_KEEP_MS = 10 * 60e3;     // a train is kept this long after its clear step (barrier-up lags are < 1 min)
 const STALL_DEFAULT_SECS = 300;        // a berth with too few trains for a measured stall threshold
@@ -342,7 +343,7 @@ class BerthFirstEngine {
   // The stations the timing's class rule reads (below) that this path shows the train running through.
   _ranThrough(d, path) {
     const sch = this.config.schedule || {};
-    const read = [sch.tiploc_approach_call, sch.tiploc_station].filter(Boolean);
+    const read = [sch.tiploc_approach_call, stationFor(sch.tiploc_station, d)].filter(Boolean);
     const all = read.length ? this.routes.ranThrough(d, path) : new Set();
     return new Set(read.filter(x => all.has(x)));
   }
@@ -364,11 +365,12 @@ class BerthFirstEngine {
     for (const m of kept) {
       const v = byId.get(m.bfId);
       const ran = new Set(v && v.dir === m.direction && v.ranThrough ? v.ranThrough : []);
-      if (sch.tiploc_station && this._stopCancelled(m)) { ran.add(sch.tiploc_station); m.stopCancelled = true; }
+      const station = stationFor(sch.tiploc_station, m.direction);
+      if (station && this._stopCancelled(m)) { ran.add(station); m.stopCancelled = true; }
       if (!ran.size) continue;
       m.ranThrough = [...ran];
       if (sch.tiploc_approach_call && ran.has(sch.tiploc_approach_call)) m.callsAtApproach = false;
-      if (sch.tiploc_station && ran.has(sch.tiploc_station)) { m.callsAtStation = false; m.runThroughStation = true; }
+      if (station && ran.has(station)) { m.callsAtStation = false; m.runThroughStation = true; }
     }
   }
 

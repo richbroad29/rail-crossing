@@ -163,7 +163,7 @@ function createApi(crossingStates, port = 3000, opts = {}) {
         }
         // Find crossing by station code
         const entry = Object.entries(crossingStates).find(([_, s]) =>
-          s.config.ldb.station === station
+          s.config.ldb && s.config.ldb.station === station
         );
         if (!entry) {
           res.writeHead(404);

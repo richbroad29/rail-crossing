@@ -56,6 +56,26 @@ const L = (tiploc, arr, dep, pas) => ({ tiploc_code: tiploc, record_identity: 'L
   check('calls both', by.BBB && by.BBB.callsAtApproach, true);
   check('passes Portslade (pass only) ⇒ does not call', by.CCC && by.CCC.callsAtStation, false);
 
+  // A station per direction (Yapton: no station at the crossing; up trains leave Barnham, down trains Ford).
+  const ycfg = { y: { name: 'Y', road: 'R', timing: {}, schedule: {
+    tiploc_station: { up: 'BRHM', down: 'FORD' },
+    tiplocsBefore: { up: ['BRHM'], down: ['FORD'] },
+    interpolation: { up: { from: 'BRHM', to: 'FORD', fraction: 0.5 }, down: { from: 'FORD', to: 'BRHM', fraction: 0.5 } } } } };
+  const yfile = path.join(os.tmpdir(), `cp-test-y-${process.pid}.json.gz`);
+  fs.writeFileSync(yfile, zlib.gzipSync([
+    sched('1U01', [L('BRHM','1000','1002'), L('FORD','1006','1007')]),          // up, calls Barnham
+    sched('1U02', [L('BRHM',null,null,'1000'), L('FORD','1004','1005')]),       // up, passes Barnham, calls Ford
+    sched('1D01', [L('FORD','1000','1001'), L('BRHM','1005','1007')]),          // down, calls Ford
+    sched('1D02', [L('FORD',null,null,'1000'), L('BRHM','1004','1006')]),       // down, passes Ford, calls Barnham
+  ].join('\n')));
+  const yout = await parseScheduleFile(yfile, ycfg);
+  const yby = Object.fromEntries((yout.y || []).map(t => [t.headcode, t]));
+  fs.unlinkSync(yfile);
+  check('per-direction station: up calls Barnham ⇒ stopping', yby['1U01'] && yby['1U01'].direction + ' ' + yby['1U01'].callsAtStation, 'up true');
+  check('per-direction station: up passes Barnham (calls Ford, the OTHER direction\'s station) ⇒ not stopping', yby['1U02'] && yby['1U02'].callsAtStation, false);
+  check('per-direction station: down calls Ford ⇒ stopping', yby['1D01'] && yby['1D01'].direction + ' ' + yby['1D01'].callsAtStation, 'down true');
+  check('per-direction station: down passes Ford (calls Barnham) ⇒ not stopping', yby['1D02'] && yby['1D02'].callsAtStation, false);
+
   console.log();
   if (fail > 0) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
   else { console.log(`All ${pass} tests passed.`); }
