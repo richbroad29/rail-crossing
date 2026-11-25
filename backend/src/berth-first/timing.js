@@ -26,6 +26,9 @@
 //   4. corrections to the copied rules, found in the shadow and proven by a 14-day page replay (Rich
 //      agreed each one; the live engine keeps the original until Portslade switches):
 //        - _coalesceOverlapping asks only the trains whose close is not held (25 Nov, two "Now" rows).
+//        - a timetable entry's minutes are read from the date it was parsed for (entry.serviceDate), not today
+//          (_scheduleTimeToDate), so yesterday's trains still to cross after midnight keep their time. An entry
+//          without a date behaves as the original.
 //
 const fs = require('fs');
 const path = require('path');
@@ -573,7 +576,7 @@ class CrossingState {
       if (!t.headcode) continue;
       const key = `${t.headcode}|${t.direction}`;
       if (!this.crossingsMade.has(key)) continue;
-      const est = this._scheduleTimeToDate(t.estimatedCrossingMins);
+      const est = this._scheduleTimeToDate(t.estimatedCrossingMins, t);
       if (!est) continue;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ t, ms: est.getTime() });
@@ -615,7 +618,7 @@ class CrossingState {
     for (const s of this.scheduleTrains) {
       if (s.direction !== direction) continue;
       if (t.uid ? s.uid !== t.uid : (!t.headcode || s.headcode !== t.headcode)) continue;
-      const est = this._scheduleTimeToDate(s.estimatedCrossingMins);
+      const est = this._scheduleTimeToDate(s.estimatedCrossingMins, s);
       if (!est) continue;
       const d = Math.abs(est.getTime() - boardMs);
       if (d > windowMs) continue;
@@ -972,7 +975,7 @@ class CrossingState {
       let best = null, bestD = Infinity;
       for (const s of cands) {
         if (!this.slots.includes(s.direction)) continue;
-        const est = this._scheduleTimeToDate(s.estimatedCrossingMins);
+        const est = this._scheduleTimeToDate(s.estimatedCrossingMins, s);
         const d = est && Number.isFinite(atMs) ? Math.abs(est.getTime() - atMs) : (cands.length === 1 ? 0 : Infinity);
         if (d < bestD) { bestD = d; best = s; }
       }
@@ -1097,7 +1100,7 @@ class CrossingState {
     }
 
     for (const t of this.scheduleTrains) {
-      const estTime = this._scheduleTimeToDate(t.estimatedCrossingMins);
+      const estTime = this._scheduleTimeToDate(t.estimatedCrossingMins, t);
       if (!estTime) continue;
       // BERTH-FIRST (3): a timetable entry the berths show approaching (or just crossed).
       const bfx = this.bf ? this.bf.entry(t, now) : null;
@@ -1308,8 +1311,13 @@ class CrossingState {
   }
 
   // Convert schedule minutes-since-midnight to Date for today (Europe/London wall-clock)
-  _scheduleTimeToDate(mins) {
-    return londonMinsToDate(mins);
+  // BERTH-FIRST (4): from the date the timetable entry was parsed for (entry.serviceDate, stamped by engine.js
+  // when the timetable is loaded), not today. The original counts from today, so after midnight every train of
+  // yesterday's timetable still to cross (minutes >= 1440) is placed 24 h late until the 04:00 reload: it drops
+  // off the forecast and its berths can no longer link it (Yapton 18 Nov 00:12, 2S97: timed only from BH72,
+  // the barrier down 82 s with the page clear). An entry without a date keeps the original behaviour.
+  _scheduleTimeToDate(mins, entry) {
+    return londonMinsToDate(mins, entry && entry.serviceDate);
   }
 
   // Nominal "entered TD area LA → crossing" transit for a direction, in ms.
@@ -1363,7 +1371,7 @@ class CrossingState {
       const cands = this.scheduleTrains.filter(s => s.callsAtApproach != null && s.headcode === t.headcode);
       let best = null, bestD = Infinity;
       for (const s of cands) {
-        const est = this._scheduleTimeToDate(s.estimatedCrossingMins);
+        const est = this._scheduleTimeToDate(s.estimatedCrossingMins, s);
         const d = est && Number.isFinite(atMs) ? Math.abs(est.getTime() - atMs) : (cands.length === 1 ? 0 : Infinity);
         if (d < bestD) { bestD = d; best = s; }
       }
@@ -3034,7 +3042,7 @@ class CrossingState {
       trainSources: {
         ldb: this.ldbTrains.length,
         cif: this.scheduleTrains.filter(t => {
-          const est = this._scheduleTimeToDate(t.estimatedCrossingMins);
+          const est = this._scheduleTimeToDate(t.estimatedCrossingMins, t);
           return est && est > now;
         }).length
       },

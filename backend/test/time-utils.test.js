@@ -158,6 +158,18 @@ console.log('\nserviceDayStamp\n');
   check('spring change: 00:59 UTC = 00:59 GMT the previous day', sd('2027-03-28T00:59:00Z'), '2027-03-27');
 }
 
+// ---- londonMinsToDate from a given date (a timetable parsed for that day, read after midnight) ----
+console.log('\nlondonMinsToDate(mins, baseStamp)\n');
+{
+  const d = londonMinsToDate(1446.75, '2026-11-17');       // yesterday's 24:06:45 (rounds to 24:07), GMT
+  check('1446.75 from 2026-11-17 = 2026-11-18 00:07 London', d && d.toISOString(), '2026-11-18T00:07:00.000Z');
+  const e = londonMinsToDate(1446.75, '2026-07-17');       // BST: 00:07 London = 23:07 UTC the day before
+  check('1446.75 from 2026-07-17 (BST) = 2026-07-18 00:07 London', e && e.toISOString(), '2026-07-17T23:07:00.000Z');
+  const f = londonMinsToDate(600);
+  const g = londonMinsToDate(600, londonDateStamp());
+  check('no date = today (unchanged behaviour)', f && g && f.getTime() === g.getTime(), true);
+}
+
 // ---- Summary ----
 console.log();
 if (fail > 0) {

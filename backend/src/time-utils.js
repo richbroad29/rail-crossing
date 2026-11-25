@@ -77,7 +77,10 @@ function shiftDateStamp(stamp, days) {
  * the date stamp accordingly (negative mins → a previous day, handled the same
  * way via floor division).
  */
-function londonMinsToDate(mins) {
+// `baseStamp` ("YYYY-MM-DD", optional): the London date the minutes count from. Absent = today, the original
+// behaviour. A timetable parsed for one day and still in use after midnight must pass ITS day, or its
+// post-midnight trains (minutes >= 1440) land a day late (berth-first timing, 2026-11-25).
+function londonMinsToDate(mins, baseStamp) {
   if (mins === null || mins === undefined) return null;
   // Round to whole minutes first so a fractional (interpolated half-minute)
   // input can never produce mm = "60".
@@ -88,7 +91,7 @@ function londonMinsToDate(mins) {
   const mi = within % 60;
   const hh = String(h).padStart(2, '0');
   const mm = String(mi).padStart(2, '0');
-  const dateStamp = shiftDateStamp(londonDateStamp(), dayOffset);
+  const dateStamp = shiftDateStamp(baseStamp || londonDateStamp(), dayOffset);
   return parseLondonWallClock(`${dateStamp}T${hh}:${mm}:00`);
 }
 
