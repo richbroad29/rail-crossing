@@ -1,0 +1,243 @@
+{
+  "_comment": "DRAFT definition of Yapton (crossing #2, berth-first v1, docs/berth-first-design.md §10.1). Not loaded by the backend: a dotted file name is not a definition (crossing-definitions ID_RE), because berth-first cannot serve a page until the page phase (~12 Dec). The Yapton replay harness reads it directly. Rename to yapton.json, with engine berth-first, when berth-first can serve. Timings are measured against Yapton's REAL barrier (S-Class BM byte 09, logs/sclass/barrier-*), 146 days 2026-06-23..11-20 except 23-27 Sep: 28,417 barrier episodes, the first train to make a clear step in each linked to the 19 Nov full timetable (permanent schedules for earlier days). Scripts and outputs: ~/rc-data/yapton/ (episodes.js, linkcif.js, anchors.js, rules.js). 'Closed' = barrier starts lowering (raised bit off; the lights start a few seconds earlier, unseen in the feed) to barrier fully up (raised bit on); Portslade's is red lights to booms up.",
+  "name": "Yapton Level Crossing",
+  "road": "Yapton Lane",
+  "crossingNumber": 1939,
+  "crossingType": "MCB-CCTV",
+  "_comment_directions": "up = eastbound, Barnham -> Ford (towards Worthing, Brighton, London); down = westbound, Ford -> Barnham (towards Bognor Regis, Chichester, Portsmouth, Southampton). No station at the crossing: each direction's trains leave a station about 2 km before it (Barnham up, Ford down), so boardTime is departure in both. There is no board poll (no ldb block): the timing runs from the berths and the timetable.",
+  "directions": {
+    "up": {
+      "line": "up",
+      "boardTime": "departure",
+      "placesBeyond": [
+        "Ford",
+        "Arundel",
+        "Littlehampton",
+        "Angmering",
+        "Worthing",
+        "Shoreham-by-Sea",
+        "Hove",
+        "Brighton",
+        "Horsham",
+        "Crawley",
+        "Gatwick Airport",
+        "London Victoria",
+        "London Bridge"
+      ]
+    },
+    "down": {
+      "line": "down",
+      "boardTime": "departure",
+      "placesBeyond": [
+        "Barnham",
+        "Bognor Regis",
+        "Chichester",
+        "Bosham",
+        "Emsworth",
+        "Havant",
+        "Portsmouth Harbour",
+        "Portsmouth & Southsea",
+        "Fareham",
+        "Southampton Central"
+      ]
+    }
+  },
+  "td": {
+    "area": "BM",
+    "_comment_chain": "approachChain: the berths in towards the crossing, nearest last, ending at the clear step's from-berth, from the learned routes (yapton.routes.json up-1, down-1). Down lists the Littlehampton branch (A036, A034, A009) as well, before A007: the timing records a strike only on a chain berth, and down ECS anchor on A034. Up trains from Barnham's Bognor platform (BH20 -> BH74, ~2.6 a day) never strike BH76 and fall to the backstop.",
+    "up": {
+      "classRule": "stopping",
+      "approach": {
+        "from": "BH76",
+        "to": "BH74"
+      },
+      "clear": {
+        "from": "BH72",
+        "to": "AR12"
+      },
+      "approachChain": [
+        "C110",
+        "C108",
+        "C106",
+        "C104",
+        "C102",
+        "C096",
+        "C094",
+        "C090",
+        "C086",
+        "CC84",
+        "BH82",
+        "BH80",
+        "BH78",
+        "BH76",
+        "BH74",
+        "BH72"
+      ]
+    },
+    "down": {
+      "classRule": "stopping",
+      "approach": {
+        "from": "BH71",
+        "to": "BH73"
+      },
+      "clear": {
+        "from": "BH73",
+        "to": "BH75"
+      },
+      "approachChain": [
+        "H987",
+        "H989",
+        "A001",
+        "A003",
+        "A005",
+        "A036",
+        "A034",
+        "A009",
+        "A007",
+        "BH71",
+        "BH73"
+      ]
+    }
+  },
+  "schedule": {
+    "_comment": "tiploc_station per direction: the station each direction's trains leave just before the crossing, read for the 'stopping' class (calls there) and the run-through test. No timing point lies between Barnham and Ford, so every train crossing Yapton passes both.",
+    "tiploc_station": {
+      "up": "BRHM",
+      "down": "FORD"
+    },
+    "tiplocsBefore": {
+      "up": [
+        "BRHM"
+      ],
+      "down": [
+        "FORD"
+      ]
+    },
+    "interpolation": {
+      "_comment": "GUESS: the crossing is about midway (2.2 km from Barnham, 2.1 km from Ford by map). Used only before a train is on the berths.",
+      "up": {
+        "from": "BRHM",
+        "to": "FORD",
+        "fraction": 0.5
+      },
+      "down": {
+        "from": "FORD",
+        "to": "BRHM",
+        "fraction": 0.5
+      }
+    }
+  },
+  "timing": {
+    "_comment": "Close = the class's anchor strike + offsetSecs (the copied Portslade rule). Offset = median of (barrier starts lowering - the first crossing train's step into the anchor berth). A rule on the booked departure, max(dep + a, arrival + b), was tried and is no better: up stopping mean |error| 52 s strike vs 47 s departure, down stopping 43 vs 43 (rules.js). The spread (middle half about +-33 s) is the signaller's discretion: nothing on the berths or timetable predicts it better.",
+    "closeBefore": {
+      "up": 1.7,
+      "down": 1.9
+    },
+    "openAfter": {
+      "up": 0.4,
+      "down": 0.4
+    },
+    "openAfterSecs": {
+      "_comment": "bestTime + these when no clear step yet: the open lag below (no board, so stationAnchored is never used; set equal).",
+      "crossingAnchored": {
+        "up": 22,
+        "down": 21
+      },
+      "stationAnchored": {
+        "up": 22,
+        "down": 21
+      }
+    },
+    "openLagSecs": {
+      "_comment": "Barrier fully up - the last train's clear step, last train of each closure. up passenger/ecs n=14,369 p5 20 p50 22 p95 28; up freight n=90 p50 36; down passenger/ecs n=13,817 p5 19 p50 21 p95 27; down freight n=88 p50 36.",
+      "up": {
+        "passenger": 22,
+        "freight": 36
+      },
+      "down": {
+        "passenger": 21,
+        "freight": 36
+      }
+    },
+    "closeTrigger": {
+      "up": {
+        "_comment": "crossingLeadSecs = median (clear step - barrier starts lowering), up stopping n=12,119 (p25 86, p75 135); used before the anchor strike. safetyNetSecs = the backstop for a train that never strikes its anchor (bestTime - this), clamped to the predicted close.",
+        "classes": {
+          "stopping": {
+            "berth": "BH76",
+            "offsetSecs": 151,
+            "_measured": "Barnham up platform. n=11,710, offset p5 69 p25 117 p50 151 p75 184 p95 261. 83 a day"
+          },
+          "fast": {
+            "berth": "BH76",
+            "offsetSecs": 43,
+            "_measured": "GUESS-level: n=12 passenger trains with < 45 s in BH76 (none linked as booked to pass Barnham); p25 25 p50 43 p75 75. Also every train with no timetable entry (berths-only: callsAtStation unknown), ~8 a day in the window, which behave as stoppers (BH76 + 134): they close ~90 s early (safe side)"
+          },
+          "freight": {
+            "berth": "BH76",
+            "offsetSecs": 27,
+            "_measured": "n=55, p25 13 p50 27 p75 58. 0.4 a day"
+          },
+          "ecs": {
+            "berth": "BH76",
+            "offsetSecs": 88,
+            "_measured": "n=663, p25 47 p50 88 p75 115. 5.5 a day"
+          }
+        },
+        "crossingLeadSecs": 102,
+        "minAfterStrikeSecs": 10,
+        "safetyNetSecs": 100
+      },
+      "down": {
+        "_comment": "crossingLeadSecs = median (clear step - barrier starts lowering) over stopping and fast (n=8,255 at 122, n=3,363 at 92), weighted.",
+        "classes": {
+          "stopping": {
+            "berth": "BH71",
+            "offsetSecs": 79,
+            "_measured": "Ford down platform. n=8,243, offset p5 8 p25 52 p50 79 p75 114 p95 186. 56 a day"
+          },
+          "fast": {
+            "berth": "BH71",
+            "offsetSecs": 38,
+            "_measured": "booked to pass Ford: n=3,363, p5 -40 p25 -11 p50 38 p75 83 p95 138 (64 s through BH71; the lowering is the signaller's choice, no earlier berth is tighter: A007 IQR 117). 23 a day"
+          },
+          "freight": {
+            "berth": "BH71",
+            "offsetSecs": 55,
+            "_measured": "n=88, p25 12 p50 55 p75 100. 0.7 a day"
+          },
+          "ecs": {
+            "berth": "A034",
+            "offsetSecs": 58,
+            "_measured": "from the Littlehampton branch (A036 > A034 > A009 > BH71): n=800 of 943, p25 27 p50 58 p75 116. BH71 would be -14 s (infeasible). 6.5 a day"
+          }
+        },
+        "crossingLeadSecs": 113,
+        "minAfterStrikeSecs": 10,
+        "safetyNetSecs": 110
+      }
+    },
+    "mergeOppositeMaxGapSecs": 20
+  },
+  "live": {
+    "ttlSecs": 240
+  },
+  "presentation": {
+    "listed": false,
+    "appName": "Yapton Crossing",
+    "appShortName": "Crossing",
+    "stationName": "Yapton",
+    "directions": {
+      "up": {
+        "arrow": "→",
+        "marker": "▶",
+        "colour": "#38BDF8"
+      },
+      "down": {
+        "arrow": "←",
+        "marker": "◀",
+        "colour": "#FB923C"
+      }
+    }
+  }
+}
