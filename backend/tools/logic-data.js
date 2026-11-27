@@ -179,15 +179,16 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     for (const [key, t] of full) if (t >= c.start - BEFORE_MS && t <= c.end + AFTER_MS) { strikes.push(bi(key), Math.round((t - c.start) / 1000)); if (t <= r.t) keys.push(key); }
     // Features a split could use, all known before the train reaches the crossing:
     //   [routeIdx (learned route its strikes match best, -1 none), booked dwell s at the station before the crossing,
-    //    origin, destination (timing-point idx), power type, timing load (code idx), [calls within 30 min either side]]
+    //    origin, destination (timing-point idx), power type, timing load (code idx), [calls within 30 min either side],
+    //    the timing point booked just before that station (the line it comes in on), its booked platform there (code idx)]
     let route = -1, best = 0;
     routeSets[r.dir].forEach((set, i) => { let k = 0; for (const x of keys) if (set.has(x)) k++; if (k > best) { best = k; route = i; } });
-    let feat = [route, null, -1, -1, -1, -1, []];
+    let feat = [route, null, -1, -1, -1, -1, [], -1, -1];
     if (lk) {
-      const st = station && lk.locs.find(l => l.tiploc === station);
+      const si = station ? lk.locs.findIndex(l => l.tiploc === station) : -1, st = si >= 0 ? lk.locs[si] : null;
       const calls = lk.locs.filter(l => l.stop && Math.abs(l.ms - lk.xMs) <= 30 * 60e3 && l.tiploc !== station).map(l => ti_(l.tiploc));
       feat = [route, st && st.stop ? st.dwellSecs : null, ti_(lk.locs[0].tiploc), ti_(lk.locs[lk.locs.length - 1].tiploc),
-        co_(lk.sched.power), co_(lk.sched.load), calls];
+        co_(lk.sched.power), co_(lk.sched.load), calls, si > 0 ? ti_(lk.locs[si - 1].tiploc) : -1, st && st.platform ? co_(`P${st.platform}`) : -1];
     }
     return { rec: [dirs.indexOf(r.dir), TYPES.indexOf(type), hi_(r.descr), Math.round((r.t - c.start) / 1000), lk ? 1 : 0, ...strikes], feat };
   };
@@ -222,7 +223,7 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
       strikesKept: { beforeStartSecs: BEFORE_MS / 1000, afterEndSecs: AFTER_MS / 1000 }, counts },
     types: TYPES, dirs: dirInfo, berths, headcodes: hcs, tiplocs, codes, current: currentLogic(def),
     tiplocNames: tiplocNames(corpusFile, [...tiplocs, ...dirInfo.map(d => d.station).filter(Boolean)]),
-    featureFields: ['route', 'bookedDwellSecs', 'origin', 'destination', 'power', 'timingLoad', 'callsWithin30min'],
+    featureFields: ['route', 'bookedDwellSecs', 'origin', 'destination', 'power', 'timingLoad', 'callsWithin30min', 'comesInFrom', 'platform'],
     // closure: [startEpochSecs, durationSecs, nTrains, first, last|0, firstFeatures, lastFeatures|0] (features: featureFields,
     //   indices into tiplocs/codes, route into dirs[].routes); train: [dirIdx, typeIdx, headcodeIdx,
     //   clearSecs (its clear step, from the closure start), linked (1 = a timetable entry linked, 0 = none),
