@@ -71,7 +71,7 @@ async function loadCif(file, { point, before }) {
       m += add; prev = m;
       // Booked arrival and departure too (same midnight unwrap), for the dwell at a calling point.
       const unwrap = x => (x === null ? null : (x + add < m - 360 ? x + add + 1440 : x + add));
-      locs.push({ tiploc: L.tiploc_code, mins: m, stop: !L.pass, arr: unwrap(cifMins(L.arrival)), dep: unwrap(cifMins(L.departure)) });
+      locs.push({ tiploc: L.tiploc_code, mins: m, stop: !L.pass, arr: unwrap(cifMins(L.arrival)), dep: unwrap(cifMins(L.departure)), platform: L.platform || null });
     }
     const sched = { ...base, headcode: seg.signalling_id, category: seg.CIF_train_category, power: seg.CIF_power_type || null,
       load: seg.CIF_timing_load || null, locs };
@@ -150,7 +150,7 @@ function link(cif, { descr, dir, t }) {
   return {
     sched: f.s, date: f.date, xMs: f.xMs, lateSecs: f.late,
     locs: f.s.locs.map(l => ({ tiploc: l.tiploc, ms: minsToMs(f.date, l.mins), stop: l.stop, mins: l.mins,
-      dwellSecs: l.arr != null && l.dep != null ? Math.round((l.dep - l.arr) * 60) : null }))
+      dwellSecs: l.arr != null && l.dep != null ? Math.round((l.dep - l.arr) * 60) : null, platform: l.platform || null }))
   };
 }
 
