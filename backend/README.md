@@ -92,3 +92,14 @@ Every log is kept **120 days** (`src/retention.js`, one policy for all of them) 
 deleted; copy anything wanted for longer to the Mac first (`~/rc-data/archive`). Days before today are
 gzipped: the daily app log, TRUST, VSTP, national C-Class and S-Class the next morning, the TD berth logs
 after 7 days. Read them with `zcat -f` / `zgrep`, and glob `*.jsonl*` so both forms match.
+
+The server's system journal (`journalctl`: crashes, error output, restarts) follows the same 120 days,
+with a 2 GB ceiling. It is a server setting, not code — `/etc/systemd/journald.conf.d/retention.conf`:
+
+```
+[Journal]
+MaxRetentionSec=120day
+SystemMaxUse=2G
+```
+
+then `sudo systemctl restart systemd-journald`. If the number in `src/retention.js` changes, change it here too.
