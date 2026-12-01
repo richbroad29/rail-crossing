@@ -16,6 +16,8 @@
  *          [--cif FILE]          a full CIF extract for train types (default: newest data/schedule/archive/cif-full-*)
  *          [--def FILE]          the definition whose current settings are shown (default <id>.json, else <id>.draft.json)
  *          [--corpus FILE]       Network Rail CORPUS (default data/corpus/corpus-latest.json.gz): plain names for timing points
+ *          [--holidays FILE]     GOV.UK bank-holidays.json: England and Wales bank holidays in the window
+ *          [--ctx FILE]          also write the per-strike context file (other trains around each strike; grouping rules)
  *
  * Train types (map standing decision, 25 Nov), first that applies: test (headcode 1Q.., 3...); ecs and freight (timetable
  * category, else the headcode); stopping (booked to call at the station each direction leaves just before the crossing,
@@ -90,6 +92,49 @@ function typeOf(descr, lk, station) {
   return loc && loc.stop ? 'stopping' : 'passing';
 }
 
+// Other trains around each strike of each closure's first train (grouping rules: facts known by the trigger berth).
+// A train's expected seconds to cross from a berth = the median, over all tracked runs, of (its clear step - its strike
+// into that berth), minus the time it has already spent there. Opposite: the nearest train the other way expected to
+// cross within 15 min. Ahead: how many seconds behind the nearest same-direction train still to cross it is.
+// Returns one entry per closure (null where it had no train), aligned with the first train's kept strikes.
+function contextFor(firstRuns, pass, dirs, nClosures) {
+  const pathOf = r => ((pass.ended.get(r.entryId) || {}).path || [...r.seg, [r.toKey, r.t]]).filter(([, t]) => t <= r.t);
+  const toClear = Object.fromEntries(dirs.map(d => [d, new Map()]));
+  const runs = Object.fromEntries(dirs.map(d => [d, []]));
+  for (const r of pass.runs) {
+    if (!toClear[r.dir]) continue;
+    const p = pathOf(r);
+    for (const [k, t] of p) if (r.t - t <= 3600e3) { const m = toClear[r.dir]; if (!m.has(k)) m.set(k, []); m.get(k).push(r.t - t); }
+    runs[r.dir].push({ id: r.entryId, t: r.t, keys: p.map(x => x[0]), times: p.map(x => x[1]) });
+  }
+  const med = {}; for (const d of dirs) { med[d] = new Map(); for (const [k, a] of toClear[d]) { if (a.length < 5) continue; a.sort((x, y) => x - y); med[d].set(k, a[Math.floor(a.length / 2)]); } }
+  for (const d of dirs) runs[d].sort((a, b) => a.t - b.t);
+  const firstAfter = (arr, T) => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m].t <= T) lo = m + 1; else hi = m; } return lo; };
+  const remaining = (d, run, T) => { // expected ms to cross at T, from where the run is at T; null if not on its way yet
+    let lo = 0, hi = run.times.length - 1, at = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (run.times[m] <= T) { at = m; lo = m + 1; } else hi = m - 1; }
+    if (at < 0) return null; const mm = med[d].get(run.keys[at]); if (mm == null) return null; return Math.max(0, mm - (T - run.times[at]));
+  };
+  const out = new Array(nClosures).fill(null);
+  for (const { i, run, c } of firstRuns) {
+    const d = run.dir, other = dirs.find(x => x !== d), opp = [], ahead = [];
+    const self = runs[d].find(x => x.id === run.entryId && x.t === run.t);
+    const full = (pass.ended.get(run.entryId) || {}).path || [...run.seg, [run.toKey, run.t]];
+    for (const [, t] of full) {
+      if (t < c.start - BEFORE_MS || t > c.end + AFTER_MS) continue;
+      let best = null;
+      if (other) for (let k = firstAfter(runs[other], t); k < runs[other].length && runs[other][k].t <= t + 30 * 60e3; k++) {
+        const rem = remaining(other, runs[other][k], t); if (rem != null && rem <= 15 * 60e3 && (best == null || rem < best)) best = rem; }
+      opp.push(best == null ? -1 : Math.round(best / 1000));
+      const mine = self ? remaining(d, self, t) : null; let gap = null;
+      if (mine != null) for (let k = firstAfter(runs[d], t); k < runs[d].length && runs[d][k].t <= t + 30 * 60e3; k++) {
+        const o = runs[d][k]; if (o === self) continue; const rem = remaining(d, o, t); if (rem != null && rem < mine && (gap == null || mine - rem < gap)) gap = mine - rem; }
+      ahead.push(gap == null ? -1 : Math.round(gap / 1000));
+    }
+    out[i] = [opp, ahead];
+  }
+  return out;
+}
+
 // The definition's current logic, in the tool's terms (engine class fast = the tool's "passing").
 function currentLogic(def) {
   if (!def || !def.timing) return null;
@@ -121,7 +166,7 @@ function tiplocNames(corpusFile, tiplocs) {
   return out;
 }
 
-async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFile, corpusFile = path.join(ROOT, 'data', 'corpus', 'corpus-latest.json.gz'), configDir = path.join(ROOT, 'config', 'crossings') }) {
+async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFile, holidaysFile = null, ctxFile = null, corpusFile = path.join(ROOT, 'data', 'corpus', 'corpus-latest.json.gz'), configDir = path.join(ROOT, 'config', 'crossings') }) {
   const spec = loadSpec(id, configDir);
   const routesFile = path.join(configDir, `${id}.routes.json`);
   if (!fs.existsSync(routesFile)) throw new Error(`no learned routes: ${routesFile} (run tools/learn-routes.js first)`);
@@ -183,28 +228,56 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     //    the timing point booked just before that station (the line it comes in on), its booked platform there (code idx)]
     let route = -1, best = 0;
     routeSets[r.dir].forEach((set, i) => { let k = 0; for (const x of keys) if (set.has(x)) k++; if (k > best) { best = k; route = i; } });
-    let feat = [route, null, -1, -1, -1, -1, [], -1, -1];
+    let feat = [route, null, -1, -1, -1, -1, [], -1, -1, null, null];
     if (lk) {
       const si = station ? lk.locs.findIndex(l => l.tiploc === station) : -1, st = si >= 0 ? lk.locs[si] : null;
       const calls = lk.locs.filter(l => l.stop && Math.abs(l.ms - lk.xMs) <= 30 * 60e3 && l.tiploc !== station).map(l => ti_(l.tiploc));
       feat = [route, st && st.stop ? st.dwellSecs : null, ti_(lk.locs[0].tiploc), ti_(lk.locs[lk.locs.length - 1].tiploc),
-        co_(lk.sched.power), co_(lk.sched.load), calls, si > 0 ? ti_(lk.locs[si - 1].tiploc) : -1, st && st.platform ? co_(`P${st.platform}`) : -1];
+        co_(lk.sched.power), co_(lk.sched.load), calls, si > 0 ? ti_(lk.locs[si - 1].tiploc) : -1, st && st.platform ? co_(`P${st.platform}`) : -1,
+        st && st.ms != null ? Math.round((st.ms - c.start) / 1000) : null, Math.round((lk.xMs - c.start) / 1000)];
     }
     return { rec: [dirs.indexOf(r.dir), TYPES.indexOf(type), hi_(r.descr), Math.round((r.t - c.start) / 1000), lk ? 1 : 0, ...strikes], feat };
   };
-  const out = [];
+  const out = [], firstRuns = [];
   let j = 0;
   for (const c of closures) {
     while (j < runs.length && runs[j].t < c.start) j++;
     const inside = [];
     for (let k = j; k < runs.length && runs[k].t <= c.end + CLEAR_SLACK_MS; k++) inside.push(runs[k]);
     counts.closures++;
-    if (!inside.length) { counts.noTrain++; out.push([Math.round(c.start / 1000), Math.round((c.end - c.start) / 1000), 0]); continue; }
+    if (!inside.length) { counts.noTrain++; out.push([Math.round(c.start / 1000), Math.round((c.end - c.start) / 1000), 0, 0, 0, 0, 0]); continue; }
     counts.trains += inside.length;
     const first = trainRec(inside[0], c);
     const last = inside.length > 1 ? trainRec(inside[inside.length - 1], c) : null;
     out.push([Math.round(c.start / 1000), Math.round((c.end - c.start) / 1000), inside.length, first.rec, last ? last.rec : 0, first.feat, last ? last.feat : 0]);
+    firstRuns.push({ i: out.length - 1, run: inside[0], c });
   }
+
+  // Per closure: [7] seconds since the barrier last went up (null for the first); [8] anomaly flags (grouping rule 2):
+  // 1 = barrier down far longer than usual (> 15 min, or > 3x the 95th percentile for its first train's direction and
+  // type), 2 = no train crossed, 4 = a signalling-data gap (the crossing's area missing that day, or 3+ closures in a
+  // row with no train).
+  for (let i = 0; i < out.length; i++) out[i][7] = i ? out[i][0] - (out[i - 1][0] + out[i - 1][1]) : null;
+  const durBy = new Map();
+  for (const c of out) if (c[3]) { const k = `${c[3][0]}|${c[3][1]}`; if (!durBy.has(k)) durBy.set(k, []); durBy.get(k).push(c[1]); }
+  const p95 = new Map([...durBy].map(([k, a]) => { a.sort((x, y) => x - y); return [k, a[Math.floor(a.length * 0.95)]]; }));
+  const missing = new Set(((pass.coverage || {})[spec.area] || {}).missing || []);
+  const lday = sec => new Date(sec * 1000).toLocaleString('sv-SE', { timeZone: 'Europe/London' }).slice(0, 10);
+  for (let i = 0; i < out.length; i++) {
+    const c = out[i]; let f = 0;
+    if (c[1] > 900 || (c[3] && c[1] > 3 * (p95.get(`${c[3][0]}|${c[3][1]}`) || Infinity))) f |= 1;
+    if (!c[2]) f |= 2;
+    if (missing.has(lday(c[0]))) f |= 4;
+    if (!c[2] && ((i >= 2 && !out[i - 1][2] && !out[i - 2][2]) || (i >= 1 && i + 1 < out.length && !out[i - 1][2] && !out[i + 1][2]) || (i + 2 < out.length && !out[i + 1][2] && !out[i + 2][2]))) f |= 4;
+    c[8] = f;
+  }
+  counts.anomalies = { long: out.filter(c => c[8] & 1).length, noTrain: out.filter(c => c[8] & 2).length, gap: out.filter(c => c[8] & 4).length };
+  let bankHolidays = [];
+  if (holidaysFile && fs.existsSync(holidaysFile)) {
+    const ev = ((JSON.parse(fs.readFileSync(holidaysFile, 'utf8'))['england-and-wales'] || {}).events) || [];
+    bankHolidays = ev.map(e => e.date).filter(d => d >= from && d <= to);
+  }
+  if (ctxFile) fs.writeFileSync(ctxFile, JSON.stringify({ format: 1, crossing: id, note: 'per closure, aligned with its first train\'s strikes: [opposite-direction expected seconds to cross at each strike (-1 none within 15 min)], [seconds behind the nearest same-direction train still to cross, at each strike (-1 none)]', closures: contextFor(firstRuns, pass, dirs, out.length) }));
 
   const dirInfo = dirs.map(d => {
     const rd = (routes.directions || {})[d] || {};
@@ -223,7 +296,9 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
       strikesKept: { beforeStartSecs: BEFORE_MS / 1000, afterEndSecs: AFTER_MS / 1000 }, counts },
     types: TYPES, dirs: dirInfo, berths, headcodes: hcs, tiplocs, codes, current: currentLogic(def),
     tiplocNames: tiplocNames(corpusFile, [...tiplocs, ...dirInfo.map(d => d.station).filter(Boolean)]),
-    featureFields: ['route', 'bookedDwellSecs', 'origin', 'destination', 'power', 'timingLoad', 'callsWithin30min', 'comesInFrom', 'platform'],
+    bankHolidays,
+    featureFields: ['route', 'bookedDwellSecs', 'origin', 'destination', 'power', 'timingLoad', 'callsWithin30min', 'comesInFrom', 'platform', 'bookedAtStationSecs', 'bookedCrossingSecs'],
+    closureFields: ['startEpochSecs', 'durationSecs', 'nTrains', 'first', 'last', 'firstFeatures', 'lastFeatures', 'secsSinceLastUp', 'anomalyFlags'],
     // closure: [startEpochSecs, durationSecs, nTrains, first, last|0, firstFeatures, lastFeatures|0] (features: featureFields,
     //   indices into tiplocs/codes, route into dirs[].routes); train: [dirIdx, typeIdx, headcodeIdx,
     //   clearSecs (its clear step, from the closure start), linked (1 = a timetable entry linked, 0 = none),
@@ -239,7 +314,7 @@ async function main() {
   let cif = opt.cif || null;
   if (!cif) { const arch = path.join(ROOT, 'data', 'schedule', 'archive'); if (fs.existsSync(arch)) { const f = fs.readdirSync(arch).filter(x => /^cif-full-.*\.json\.gz$/.test(x)).sort().pop(); if (f) cif = path.join(arch, f); } }
   const data = await build({ id, from, to, logs: opt.logs || path.join(ROOT, 'data', 'logs'), cifFile: cif, barrier: opt.barrier, closuresFile: opt.closures, defFile: opt.def,
-    ...(opt.corpus ? { corpusFile: opt.corpus } : {}) });
+    ...(opt.corpus ? { corpusFile: opt.corpus } : {}), holidaysFile: opt.holidays || null, ctxFile: opt.ctx || null });
   fs.writeFileSync(opt.out, JSON.stringify(data));
   const c = data.generated.counts;
   console.log(`${id}: ${c.closures} closures (${c.noTrain} with no train), ${c.trains} trains (${c.linked} linked to the timetable), ${data.berths.length} berths, ${(fs.statSync(opt.out).size / 1e6).toFixed(1)} MB -> ${opt.out}`);
