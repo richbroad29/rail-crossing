@@ -87,3 +87,8 @@ Daily JSONL log files are written to `data/logs/` (gitignored). Each line record
 - TD berth-step sightings with timestamps (raw feed in `data/logs/td/` for area LA; any other crossing area in `data/logs/td/<AREA>/` — see `src/td-paths.js`)
 
 These logs are the ground truth for calibrating timing parameters.
+
+Every log is kept **120 days** (`src/retention.js`, one policy for all of them) and older ones are
+deleted; copy anything wanted for longer to the Mac first (`~/rc-data/archive`). Days before today are
+gzipped: the daily app log, TRUST, VSTP, national C-Class and S-Class the next morning, the TD berth logs
+after 7 days. Read them with `zcat -f` / `zgrep`, and glob `*.jsonl*` so both forms match.

@@ -8,7 +8,8 @@
 //
 // Run on the VPS, from the repo root or backend/:
 //   node backend/scripts/held-report.js
-//   node backend/scripts/held-report.js 'data/logs/2026-10-*.jsonl'   (narrow the window)
+//   node backend/scripts/held-report.js 'data/logs/2026-10-*.jsonl*'  (narrow the window; the trailing *
+//                                        also takes the gzipped days, .jsonl.gz from 2026-12-01)
 //
 // The question it exists to answer is which rule to act on, because the three are not
 // interchangeable: a noise margin on `expired` removes 'unstruck' holds and does nothing
@@ -27,6 +28,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const zlib = require('zlib');
 
 function resolveFiles(pattern) {
   if (pattern) {
@@ -42,7 +44,7 @@ function resolveFiles(pattern) {
   ];
   const dir = dirs.find(d => fs.existsSync(d));
   if (!dir) { console.error('No data/logs directory found. Pass a glob explicitly.'); process.exit(2); }
-  return fs.readdirSync(dir).filter(f => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).sort()
+  return fs.readdirSync(dir).filter(f => /^\d{4}-\d{2}-\d{2}\.jsonl(\.gz)?$/.test(f)).sort()
     .map(f => path.join(dir, f));
 }
 
@@ -51,7 +53,7 @@ if (!files.length) {
   // Zero FILES is not zero holds. Say which, or "no episodes" sends someone off to check TD.
   console.log('No log files matched %s — nothing was read, so this says nothing about holds.',
     process.argv[2] ? `'${process.argv[2]}'` : 'the default location');
-  console.log('Files are named data/logs/YYYY-MM-DD.jsonl; only * works as a wildcard.');
+  console.log('Files are named data/logs/YYYY-MM-DD.jsonl (.jsonl.gz once the day is over); only * works as a wildcard.');
   process.exit(0);
 }
 const starts = new Map();
@@ -73,9 +75,12 @@ function sane(day, r) {
 }
 
 for (const fn of files) {
-  const day = path.basename(fn).replace('.jsonl', '');
+  const day = path.basename(fn).replace(/\.jsonl(\.gz)?$/, '');
   let text;
-  try { text = fs.readFileSync(fn, 'utf8'); } catch (e) { continue; }
+  try {
+    const raw = fs.readFileSync(fn);
+    text = (fn.endsWith('.gz') ? zlib.gunzipSync(raw) : raw).toString('utf8');
+  } catch (e) { continue; }
   for (const line of text.split('\n')) {
     // Loose pre-filter, then a real parse — a substring test on the exact key spelling
     // would be defeated by any change in how the line is serialised.

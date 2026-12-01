@@ -40,7 +40,7 @@ F._setLogRootForTest(dir);
   fs.writeFileSync(path.join(t, 'unrelated.txt'), '');
   await F.rotate(new Date('2026-11-19T12:00:00Z'));
   const files = fs.readdirSync(t).sort();
-  // trust is kept F.KEEP_DAYS.trust (90) days: 1 Jan and the 2 Jul file written above are both older.
+  // trust is kept F.KEEP_DAYS.trust (120) days: 1 Jan and the 2 Jul file written above are both older.
   check('rotation: yesterday gzipped, today plain, older than the keep period pruned, other files left alone', files,
     ['trust-2026-11-18.jsonl.gz', 'trust-2026-11-19.jsonl', 'unrelated.txt']);
   fs.mkdirSync(path.join(dir, 'td-all'));
@@ -48,18 +48,31 @@ F._setLogRootForTest(dir);
   await F.rotate(new Date('2026-11-19T12:00:00Z'));
   check('rotation also gzips the national C-Class log', fs.readdirSync(path.join(dir, 'td-all')), ['td-all-2026-11-18.jsonl.gz']);
 
-  // One policy: every feed kept 90 days (retention.js).
-  check('every feed kept 90 days', JSON.stringify(F.KEEP_DAYS), JSON.stringify({ vstp: 90, trust: 90, 'td-all': 90 }));
+  // One policy: every feed kept 120 days (retention.js).
+  check('every feed kept 120 days', JSON.stringify(F.KEEP_DAYS), JSON.stringify({ vstp: 120, trust: 120, 'td-all': 120 }));
 
-  // The daily app log (<date>.jsonl in the log root): pruned past 90 days, never gzipped.
-  fs.writeFileSync(path.join(dir, '2026-08-21.jsonl'), '{}\n');   // 90 days before 19 Nov: kept
-  fs.writeFileSync(path.join(dir, '2026-08-20.jsonl'), '{}\n');   // 91 days: pruned
-  fs.writeFileSync(path.join(dir, '2026-11-18.jsonl'), '{}\n');   // yesterday: kept plain
-  fs.writeFileSync(path.join(dir, 'notes-2026-01-01.jsonl'), ''); // not a daily log: left alone
+  // The daily app log (<date>.jsonl in the log root): gzipped once its day is over, pruned past 120 days.
+  fs.writeFileSync(path.join(dir, '2026-07-22.jsonl'), '{}\n');      // 120 days before 19 Nov: kept (gzipped)
+  fs.writeFileSync(path.join(dir, '2026-07-21.jsonl'), '{}\n');      // 121 days: pruned
+  fs.writeFileSync(path.join(dir, '2026-07-20.jsonl.gz'), '');       // already gzipped and too old: pruned
+  fs.writeFileSync(path.join(dir, '2026-11-18.jsonl'), '{"a":1}\n'); // yesterday: gzipped
+  fs.writeFileSync(path.join(dir, '2026-11-17.jsonl.gz'), 'x');      // already gzipped: left as is
+  fs.writeFileSync(path.join(dir, '2026-11-19.jsonl'), '{}\n');      // today: left plain (still being written)
+  fs.writeFileSync(path.join(dir, 'notes-2026-01-01.jsonl'), '');    // not a daily log: left alone
   await F.rotate(new Date('2026-11-19T12:00:00Z'));
   const root = fs.readdirSync(dir).filter(f => f.endsWith('.jsonl') || f.endsWith('.gz')).sort();
-  check('daily app log: older than 90 days pruned, the rest left plain, other files alone', root,
-    ['2026-08-21.jsonl', '2026-11-18.jsonl', 'notes-2026-01-01.jsonl']);
+  check('daily app log: earlier days gzipped, today plain, older than 120 days pruned, other files alone', root,
+    ['2026-07-22.jsonl.gz', '2026-11-17.jsonl.gz', '2026-11-18.jsonl.gz', '2026-11-19.jsonl', 'notes-2026-01-01.jsonl']);
+  check('  ...the gzipped day reads back unchanged', require('zlib').gunzipSync(fs.readFileSync(path.join(dir, '2026-11-18.jsonl.gz'))).toString(), '{"a":1}\n');
+  check('  ...a file already gzipped is not touched', fs.readFileSync(path.join(dir, '2026-11-17.jsonl.gz'), 'utf8'), 'x');
+
+  // Summer: at 00:30 UTC on 2 Jul it is already 2 Jul in London, so 1 Jul's app log is over and is gzipped.
+  fs.writeFileSync(path.join(dir, '2026-07-01.jsonl'), '{}\n');
+  fs.writeFileSync(path.join(dir, '2026-07-02.jsonl'), '{}\n');
+  await F.rotate(new Date('2026-07-01T23:30:00Z'));
+  const summer = fs.readdirSync(dir).filter(f => f.startsWith('2026-07-0')).sort();
+  check('summer: the London day decides — 1 Jul gzipped at 23:30 UTC, 2 Jul (London today) plain', summer,
+    ['2026-07-01.jsonl.gz', '2026-07-02.jsonl']);
 
   fs.rmSync(dir, { recursive: true, force: true });
   console.log();

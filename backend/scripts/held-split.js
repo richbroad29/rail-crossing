@@ -21,12 +21,14 @@
 //   no xing  — no crossing found for that headcode within 30 min. Unsplit.
 //
 // Read-only. Runs from the repo root, including as a copy outside the checkout:
-//   node backend/scripts/held-split.js 'backend/data/logs/2026-10-1*.jsonl'
-//   node /tmp/held-split.js 'backend/data/logs/2026-10-1*.jsonl'          (from ~/rail-crossing)
+//   node backend/scripts/held-split.js 'backend/data/logs/2026-10-1*.jsonl*'
+//   node /tmp/held-split.js 'backend/data/logs/2026-10-1*.jsonl*'          (from ~/rail-crossing)
+// The trailing * matters: days before today are gzipped (.jsonl.gz, from 2026-12-01).
 // TD files are read from <held log dir>/td unless --tddir is given.
 
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 // The shared TD reader, so "a crossing" here is the same clear step derive-transits and the
 // backtest use. Found next to this file, or under the cwd when run as a copy.
@@ -39,7 +41,7 @@ const { CLEAR, readDay, listDayFiles } = require(LIB);
 const argOf = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const pattern = process.argv[2];
 if (!pattern || pattern.startsWith('--')) {
-  console.error("Usage: node held-split.js 'backend/data/logs/2026-10-1*.jsonl' [--tddir DIR]");
+  console.error("Usage: node held-split.js 'backend/data/logs/2026-10-1*.jsonl*' [--tddir DIR]");
   process.exit(2);
 }
 const dir = path.dirname(pattern);
@@ -58,9 +60,10 @@ const SANE_MS = 2 * 24 * 3600 * 1000;
 const eps = [];
 const days = new Set();
 for (const fn of files) {
-  const day = fn.replace('.jsonl', '');
+  const day = fn.replace(/\.jsonl(\.gz)?$/, '');
   days.add(day);
-  for (const line of fs.readFileSync(path.join(dir, fn), 'utf8').split('\n')) {
+  const raw = fs.readFileSync(path.join(dir, fn));
+  for (const line of (fn.endsWith('.gz') ? zlib.gunzipSync(raw) : raw).toString('utf8').split('\n')) {
     if (line.indexOf('held') === -1) continue;
     let r; try { r = JSON.parse(line); } catch (e) { continue; }
     if (!r || r.cat !== 'held' || r.phase !== 'end') continue;

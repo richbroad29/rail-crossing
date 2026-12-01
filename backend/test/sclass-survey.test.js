@@ -89,7 +89,7 @@ const body = (...w) => JSON.stringify(w);
   // ---- rotation --------------------------------------------------------------------------
   check('rotation recognises survey files', rotation._parseDateFromName('survey-2026-11-12.jsonl.gz') instanceof Date, true);
   const { KEEP_DAYS } = require('../src/retention');
-  check('one retention policy: 90 days', KEEP_DAYS, 90);
+  check('one retention policy: 120 days', KEEP_DAYS, 120);
   check('survey files pruned after KEEP_DAYS', rotation._pruneAfterDays('survey-2026-11-12.jsonl'), KEEP_DAYS);
   check('other S-Class files pruned after KEEP_DAYS too', rotation._pruneAfterDays('sclass-2026-11-12.jsonl'), KEEP_DAYS);
   check('S-Class files gzipped from the day after (age > 0)', rotation._gzipAfterDays, 0);
