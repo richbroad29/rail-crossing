@@ -275,7 +275,7 @@ class BerthTracker {
       // The other area's report of a step already made.
       const there = (this.occ.get(toKey) || []).find(x => t - x.lastMove <= PAIR_MS && x.path.length > 1 &&
         (x.label === label || x.path[x.path.length - 2][0] === fromKey));
-      if (there) { this.stats.echoes++; this.lastStep = { entry: there, t }; return; }
+      if (there) { this.stats.echoes++; this.lastStep = { entry: there, t, echo: true }; return; }
       // A train cancelled just now elsewhere, whose hand-over is this step's other report.
       const w = this._fromLimbo(label, t, null);
       const behind = w ? null : this._skipped(fromKey, label, t);

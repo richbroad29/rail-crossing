@@ -2633,7 +2633,10 @@ class CrossingState {
         recentRunSeen: t.recentRunSeen || 0,
         recentRunApplicable: t.recentRunApplicable || 0,
         tdSeen: !!t.tdSeen,
-        tdSeenAt: t.tdSeenAt || null
+        tdSeenAt: t.tdSeenAt || null,
+        // The tracked train (berth-first), only where the real barrier is read (engine.js _absorb): elsewhere the
+        // payload is unchanged.
+        ...(this.config.liveBarrier && t.bfId != null ? { bfId: t.bfId } : {})
       }))
     };
 
