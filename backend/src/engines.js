@@ -103,6 +103,15 @@ class CrossingEngines {
     });
   }
 
+  // A decoded S-Class barrier event (td-listener 'barrier') to every engine that reads a real barrier (berth-first with a
+  // liveBarrier block); each keeps only its own crossing's.
+  barrier(ev) {
+    for (const st of Object.values(this.serving)) if (typeof st.recordBarrierEvent === 'function') st.recordBarrierEvent(ev);
+    for (const id of Object.keys(this.shadows)) this._toShadow(id, 'barrier', sh => {
+      if (typeof sh.recordBarrierEvent === 'function') sh.recordBarrierEvent({ ...ev });
+    });
+  }
+
   // fn(shadow) for each crossing's shadow, under the shadow fault guard.
   forShadows(what, fn) { for (const id of Object.keys(this.shadows)) this._toShadow(id, what, fn); }
 

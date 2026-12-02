@@ -368,6 +368,7 @@ async function main() {
   tdListener.on('berth', (s) => engines.berth(s));
   // Each crossing area's 30 s heartbeat, for berth-first's outage detection (design §5.11).
   tdListener.on('heartbeat', (hb) => engines.heartbeat(hb));
+  tdListener.on('barrier', (ev) => engines.barrier(ev));   // the real barrier, where a berth-first definition reads it
   // The listener hears each crossing's td.area and, for a berth-first crossing, every area its
   // routes cross (td-paths.crossingTdAreas).
   tdListener.start({ areas: crossingTdAreas(crossingsConfig, routesById) });

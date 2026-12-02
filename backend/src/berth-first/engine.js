@@ -40,6 +40,7 @@ const { trainTypeOf } = require('../train-type');
 const { parseLondonWallClock, londonDateStamp } = require('../time-utils');
 const { FeedHealth, OUTAGE_MESSAGE } = require('./feed-health');
 const { stationFor } = require('../schedule-parser');
+const { LiveBarrier } = require('./live-barrier');
 
 const CROSSED_KEEP_MS = 10 * 60e3;     // a train is kept this long after its clear step (barrier-up lags are < 1 min)
 const STALL_DEFAULT_SECS = 300;        // a berth with too few trains for a measured stall threshold
@@ -52,6 +53,14 @@ const BEST_TIME_FLOOR_MS = 30e3;       // as the classic timing: never a crossin
 // uncut. Crossings it then missed that the uncut engine caught, and seconds of BARRIERS DOWN missing, by settle:
 // 0 s 12 / 1,134 s; 60 s 1 / 310 s; 120 s 1 / 90 s; 180-300 s 1 / 75 s. The 1 left is the 19 Nov describer fault.
 const RECOVERY_SETTLE_MS = 120e3;
+
+// The real barrier (live-barrier.js; rules agreed by Rich 2 Dec 2026).
+const CLOSE_FINISH_MS = 10e3;          // rule 2: a close countdown with less than this left when the barrier comes down finishes
+const OPEN_FINISH_MS = 7e3;            // rule 4: an open countdown with less than this left when the barrier starts up finishes
+const LINK_MS = 5 * 60e3;              // rules 2, 6: the closure the barrier came down for is due within this (else: no train expected)
+const HOLD_FOR_NEXT_MS = 2 * 60e3;     // rule 5: past its barrier-up estimate, a closure still down is held for a train due within this
+const CROSSED_UP_HELD_MS = 2e3;
+const CLOSING_SOON_WINDOW_MS = 90e3;   // = timing.js and the page's own (shared/predict.js CLOSING_SOON_MS)        // rule 7: a train past the crossing with the up bit on at least this long = the signal missed something
 
 // The steps in towards the crossing along each direction's approach chain (td.<dir>.approachChain, nearest last, then
 // the clear step's from-berth), as AREA:BERTH pairs: a label moving along them is a train (tracker APPROACH_STEPS_TRAIN).
@@ -85,6 +94,10 @@ class BerthFirstEngine {
       }
     });
     this.timing = new ClosureTiming(id, config);
+    // The real barrier, where the feed reports it (definition liveBarrier: { area, crossing }); null elsewhere.
+    this.barrier = config.liveBarrier ? new LiveBarrier(config.liveBarrier) : null;
+    this.real = null;                 // the closure the real barrier is down for: { start, ids, end, trains, holdingOpen }
+    this.ending = null;               // the one it has just come up from, while its open countdown finishes (rule 4)
     this.links = new Map();           // entry record → { id, expectedMs }
     this.linkedKeys = new Map();      // tracked train id → Set of the entries (link.js entryKey) it has been linked to
     this.forecast = [];               // the timing's trains the berths have not seen, as last selected
@@ -134,7 +147,168 @@ class BerthFirstEngine {
   recordTdEvent(evt) {
     if (!evt) return false;
     if (this.ownsTdArea(evt.area)) this.health.heard(evt.area, Date.parse(evt.ts), Date.now());
-    return this._takeEvent(evt);
+    const taken = this._takeEvent(evt);
+    if (this.barrier) this._crossedUnderUp(evt);
+    return taken;
+  }
+
+  // ---- the real barrier (live-barrier.js, rules 1-7) ----
+
+  // A decoded S-Class event (td-listener 'barrier', engines.js). Only the crossing's own; others are ignored.
+  recordBarrierEvent(ev) {
+    if (!this.barrier) return false;
+    const now = Date.now();
+    this._barrierFeedCheck(now);
+    const wasTrusted = this.barrier.trusted;
+    // The countdowns the page is being shown at this moment, before the event changes them (rules 2 and 4).
+    const before = this._countdowns(now);
+    const r = this.barrier.event(ev, now);
+    if (!r) return false;
+    if (this.barrier.trusted && (r.changed || !wasTrusted)) {
+      if (this.barrier.state === 'down') this._barrierDown(now, before);
+      else this._barrierUp(now, before);
+    }
+    this._recompute();
+    return true;
+  }
+
+  // Rule 2: Barriers down at once, unless the close countdown had under CLOSE_FINISH_MS left: then at its end.
+  _barrierDown(now, before) {
+    const c = before.close;
+    const start = c != null && c > now && c - now < CLOSE_FINISH_MS ? c : now;
+    this.real = { start, ids: new Set(), end: null, trains: [], holdingOpen: false };
+    this.ending = null;
+  }
+
+  // Rule 4: Crossing clear at once, unless the open countdown had under OPEN_FINISH_MS left: then at its end. The
+  // trains that crossed are dropped from the timing (_select); one that has not stays, as the next closure.
+  _barrierUp(now, before) {
+    const R = this.real, o = before.open;
+    const end = o != null && o > now && o - now < OPEN_FINISH_MS ? o : now;
+    this.ending = R && end > now ? { start: R.start, end, trains: R.trains } : null;
+    this.real = null;
+  }
+
+  // Rule 7: a train that steps past the crossing while the signal has said "up" for a while means the signal has
+  // missed something (11 Nov 10:49-10:55: byte 09's messages lost). Back to the estimates until it next reports down.
+  _crossedUnderUp(evt) {
+    if (!this.barrier.trusted || !this.routes || evt.event !== 'CA' || !evt.from || !evt.to) return;
+    const from = this.tracker.canon(`${evt.area}:${evt.from}`), to = this.tracker.canon(`${evt.area}:${evt.to}`);
+    if (!this.routes.clears.some(c => c.from === from && c.to === to)) return;
+    // Only a train the tracker followed in: not the other area's late second report of a step already made, which
+    // the tracker takes for a train appearing from nowhere (LA reports Yapton's BH72>AR12 as BH72>A012, up to 30 s
+    // after BM: 2E05 11 Nov 05:15:58, 32 s late, when the barrier was rightly up).
+    const ls = this.tracker.lastStep;
+    if (!ls || ls.echo || ls.t !== Date.parse(evt.ts) || !ls.entry || ls.entry.key !== to || ls.entry.path.length < 3) return;
+    const now = Date.now();
+    if (this.barrier.upBitHeldAt(now, CROSSED_UP_HELD_MS)) this._barrierDistrust('crossed while up', now);
+  }
+
+  // Rule 7: a gap in the feed of the barrier's area since the signal was last proven (its messages are sent only on a
+  // change, so any made in the gap are lost for good).
+  _barrierFeedCheck(now) {
+    const B = this.barrier;
+    if (!B || !B.trusted) return;
+    const blind = this.health.blindOf(B.area);
+    if (blind && blind.toWall > B.trustedSince) this._barrierDistrust('feed gap', now);
+  }
+
+  _barrierDistrust(reason, now) {
+    if (this.barrier.distrust(reason, now)) {
+      this.real = null; this.ending = null;
+      this.barrierDistrusts = (this.barrierDistrusts || []).concat({ reason, at: new Date(now).toISOString() }).slice(-20);
+    }
+  }
+
+  // The closures the page is given while the real barrier is trusted, or null (then the estimates alone, as at a
+  // crossing with no barrier in the feed). Each carries `barrier`, which the page reads (shared/predict.js):
+  //   'down'     the real closure: current from `start` until the backend says otherwise, whatever the clock says of
+  //              `end` (rule 5); `openUnknown` when no train is expected (rule 6);
+  //   'up'       the real closure just ended, while its open countdown finishes (rule 4): current until `end`;
+  //   'awaiting' a closure the estimates expect: never current by the clock, only Closing soon (rule 3).
+  _served(now) {
+    const B = this.barrier;
+    if (!B || !B.trusted || !B.state) return null;
+    this._barrierFeedCheck(now);
+    if (!B.trusted) return null;
+    const ms = x => Date.parse(x);
+    const all = (this.timing.closurePeriods || []).filter(p => p.holdingOpen || ms(p.end) > now)
+      .sort((a, b) => ms(a.predictedStart || a.start) - ms(b.predictedStart || b.start));
+    const out = [];
+    let rest = all;
+    if (B.state === 'down') {
+      if (!this.real) this.real = { start: B.since, ids: new Set(), end: null, trains: [], holdingOpen: false };
+      const mine = this._absorb(this.real, all, now);
+      rest = all.filter(p => !mine.includes(p));
+      out.push(this._realPeriod(this.real, now));
+    } else if (this.ending && this.ending.end > now) {
+      out.push(this._period(this.ending.start, this.ending.end, this.ending.trains, { barrier: 'up' }));
+    }
+    for (const p of rest) out.push({ ...p, barrier: 'awaiting' });
+    return out;
+  }
+
+  // Which of the estimates' closures the real one is: the one due within LINK_MS when it came down (rule 2), or, once
+  // its own barrier-up estimate has passed with the barrier still down, the next one if due within HOLD_FOR_NEXT_MS
+  // (rule 5). Kept by the trains in it (bfId), as the estimates' closures are rebuilt on every recompute.
+  _absorb(R, all, now) {
+    const has = p => p.trains.some(t => t.bfId != null && R.ids.has(t.bfId));
+    let mine = all.filter(has);
+    const held = mine.some(p => p.holdingOpen);
+    const ownEnd = mine.length ? Math.max(...mine.map(p => Date.parse(p.end))) : null;
+    if (!mine.length || (!held && ownEnd <= now)) {
+      const window = R.ids.size ? HOLD_FOR_NEXT_MS : LINK_MS;
+      const next = all.find(p => !mine.includes(p) && Date.parse(p.predictedStart || p.start) <= now + window);
+      if (next) { for (const t of next.trains) if (t.bfId != null) R.ids.add(t.bfId); mine = all.filter(has); }
+    }
+    if (mine.length) {
+      R.end = Math.max(...mine.map(p => Date.parse(p.end)));
+      R.holdingOpen = mine.some(p => p.holdingOpen);
+      // The trains it came down for stay listed after their own closures are gone (as in a merged closure).
+      const key = t => (t.bfId != null ? `b${t.bfId}` : `${t.headcode}|${t.direction}|${t.bestTime}`);
+      const fresh = new Map();
+      for (const p of mine) for (const t of p.trains) if (!fresh.has(key(t))) fresh.set(key(t), t);
+      const seen = new Set();
+      const before = R.trains || [];
+      R.trains = [];
+      for (const t of [...before.map(t => fresh.get(key(t)) || t), ...fresh.values()]) {
+        const k = key(t);
+        if (!seen.has(k)) { seen.add(k); R.trains.push(t); }
+      }
+    } else R.holdingOpen = false;
+    return mine;
+  }
+
+  _realPeriod(R, now) {
+    const p = this._period(R.start, R.end != null ? R.end : now, R.trains, { barrier: 'down' });
+    if (R.holdingOpen) p.holdingOpen = true;
+    if (R.end == null) p.openUnknown = true;
+    return p;
+  }
+
+  _period(startMs, endMs, trains, extra) {
+    const start = new Date(startMs).toISOString();
+    return { start, predictedStart: start, closeConfirmed: true, closePending: false, holdingOpen: false,
+      end: new Date(endMs).toISOString(), durationMins: Math.round((endMs - startMs) / 60000),
+      reason: trains.length > 1 ? 'merged_consecutive' : 'single_train', trainCount: trains.length,
+      hasFreight: trains.some(t => t.trainType === 'freight'), hasEcs: trains.some(t => t.trainType === 'ecs'),
+      sources: [...new Set(trains.map(t => t.source))], trains, ...extra };
+  }
+
+  // The two countdowns as the page shows them now: { close, open } (ms or null).
+  _countdowns(now) {
+    const sv = this._served(now);
+    const ps = sv || (this.timing.closurePeriods || []);
+    let open = null, close = null, cur = null;
+    for (const p of ps) {
+      const s = Date.parse(p.start), e = Date.parse(p.end);
+      const isCur = p.barrier === 'down' ? s <= now
+        : p.barrier === 'awaiting' ? false
+        : s <= now && (p.holdingOpen || now <= e);
+      if (isCur && !cur) { cur = p; open = p.openUnknown ? null : e; }
+      else if (!isCur && close == null && (p.barrier === 'awaiting' || s > now)) close = Date.parse(p.predictedStart || p.start);
+    }
+    return { open, close };
   }
 
   // A step is given to the copied timing with the tracked train that made it (bfId): it files strikes and clear steps
@@ -320,7 +494,11 @@ class BerthFirstEngine {
   // closure at the clear step (5E13 13 Nov: OPEN from 10:19:52, barrier up 10:20:32; 1.2 min a day over 10-23 Nov). Only
   // when the timing has its clear step, so the closure ends on it rather than being held open for a step to come.
   _select(merged, now) {
-    const kept = merged.filter(m => m.bfId != null);
+    // The real barrier up (and trusted): a train that has crossed is done, whatever its estimated barrier-up said; a
+    // train of the same closure that has not crossed is timed on its own, as the next closure (rule 4).
+    const B = this.barrier;
+    const done = B && B.trusted && B.state === 'up' ? new Set(this.view.filter(v => v.state === 'crossed').map(v => v.id)) : null;
+    const kept = merged.filter(m => m.bfId != null && !(done && done.has(m.bfId)));
     this._applyRunThrough(kept);
     this.forecast = merged.filter(m => m.bfId == null).map(m => this._forecastRow(m, now)).filter(Boolean);
     const have = new Set(kept.map(m => m.bfId));
@@ -336,7 +514,7 @@ class BerthFirstEngine {
       if (v.state === 'approaching') {
         const floor = now.getTime() + BEST_TIME_FLOOR_MS;
         kept.push(berthRow(v, new Date(Math.max(v.expectedMs || floor, floor))));
-      } else if (v.state === 'crossed' && Number.isFinite(v.expectedMs)) {
+      } else if (v.state === 'crossed' && Number.isFinite(v.expectedMs) && !done) {
         const row = berthRow(v, new Date(v.expectedMs));       // expectedMs of a crossed train = its clear step
         const lag = this.timing._getOpenLagSecs(v.dir, row.trainType);
         if (lag == null || now.getTime() >= v.expectedMs + lag * 1000) continue;
@@ -440,6 +618,11 @@ class BerthFirstEngine {
       api.berthFirst = { forecast: [], trains: [] };
       return api;
     }
+    if (this.barrier) {
+      const sv = this._served(now);
+      if (sv) this._serveReal(api, sv, now, limit);
+      api.liveBarrier = this.barrier.status();
+    }
     api.berthFirst = {
       forecast: this.forecast.filter(f => Date.parse(f.expectedCrossing) > now - 10 * 60e3),
       trains: this.view.filter(v => v.state !== 'crossed' && v.state !== 'unconfirmed').map(v => ({
@@ -449,6 +632,20 @@ class BerthFirstEngine {
       }))
     };
     return api;
+  }
+
+  // The page's closures and the fields derived from them, from the real barrier's view (_served).
+  _serveReal(api, sv, now, limit) {
+    const cur = sv.find(p => (p.barrier === 'down' && Date.parse(p.start) <= now)
+      || (p.barrier === 'up' && Date.parse(p.start) <= now && now <= Date.parse(p.end))) || null;
+    const nxt = sv.find(p => p !== cur) || null;
+    const lim = Number.isFinite(limit) ? limit : sv.length;
+    Object.assign(api, {
+      upcomingClosures: sv.slice(0, lim), closureCount: sv.length, currentClosure: cur, nextClosure: nxt,
+      nextCloseTime: nxt ? nxt.predictedStart : null,
+      nextOpenTime: cur ? (cur.openUnknown ? null : cur.end) : (nxt ? nxt.end : null),
+      state: cur ? 'CLOSED' : (nxt && Date.parse(nxt.predictedStart) - now <= CLOSING_SOON_WINDOW_MS ? 'CLOSING_SOON' : 'OPEN')
+    });
   }
 
   // Extra fields for the shadow log line (engines.js), beyond the closures every engine logs.
