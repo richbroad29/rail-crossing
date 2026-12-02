@@ -129,11 +129,14 @@ var cardShiftEnd = 0;      // while now < this, an animation owns the DOM; don't
 // One card = one upcoming event: when it happens, over how long the state it starts lasts.
 function buildEventCard(kind, pr, closedForMs, openForMs) {
   if (kind === 'open') {
-    return { kind: 'open', at: pr.nextOpenTime, held: pr.openHeld,
+    // The real barrier (PREDICT.derive): still down past its open estimate -> "Any moment"; down with no train
+    // expected -> no open time at all ("Unknown").
+    return { kind: 'open', at: pr.nextOpenTime, held: pr.openHeld, awaiting: pr.openAwaiting, unknown: pr.openUnknown,
              sub: pr.openHeld ? 'until train clears'
                               : (openForMs > 0 ? 'Open for ' + fmtDownFor(openForMs) : '') };
   }
-  return { kind: 'close', at: pr.nextCloseTime, held: pr.closeHeld,
+  // The real barrier: the close estimate has passed and it is not down yet -> "Closing soon".
+  return { kind: 'close', at: pr.nextCloseTime, held: pr.closeHeld, awaiting: pr.closeAwaiting,
            sub: pr.closeHeld ? 'train held'
                              : (closedForMs > 0 ? 'Closed for ' + fmtDownFor(closedForMs) : '') };
 }
@@ -147,6 +150,11 @@ function buildEventCard(kind, pr, closedForMs, openForMs) {
 function fillEventCard(slot, ev, t, heldT) {
   $('c' + slot + 'label').textContent = ev ? (ev.kind === 'open' ? 'Next Open' : 'Next Close') : '';
   var v = $('c' + slot + 'value');
+  if (ev && ev.unknown) { v.textContent = 'Unknown'; setValueTone(v, 'cv-idle'); $('c' + slot + 'sub').textContent = 'no train expected'; return; }
+  if (ev && ev.awaiting && ev.at) {
+    v.textContent = ev.kind === 'open' ? 'Any moment' : 'Closing soon';
+    setValueTone(v, ev.kind === 'open' ? 'cv-open' : 'cv-close'); $('c' + slot + 'sub').textContent = ''; return;
+  }
   if (!ev || !ev.at) {
     v.textContent = ev ? '--' : ''; setValueTone(v, 'cv-idle');
     $('c' + slot + 'sub').textContent = ''; return;
@@ -424,6 +432,8 @@ function updateStatus() {
     // A held open has no time to reopen at — the train hasn't cleared the crossing, so we
     // genuinely don't know. Say that rather than counting down to a bound (register #14).
     if (pr.openHeld) { msg = 'Opening once the train is clear'; }
+    else if (pr.openUnknown) { msg = 'No train expected — opening time unknown'; }
+    else if (pr.openAwaiting) { msg = 'Opening any moment'; }
     else { msg = openMs <= 0 ? 'Opening soon' : 'Opening in ' + fmtCountdown(openMs); }
     $('statusCard').classList.add('pulse');
   } else {

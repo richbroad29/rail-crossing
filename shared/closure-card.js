@@ -79,7 +79,7 @@
     // A period holding open has not finished when its end passes — the train has not
     // performed its clear step (register #14) — so "are we in it" cannot be the clock
     // alone. Same test as PREDICT.derive, for the same reason.
-    var isCurrent = t >= p.start.getTime() && (p.holdingOpen || t <= p.end.getTime());
+    var isCurrent = p.barrier ? P.barrierCurrent(p, t) : t >= p.start.getTime() && (p.holdingOpen || t <= p.end.getTime());
     // Measure from the PREDICTED close, not the confirmed `start`. Everything the user
     // sees (header countdown, the time on this row, the Down For card) targets the
     // predicted close, and `start` sits earlier by the safety-net margin — measuring
@@ -164,7 +164,8 @@
     var out = [];
     for (var i = 0; i < (periods || []).length; i++) {
       var p = periods[i];
-      if (p.holdingOpen || p.end.getTime() > t - 60000) out.push(p);
+      // A closure the real barrier holds down stays listed past its open estimate (rule 5: "Any moment").
+      if (p.holdingOpen || p.barrier === 'down' || p.end.getTime() > t - 60000) out.push(p);
       if (limit && out.length >= limit) break;
     }
     return out;
@@ -184,7 +185,7 @@
   function rowHtml(p, now, heldT) {
     var t = now.getTime();
     if (typeof heldT !== 'number') heldT = t;
-    var isCurrent = t >= p.start.getTime() && (p.holdingOpen || t <= p.end.getTime());
+    var isCurrent = p.barrier ? P.barrierCurrent(p, t) : t >= p.start.getTime() && (p.holdingOpen || t <= p.end.getTime());
     var duration = P.fmtDownFor(p.end - (p.predictedStart || p.start));
     var when, whenCls = '', under, pill = '', pillCls = '';
     if (isCurrent) {
@@ -193,6 +194,9 @@
       // fmtEta's awkward tokens, put into words: "held" once even the bound has passed (the train
       // has not cleared), "Soon" when a live countdown has reached zero before the state catches up.
       under = eta === 'held' ? 'Open once the train is clear' : eta === 'Soon' ? 'Opening soon' : 'Open in ' + eta;
+      // The real barrier (predict.js derive): down with no train expected, or still down past its open estimate.
+      if (p.barrier === 'down' && p.openUnknown) under = 'No train expected';
+      else if (p.barrier === 'down' && !p.holdingOpen && eta === 'Soon') under = 'Opening any moment';
     } else {
       var w = p.window || { imminent: false, halfWidthSecs: 120 };
       var pStart = p.predictedStart || p.start;
@@ -201,6 +205,10 @@
         // The trigger has not fired and its projection has expired: a lower bound, not a time.
         when = 'Held'; whenCls = ' cr-held';
         pill = 'Not before ' + P.fmtCountdown(Math.max(0, pStart.getTime() - heldT));
+      } else if (p.barrier === 'awaiting' && pStart.getTime() <= t) {
+        // The real barrier: its close estimate has passed and it has not come down — Closing soon (rule 3).
+        when = 'Soon'; whenCls = ' cr-imminent';
+        pill = 'Closing soon'; pillCls = ' cr-pill-imminent';
       } else if (w.imminent) {
         // The trigger HAS fired; only the start is too close to put a clock time on.
         when = 'Soon'; whenCls = ' cr-imminent';
