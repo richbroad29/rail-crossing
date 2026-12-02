@@ -147,7 +147,16 @@
                 // end (see derive), because the closure ends when the train performs its
                 // clear step, not when the clock runs out. Both absent on older payloads.
                 closePending: !!c.closePending,
-                holdingOpen: !!c.holdingOpen };
+                holdingOpen: !!c.holdingOpen,
+                // The REAL barrier, at a crossing whose barrier the signalling feed reports (Yapton; rules agreed
+                // 2 Dec 2026, backend berth-first/live-barrier.js). Absent elsewhere, and then nothing changes:
+                //   'down'     the barrier is down: current from start until the backend says it is up, whatever
+                //              the clock says of end; openUnknown = no train expected, so no open time;
+                //   'up'       it has just come up: current until end, while the open countdown finishes;
+                //   'awaiting' a closure the estimates expect: never current by the clock (Closing soon at most),
+                //              only the barrier makes it so.
+                barrier: c.barrier || null,
+                openUnknown: !!c.openUnknown };
       p.window = getWindowTier(p, cfg);
       periods.push(p);
     }
@@ -252,6 +261,15 @@
     return t - Math.min(payloadAgeMs > 0 ? payloadAgeMs : 0, HELD_FRESH_MS);
   }
 
+  // A closure the REAL barrier governs (buildClosures `barrier`): is it the one happening at t? 'awaiting' never is (only
+  // the barrier makes it so); 'down' is from its start whatever the clock says of its end; 'up' is the clock. The closure
+  // list (closure-card.js) asks this for such a period, so its "Now" row is the closure derive() calls current.
+  function barrierCurrent(p, t) {
+    if (p.barrier === 'awaiting') return false;
+    if (p.barrier === 'down') return t >= p.start.getTime();
+    return t >= p.start.getTime() && t <= p.end.getTime();
+  }
+
   function derive(periods, now, payloadAgeMs) {
     var t = (now || new Date()).getTime();
     var trustHold = !(payloadAgeMs > HOLD_TRUST_MS);
@@ -259,6 +277,15 @@
     periods = periods || [];
     for (var i = 0; i < periods.length; i++) {
       var p = periods[i];
+      // The real barrier decides (see buildClosures), while the payload is fresh: past HOLD_TRUST_MS this device has
+      // lost the backend, which alone can say the barrier moved, so it falls back to the clock like any period.
+      var gate = trustHold ? p.barrier : null;
+      if (gate === 'awaiting') { if (!upcoming) upcoming = p; continue; }
+      if (gate === 'down') {
+        if (!current && t >= p.start.getTime()) current = p;
+        else if (!upcoming && p.start.getTime() > t) upcoming = p;
+        continue;
+      }
       // Find BOTH the current closure and the next upcoming one (don't stop at the
       // current) — so while CLOSED we can still show the countdown to the next close.
       //
@@ -297,6 +324,10 @@
                 // renderer of a ≥ value uses this in place of `now`, so the four places a
                 // bound can appear cannot disagree about how old it is.
                 heldRef: heldRef(t, payloadAgeMs),
+                // The real barrier (buildClosures): the close countdown has run out and the barrier has not come
+                // down (show "Closing soon"); the open countdown has run out and it is still down ("Any moment");
+                // it is down with no train expected (no open time).
+                closeAwaiting: false, openAwaiting: false, openUnknown: false,
                 // Invariants the backend is supposed to guarantee. Populated rather than
                 // silently repaired: the observer exists to surface a disagreement between
                 // the two apps and the backend, and quietly clamping here would hide
@@ -307,11 +338,17 @@
       out.status = 'CLOSED';
       out.nextOpenTime = current.end;
       out.openHeld = !!current.holdingOpen;
+      if (current.barrier === 'down' && trustHold) {
+        out.openUnknown = !!current.openUnknown;
+        if (out.openUnknown) out.nextOpenTime = null;
+        else if (!out.openHeld && current.end.getTime() <= t) out.openAwaiting = true;
+      }
       // Even while down, surface the countdown to the NEXT closure if another is coming
       // (back-to-back closures are a useful heads-up). Targets the predicted close.
       if (upcoming) {
         out.nextCloseTime = upcoming.predictedStart || upcoming.start;
         out.closeHeld = !!upcoming.closePending;
+        if (upcoming.barrier === 'awaiting' && trustHold && out.nextCloseTime.getTime() <= t) out.closeAwaiting = true;
         // Register #15: the barrier cannot drop before it has risen. The backend now
         // coalesces periods whose anchored ends overlap, so this should be unreachable —
         // which is the reason to report it rather than assume it.
@@ -328,6 +365,7 @@
       out.nextCloseTime = closeTarget;
       out.nextOpenTime = upcoming.end;
       out.closeHeld = !!upcoming.closePending;
+      if (upcoming.barrier === 'awaiting' && trustHold && closeTarget.getTime() <= t) out.closeAwaiting = true;
       setDownFor(out, upcoming);
       // A held close is not "closing soon" — the trigger has not fired and the value is a
       // floor, so promoting it to the amber state would claim an imminence we do not have.
@@ -682,7 +720,7 @@
     setDirections: setDirections, dirLook: dirLook,
     fmtTime: fmtTime, fmtShort: fmtShort, fmtCountdown: fmtCountdown, fmtUncertainty: fmtUncertainty,
     fmtCountdownRough: fmtCountdownRough, fmtWhen: fmtWhen, fmtSoon: fmtSoon,
-    fmtHeld: fmtHeld, fmtEta: fmtEta, heldRef: heldRef,
+    fmtHeld: fmtHeld, fmtEta: fmtEta, heldRef: heldRef, barrierCurrent: barrierCurrent,
     fmtDuration: fmtDuration, fmtDownFor: fmtDownFor,
     buildClosures: buildClosures, getWindowTier: getWindowTier, parseTrains: parseTrains,
     derive: derive, stateLabel: stateLabel,
