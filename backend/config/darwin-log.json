@@ -1,0 +1,5 @@
+{
+  "_comment": "Darwin push feed (Rail Data Marketplace 'Darwin Real Time Train Information', subscribed 2026-12-03), logged by src/darwin-logger.js (its own service, rail-darwin-log). Not secret: the broker and topic are the product's. The username, password and consumer group are in backend/.env (DARWIN_KAFKA_USER / _PASS / _GROUP), never here.",
+  "brokers": ["pkc-z3p1v0.europe-west2.gcp.confluent.cloud:9092"],
+  "topic": "prod-1010-Darwin-Train-Information-Push-Port-IIII2_0-JSON"
+}

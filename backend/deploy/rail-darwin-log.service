@@ -1,0 +1,21 @@
+# The Darwin push-feed logger (src/darwin-logger.js), beside the app, never inside it. Installed once on the server:
+#   sudo cp ~/rail-crossing/backend/deploy/rail-darwin-log.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now rail-darwin-log
+# Memory is capped so it can never crowd out the live app on this small server (952 MB).
+[Unit]
+Description=Darwin push feed logger (log only)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/rail-crossing/backend
+EnvironmentFile=/home/ubuntu/rail-crossing/backend/.env
+ExecStart=/usr/bin/node --max-old-space-size=128 /home/ubuntu/rail-crossing/backend/src/darwin-logger.js
+Restart=always
+RestartSec=30
+MemoryMax=200M
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

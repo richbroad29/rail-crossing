@@ -91,7 +91,13 @@ These logs are the ground truth for calibrating timing parameters.
 Every log is kept **120 days** (`src/retention.js`, one policy for all of them) and older ones are
 deleted; copy anything wanted for longer to the Mac first (`~/rc-data/archive`). Days before today are
 gzipped: the daily app log, TRUST, VSTP, national C-Class and S-Class the next morning, the TD berth logs
-after 7 days. Read them with `zcat -f` / `zgrep`, and glob `*.jsonl*` so both forms match.
+after 7 days.
+
+Darwin (`data/logs/darwin/`, `src/darwin-logger.js`, its own service `rail-darwin-log`): every forecast and actual
+time for every train at every station, nationally, from the Rail Data Marketplace push feed — log only, so what any
+station's board showed can be rebuilt. One Brotli file per UTC hour, compressed as written (~95 MB a day); read them with
+`node tools/darwin-cat.js <files>`. Kept 120 days; pauses below 8 GB free disk. Credentials in `.env`
+(`DARWIN_KAFKA_USER`, `_PASS`, `_GROUP`); service file `deploy/rail-darwin-log.service`. Read them with `zcat -f` / `zgrep`, and glob `*.jsonl*` so both forms match.
 
 The server's system journal (`journalctl`: crashes, error output, restarts) follows the same 120 days,
 with a 2 GB ceiling. It is a server setting, not code — `/etc/systemd/journald.conf.d/retention.conf`:
