@@ -18,6 +18,7 @@
  *                                 berth (holds / exempt), share of trains that go on to cross
  *   directions.<d>.overtaking     trains that reached the crossing in a different order
  *   directions.<d>.runThrough     per station: what separates trains that stop from those that don't
+ *   directions.<d>.platforms      per station: every berth trains stand in when they call there
  *   feedHealth.<area>             heartbeat and silence, for the outage message (§5.11)
  *   truth                         (crossings with barrier data) every clear step against the barrier
  * Every number carries n and the dates it came from.
@@ -685,6 +686,19 @@ function analyseDirection(spec, d, pass, cif, fringe, barrier) {
     };
   });
 
+  // Platforms: the vote below, plus every station's berth run-through found by time in the berth (no timetable
+  // anchor: right where the vote can't be, e.g. trains that make up time between their last call and the crossing).
+  // Only stations that are some train's last call before the crossing.
+  const pl = platformsOf(runs);
+  out.platforms = pl.list;
+  for (const rt of out.runThrough) {
+    if ((pl.lastCalls.get(rt.station) || 0) < MIN_ROUTE_RUNS) continue;
+    const p = out.platforms.find(x => x.station === rt.station && x.berth === rt.berth);
+    if (p) p.source = 'vote and run-through';
+    else out.platforms.push({ station: rt.station, berth: rt.berth, source: 'run-through', lastCallsAtStation: pl.lastCalls.get(rt.station), bookedToStop: rt.bookedToStop.n });
+  }
+  out.platforms.sort((a, b) => a.station.localeCompare(b.station) || (b.lastCalls || 0) - (a.lastCalls || 0));
+
   // ---- truth: every clear step against the barrier
   if (barrier) out.truth = clearVsBarrier(runs, barrier);
   return out;
@@ -720,6 +734,49 @@ function analyseDirection(spec, d, pass, cif, fringe, barrier) {
       note: 'offset = actual - booked, so it includes lateness: its spread is the lateness the deadline buffer must allow (§5.8)'
     };
   }
+}
+
+// ---- platforms: the berths trains stand in at the last station they call at before the crossing (logic tool, ticket
+// 16: when a train left that station, for the live-board step: the board the app reads is that station's). runThrough
+// can't give them where nearly every train stops (no passers to compare: Barnham eastbound) and keeps one berth per
+// station. For each train's last call before the crossing, where its lateness at the crossing is a good guide: of the
+// berths it stepped out of within PLATFORM_WIN_MS of its booked departure moved by that lateness, the one it stood in
+// longest. That match is wrong for some trains (held outside the station, or lateness changed on the way), so it is a
+// vote: per station and booked platform, the berth most of its trains stood in, if it holds at least half of them on
+// MIN_ROUTE_DAYS days or more. The same berth for two platforms is listed once.
+const PLATFORM_WIN_MS = 120e3;
+function platformsOf(runs) {
+  const by = new Map();      // `${tiploc}|${platform}` -> { station, platform, votes: Map(berth -> runs[]), secs: Map(berth -> []) }
+  for (const r of runs) {
+    if (r.cls !== 'passenger' || !r.link) continue;
+    const s = r.seg, late = r.link.lateSecs * 1000;
+    const l = r.link.locs.filter(x => x.ms !== null && x.stop && x.ms <= r.link.xMs).sort((a, b) => b.ms - a.ms)[0];
+    if (!l) continue;
+    const t = l.ms + late; let best = null;
+    for (let i = 0; i < s.length; i++) {
+      const tIn = s[i][1], tOut = i + 1 < s.length ? s[i + 1][1] : r.t;
+      if (Math.abs(tOut - t) > PLATFORM_WIN_MS) continue;
+      if (!best || tOut - tIn > best.ms) best = { k: s[i][0], ms: tOut - tIn };
+    }
+    if (!best) continue;
+    const key = `${l.tiploc}|${l.platform || ''}`;
+    if (!by.has(key)) by.set(key, { station: l.tiploc, platform: l.platform || null, votes: new Map(), secs: new Map(), n: 0 });
+    const e = by.get(key); e.n++;
+    if (!e.votes.has(best.k)) { e.votes.set(best.k, []); e.secs.set(best.k, []); }
+    e.votes.get(best.k).push(r); e.secs.get(best.k).push(best.ms / 1000);
+  }
+  const out = new Map();
+  for (const e of by.values()) {
+    const [k, rs] = [...e.votes].sort((a, b) => b[1].length - a[1].length)[0];
+    if (rs.length < 0.5 * e.n || new Set(rs.map(r => r.day)).size < MIN_ROUTE_DAYS) continue;
+    const id = `${e.station}|${k}`;
+    if (!out.has(id)) out.set(id, { station: e.station, berth: k, platforms: [], calls: 0, ofCalls: 0, secs: [], runs: [] });
+    const o = out.get(id); o.platforms.push(e.platform); o.calls += rs.length; o.ofCalls += e.n; o.secs.push(...e.secs.get(k)); o.runs.push(...rs);
+  }
+  const lastCalls = new Map([...by.values()].reduce((m, e) => m.set(e.station, (m.get(e.station) || 0) + e.n), new Map()));
+  return { lastCalls, list: [...out.values()].sort((a, b) => a.station.localeCompare(b.station) || b.calls - a.calls)
+    .map(o => ({ station: o.station, berth: o.berth, source: 'vote', bookedPlatforms: o.platforms.sort(), lastCalls: o.calls, votedFor: Math.round(1000 * o.calls / o.ofCalls) / 1000,
+      standSecs: dist(o.secs), ...prov(o.runs) })) };
 }
 
 function datesOf(pass, area) {
@@ -923,4 +980,4 @@ function summary(out) {
 
 if (require.main === module) main().catch(e => { console.error(e.stack || e.message); process.exit(1); });
 
-module.exports = { learn, keptAs, MIN_ROUTE_DAYS, loadSpec, trackPass, discover, analyseDirection, buildTrie, clearVsBarrier, unexplained, feedHealth, readBarrier, earlySignalFor };
+module.exports = { learn, keptAs, MIN_ROUTE_DAYS, platformsOf, loadSpec, trackPass, discover, analyseDirection, buildTrie, clearVsBarrier, unexplained, feedHealth, readBarrier, earlySignalFor };
