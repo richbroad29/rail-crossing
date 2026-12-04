@@ -24,6 +24,7 @@ shared/predict.js                PREDICTION CORE — shared by BOTH apps (see be
 shared/closure-card.js           Closure card markup — shared by BOTH apps (see below)
 shared/closure-card.css          Styles for the above; loaded by both apps
 shared/crossing.js               Public app: presentation over the core
+shared/stream.js                 Server push, the page's side: holds what GET /crossing/<id>/stream sent (backend push.js); crossings with push: true
 shared/crossings.json            Per-crossing config (timing params, IDs, feedback URL)
 shared/crossing.css              Styles
 shared/apps-script-feedback.gs   Copy of the Google Apps Script behind the feedback Sheet

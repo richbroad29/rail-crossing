@@ -30,6 +30,14 @@ var payloadAgeMs = Infinity;
 //   'loading'  from initCrossing() until the first poll returns: the page's LOADING markup stands
 //   'ok' / 'failed'  the outcome of the latest poll
 var liveData = 'n/a';
+// Server push (Rich, 3 Dec 2026: "we'd want the server to tell the page of any change on the page"), where the crossing
+// has it (crossings.json push: true, from its definition). One connection, GET /crossing/<id>/stream (backend push.js):
+// the server sends what changed the moment it changes, and a heartbeat every 10 s when nothing has. shared/stream.js
+// keeps what it has sent. The 10 s poll stays as the fallback and runs whenever the stream has been quiet for
+// STREAM_QUIET_MS (no connection, a dropped one, a sleeping tab), or when Show More asks for more closures than the
+// stream carries (STREAM_LIMIT, backend push.js).
+var STREAM_LIMIT = 6, STREAM_QUIET_MS = 15000;
+var stream = null, streamState = null, lastStreamAt = 0;
 
 var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPadOS 13+ reports as a Mac
@@ -109,10 +117,11 @@ var fmtTime = PREDICT.fmtTime, fmtShort = PREDICT.fmtShort, fmtCountdown = PREDI
 //    guaranteed sorted by close, and a period that has already finished can still carry a
 //    start in the future (register #14 keeps those alive so an unsighted train still counts
 //    down) — so the same `stillDown` test derive() uses skips them here too.
-function gapToNextCloseAfter(time, exclude) {
+function gapToNextCloseAfter(time, exclude, periods) {
   var now = Date.now(), best = null;
-  for (var i = 0; i < closurePeriods.length; i++) {
-    var p = closurePeriods[i];
+  periods = periods || closurePeriods;
+  for (var i = 0; i < periods.length; i++) {
+    var p = periods[i];
     if (p === exclude) continue;
     if (!p.holdingOpen && p.end.getTime() <= now) continue;   // already finished
     var s = (p.predictedStart || p.start).getTime();
@@ -251,19 +260,25 @@ async function fetchNationalRail() {
     var response = await fetch(url);
     if (!response.ok) throw new Error('HTTP ' + response.status);
     var data = await response.json();
-    vpsClosures = data.upcomingClosures || [];
-    // How many the backend HAS, which is no longer the same as how many it sent.
-    closureTotal = typeof data.closureCount === 'number' ? data.closureCount : vpsClosures.length;
-    payloadAgeMs = 0;
-    lastPayloadAt = Date.now();
-    liveData = 'ok';
-    return parseVpsResponse(data);
+    return takeData(data);
   } catch(e) {
     console.error('VPS API error:', e);
     lastError = e.message;
     liveData = 'failed';
     return [];
   }
+}
+
+// The backend's state, from a poll or from the stream: what the page shows from now on.
+function takeData(data) {
+  lastError = '';
+  vpsClosures = data.upcomingClosures || [];
+  // How many the backend HAS, which is no longer the same as how many it sent.
+  closureTotal = typeof data.closureCount === 'number' ? data.closureCount : vpsClosures.length;
+  payloadAgeMs = 0;
+  lastPayloadAt = Date.now();
+  liveData = 'ok';
+  return parseVpsResponse(data);
 }
 
 // Both of these are thin wrappers over the shared core — see shared/predict.js.
@@ -301,35 +316,7 @@ async function refreshData() {
     setRefreshState('loading');
     $('errorBox').classList.add('hidden');
     var liveTrains = await fetchNationalRail();
-    if (liveTrains.length > 0) {
-      trains = liveTrains;
-      for (var th = 0; th < trains.length; th++) {
-        var t = trains[th];
-        var found = false;
-        for (var hi = 0; hi < trainHistory.length; hi++) {
-          if (trainHistory[hi].dedupKey === t.dedupKey) { found = true; trainHistory[hi] = t; break; }
-        }
-        if (!found) trainHistory.push(t);
-      }
-      var cutoff = new Date(new Date().getTime() - 3600000);
-      trainHistory = trainHistory.filter(function(t) { return t.bestTime > cutoff; });
-      lastRefreshTs = new Date();
-    } else {
-      trains = [];
-      // The old "Data: LIVE" card is gone — LIVE was the expected state ~always and
-      // told the user nothing. Only the failure cases are worth surfacing, and the
-      // error box already does that; "no data" now gets its own message there.
-      $('errorBox').textContent = lastError
-        ? 'Error: ' + lastError
-        : 'No live data — showing nothing rather than a stale guess.';
-      $('errorBox').classList.remove('hidden');
-    }
-    // Render the backend's pre-computed closures — they carry the authoritative,
-    // TD clear-step-anchored OPEN time (and hold-until-cleared). buildClosuresFromVps
-    // safely returns [] when the backend sent none.
-    closurePeriods = buildClosuresFromVps(vpsClosures);
-    renderClosures();
-    renderDebugPanel();
+    useTrains(liveTrains);
     setRefreshState('done');
   } catch(e) {
     console.error('Refresh error:', e);
@@ -339,11 +326,75 @@ async function refreshData() {
   }
 }
 
+// The trains and closures of the latest data, drawn.
+function useTrains(liveTrains) {
+  if (liveTrains.length > 0) {
+    trains = liveTrains;
+    for (var th = 0; th < trains.length; th++) {
+      var t = trains[th];
+      var found = false;
+      for (var hi = 0; hi < trainHistory.length; hi++) {
+        if (trainHistory[hi].dedupKey === t.dedupKey) { found = true; trainHistory[hi] = t; break; }
+      }
+      if (!found) trainHistory.push(t);
+    }
+    var cutoff = new Date(new Date().getTime() - 3600000);
+    trainHistory = trainHistory.filter(function(t) { return t.bestTime > cutoff; });
+    lastRefreshTs = new Date();
+  } else {
+    trains = [];
+    // The old "Data: LIVE" card is gone — LIVE was the expected state ~always and
+    // told the user nothing. Only the failure cases are worth surfacing, and the
+    // error box already does that; "no data" now gets its own message there.
+    $('errorBox').textContent = lastError
+      ? 'Error: ' + lastError
+      : 'No live data — showing nothing rather than a stale guess.';
+    $('errorBox').classList.remove('hidden');
+  }
+  // Render the backend's pre-computed closures — they carry the authoritative,
+  // TD clear-step-anchored OPEN time (and hold-until-cleared). buildClosuresFromVps
+  // safely returns [] when the backend sent none.
+  closurePeriods = buildClosuresFromVps(vpsClosures);
+  renderClosures();
+  renderDebugPanel();
+}
+
+// ---- server push ---------------------------------------------------------------------------
+function streamLive() { return !!stream && Date.now() - lastStreamAt < STREAM_QUIET_MS; }
+function startStream() {
+  if (!CFG || !CFG.push || typeof EventSource === 'undefined' || stream) return;
+  if (closuresVisible + 1 > STREAM_LIMIT) return;
+  streamState = STREAM.create();
+  stream = new EventSource(API_BASE + '/crossing/' + crossingId + '/stream');
+  ['snapshot', 'change', 'hb'].forEach(function (type) {
+    stream.addEventListener(type, function (e) {
+      if (!stream) return;
+      var msg;
+      try { msg = JSON.parse(e.data); } catch (x) { return; }
+      var now = Date.now();
+      if (!STREAM.apply(streamState, type, msg, now)) return;
+      lastStreamAt = now;
+      $('errorBox').classList.add('hidden');
+      useTrains(takeData(STREAM.data(streamState)));
+      // At once, not at the next second: a barrier coming down shows the moment the server hears of it.
+      updateStatus();
+    });
+  });
+  // EventSource reconnects by itself (retry: 5 s, from the server); the poll covers the gap.
+}
+function stopStream() { if (stream) { stream.close(); stream = null; streamState = null; lastStreamAt = 0; } }
+
 // The card markup itself lives in shared/closure-card.js, because the observer renders the
 // SAME view and a second copy would let the two apps disagree about one closure — see the
 // note at the top of that file. This function now owns only what is specific to the public
 // app: which periods are relevant, and the Show More control.
-function renderClosures() {
+// The closures as shown at this moment: each minimum moved on by the payload's age (predict.js slideMinimums).
+function shownPeriods() {
+  var age = lastPayloadAt ? Date.now() - lastPayloadAt : 0;
+  return PREDICT.slideMinimums ? PREDICT.slideMinimums(closurePeriods, age) : closurePeriods;
+}
+
+function renderClosures(periods) {
   // Before the first poll returns, leave the page's placeholder cards alone: rendering an empty
   // list then wrote "No upcoming closures" with no data behind it, and collapsed the list so the
   // page jumped when the closures arrived. After a failed poll, say there is no data (see liveData).
@@ -354,13 +405,14 @@ function renderClosures() {
     return;
   }
   var now = new Date();
-  var relevant = CLOSURE_CARD.relevant(closurePeriods, now);
+  periods = periods || shownPeriods();
+  var relevant = CLOSURE_CARD.relevant(periods, now);
   if (!relevant.length) {
     $('closureList').innerHTML = '<div class="empty">No upcoming closures</div>';
     $('showMoreBtn').classList.add('hidden');
     return;
   }
-  $('closureList').innerHTML = CLOSURE_CARD.listHtml(closurePeriods, now, closuresVisible,
+  $('closureList').innerHTML = CLOSURE_CARD.listHtml(periods, now, closuresVisible,
     PREDICT.heldRef(now.getTime(), payloadAgeMs), { layout: 'rows' });
   // "Are there more?" is now the BACKEND's count, not the length of what it sent — the
   // response is capped at what we asked for, so `relevant.length` can no longer answer it
@@ -385,6 +437,8 @@ function renderClosures() {
 
 function showMoreClosures() {
   closuresVisible += 5;
+  // More closures than the stream carries: back to the poll, which asks for as many as are shown.
+  if (closuresVisible + 1 > STREAM_LIMIT) stopStream();
   // The backend now sends only what we asked for, so "show more" needs more fetching, not
   // just more rendering. Refresh immediately rather than waiting for the next tick.
   renderClosures();
@@ -419,7 +473,8 @@ function updateStatus() {
   payloadAgeMs = lastPayloadAt ? (t - lastPayloadAt) : Infinity;
   // THE prediction — the same call the observer app makes, so the two can never show a
   // different state for the same moment. Everything below this line is presentation.
-  var pr = PREDICT.derive(closurePeriods, now, payloadAgeMs);
+  var shown = shownPeriods();
+  var pr = PREDICT.derive(shown, now, payloadAgeMs);
   var status = pr.status, msg = '';
   var currentClosure = pr.current, upcoming = pr.upcoming;
   nextCloseTime = pr.nextCloseTime; nextOpenTime = pr.nextOpenTime;
@@ -486,9 +541,9 @@ function updateStatus() {
   // upcoming while the crossing is clear (see derive()). Without it a period's own close,
   // which always precedes its own end, would be the answer every time.
   var openForMs = nextOpenTime
-    ? gapToNextCloseAfter(nextOpenTime.getTime(), currentClosure || upcoming) : null;
+    ? gapToNextCloseAfter(nextOpenTime.getTime(), currentClosure || upcoming, shown) : null;
   renderEventCards(pr, t, closedForMs, openForMs);
-  renderClosures();
+  renderClosures(shown);
 
   var allForHistory = trainHistory.length > 0 ? trainHistory : trains;
   for (var lt = 0; lt < allForHistory.length; lt++) {
@@ -846,11 +901,14 @@ async function initCrossing(id) {
                        // and forget, never blocking the first render on it
   liveData = 'loading';
   refreshData();
+  startStream();
   setInterval(updateStatus, 1000);
   // 10s, not 30s. A berth strike can move a predicted close by over a minute (one measured
   // at −74s the instant the train struck its first chain berth), and the backend recomputes
   // within a tick of the strike — so the poll interval WAS the staleness. It got cheaper at
   // the same time: ?limit= dropped the response from ~18.4 KB to ~5 KB, so 10s costs about
   // 1.8 MB/h per open tab against 2.2 MB/h for the old 30s poll. Faster and cheaper.
-  setInterval(refreshData, 10000);
+  //
+  // With server push (startStream), the poll runs only while the stream is quiet (streamLive).
+  setInterval(function () { if (!streamLive()) refreshData(); }, 10000);
 }

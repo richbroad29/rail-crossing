@@ -351,6 +351,9 @@ function websiteSettings(defs) {
     if (p._comment_offChainEta) e._comment_offChainEta = p._comment_offChainEta;
     if (p.offChainEta) e.offChainEta = p.offChainEta;
     e.feedbackUrl = d.feedbackUrl;
+    // Server push (shared/crossing.js startStream): the page takes changes from GET /crossing/<id>/stream as they
+    // happen, polling only while the stream is quiet. Off unless the definition turns it on.
+    if (d.push === true) e.push = true;
     if (p._comment_confidenceWindows) e._comment_confidenceWindows = p._comment_confidenceWindows;
     e.confidenceWindows = p.confidenceWindows;
     out[id] = e;
