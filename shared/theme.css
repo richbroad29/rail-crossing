@@ -58,12 +58,12 @@
   --slate-600:#4F5966;
   --slate-700:#36404C;
   --slate-900:#1D2733;
-  /* sea: the brand (plus the you-are-here cyan and the map's own ground) */
+  /* sea: the brand (plus the you-are-here blue and the map's own ground) */
   --sea-50:#DCEEF2;
   --sea-100:#CFE4EA;
   --sea-700:#0B5C78;
   --sea-800:#084A61;
-  --cyan-600:#0891B2;
+  --blue-600:#1A73E8;   /* the phones' own you-are-here blue, so the map's location dot reads as "you" (4 Dec 2026) */
   --map-ground:#F1F2EE;
   /* red: barriers down */
   --red-100:#FBE2DF;
@@ -164,18 +164,24 @@
   --rc-map-glass:rgba(255,255,255,.92);   /* white at 92%: the legend over the map */
   --rc-map-attrib:rgba(255,255,255,.8);   /* white at 80%: the OpenStreetMap credit */
   --rc-map-attrib-invert:0;               /* 1 = flip the credit's (i) icon for a dark map */
-  --rc-pin-live:var(--sea-700);
-  --rc-pin-live-ring:var(--white);
-  --rc-pin-live-halo:rgba(11,92,120,0.22);  /* sea-700 at 22% */
+  /* live crossings: green while the barriers are up, red with a white bar while down (Rich, 4 Dec 2026) */
+  --rc-pin-open:var(--green-600);
+  --rc-pin-closed:var(--red-600);
+  --rc-pin-live-ring:var(--white);        /* the ring round both, and the closed dot's bar */
+  --rc-pin-nodata:var(--white);           /* a live crossing with no live data: a hollow dot, never a stale green */
+  --rc-pin-nodata-ring:var(--slate-700);
   --rc-pin-soon:var(--sand-600);
   --rc-pin-soon-ring:var(--white);
   --rc-pin-selected:var(--slate-900);
   --rc-pin-selected-ring:var(--white);
   --rc-pin-label:var(--slate-900);
   --rc-pin-label-halo:var(--white);
-  --rc-pin-you:var(--cyan-600);
+  --rc-pin-you:var(--blue-600);           /* you are here: the phones' own blue dot */
   --rc-pin-you-ring:var(--white);
-  --rc-pin-you-halo:rgba(8,145,178,.2);   /* cyan-600 at 20% */
+  --rc-pin-you-acc:rgba(26,115,232,.14);  /* blue-600 at 14%: the circle the position is good to */
+  --rc-pin-you-acc-line:rgba(26,115,232,.4);  /* blue-600 at 40% */
+  --rc-pin-you-shadow:rgba(29,39,51,.3);  /* slate-900 at 30%: the soft shadow under the dot */
+  --rc-pin-place:var(--slate-900);        /* a postcode searched for: a pin, never the you-are-here dot */
   --rc-num-bg:var(--sea-700);             /* numbered circles for Nearby */
   --rc-num-ink:var(--white);
   --rc-num-soon-bg:var(--sand-700);

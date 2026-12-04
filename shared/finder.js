@@ -208,7 +208,7 @@
     return new Promise(function (resolve, reject) {
       if (!root.navigator || !root.navigator.geolocation) return reject(new Error('unavailable'));
       root.navigator.geolocation.getCurrentPosition(function (p) {
-        known = { lat: p.coords.latitude, lon: p.coords.longitude };
+        known = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };   // acc: metres (the map's location dot)
         resolve(known);
       }, reject, { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 });
     });

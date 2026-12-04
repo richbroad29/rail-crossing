@@ -21,6 +21,8 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
     });
   }
+  // A postcode searched for: a dark pin, so it is never mistaken for the blue you-are-here dot.
+  var PLACE_PIN = '<svg class="pin-place" viewBox="0 0 22 30" aria-hidden="true"><path d="M11 0C4.9 0 0 4.9 0 11c0 8.2 11 19 11 19s11-10.8 11-19C22 4.9 17.1 0 11 0z" fill="currentColor"/><circle class="dot" cx="11" cy="11" r="4"/></svg>';
   var ICON = {
     soon: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     near: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
@@ -175,7 +177,8 @@
     if (n.nearestLive) items.push(card(n.nearestLive.e, n.nearestLive.d, '★', 'Nearest live', where));
     strip.hidden = false;
     stripIn.innerHTML = '<h2 class="hp-h2">' + esc(title) + '</h2><div class="hp-cards">' + items.join('') + '</div>';
-    MAP.showNear(here, n);
+    MAP.showNear(here, n, where);
+    if (where !== 'postcode') YOU.show(here);
   }
   function findNear() {
     closeDD(); q.blur();
@@ -246,9 +249,20 @@
 
   // ---- the map (ticket 08: /map's library, tiles and calm dark style; no train code) -------------
   var MAP = (function () {
-    var map = null, pending = [], sel = null, overlays = [];
-    var FINE = window.matchMedia && matchMedia('(pointer: fine)').matches;   // mouse: smaller marks
-    var DOT = FINE ? { r: [4, 1.6, 7, 2, 9, 2.6, 12, 3.4], w: 0.75, tol: 5 } : { r: [4, 2.5, 7, 3, 9, 4, 12, 5], w: 1, tol: 14 };
+    var map = null, pending = [], sel = null, overlays = [], dotState = {}, youPos = null;
+    var FINE = window.matchMedia && matchMedia('(pointer: fine)').matches;   // mouse: a tighter tap area
+    // One drawn size on every device (Rich, 4 Dec 2026; until then a mouse got smaller marks): a screen pixel looks
+    // about the same size on a phone held close and on a computer further away, and the closed dot's bar needs the
+    // room. Only the invisible tap area differs: a finger needs more than a mouse.
+    var DOT = { r: [4, 2.5, 7, 3, 9, 4, 12, 5], w: 1, tol: FINE ? 5 : 14 };
+    // Live dots: a fixed margin wider than the phone's coming-soon dot at every zoom (Rich, 4 Dec 2026): visible when
+    // zoomed out without dwarfing their neighbours. The margin keeps the street-level size Rich chose (radius 6.325:
+    // halfway between the old live pin, 6.5, and the coming-soon dot, 5, then 10% larger across), so a live dot is
+    // always 2.65 px wider than a coming-soon one. Plain like them: a white ring, no halo (the halo read as "you are here").
+    var SOON_R = [4, 2.5, 7, 3, 9, 4, 12, 5], LIVE_PLUS = 1.1 * (6.5 + 5) / 2 - 5;
+    var LIVE = { r: SOON_R.map(function (v, i) { return i % 2 ? Math.round((v + LIVE_PLUS) * 1000) / 1000 : v; }), w: 1.5 };
+    var BAR_REF = 10;   // the dot radius the closed dot's bar image is drawn for (scaled with the dot)
+    var EMPTY = { type: 'FeatureCollection', features: [] };
     var GB = [[-6.3, 49.95], [1.8, 58.7]];
     // Room at the top for the Expand map / Add as app buttons, at the bottom for the legend. (The top
     // was 120 while the search box floated over the map, before the 2026-11 rebrand moved it above.)
@@ -319,7 +333,11 @@
         // Nearby, a known location) replaces it below.
         map.resize(); map.fitBounds(GB, { padding: pad(), animate: false });
         if (window.RM && RM.style) applyPlan(RM.style.planStyle(map.getStyle(), tok('map-plan') || 'dark'));
-        map.addSource('crossings', { type: 'geojson', data: {
+        // The visitor's position under everything (its accuracy circle must not tint the dots), the dot itself on top.
+        map.addSource('you', { type: 'geojson', data: EMPTY });
+        map.addLayer({ id: 'you-acc', type: 'fill', source: 'you', filter: ['==', ['geometry-type'], 'Polygon'],
+          paint: { 'fill-color': tok('pin-you-acc'), 'fill-outline-color': tok('pin-you-acc-line') } });
+        map.addSource('crossings', { type: 'geojson', promoteId: 'n', data: {
           type: 'FeatureCollection',
           features: list.map(function (e) {
             return { type: 'Feature', geometry: { type: 'Point', coordinates: [e.lon, e.lat] },
@@ -330,16 +348,33 @@
         map.addLayer({ id: 'soon-dots', type: 'circle', source: 'crossings', filter: ['!', ['get', 'live']],
           paint: { 'circle-radius': r, 'circle-color': tok('pin-soon'), 'circle-stroke-color': tok('pin-soon-ring'), 'circle-stroke-width': DOT.w } });
         map.addLayer({ id: 'sel-dot', type: 'circle', source: 'crossings', filter: ['==', ['get', 'n'], -1],
-          paint: { 'circle-radius': FINE ? 5 : 7, 'circle-color': tok('pin-selected'), 'circle-stroke-color': tok('pin-selected-ring'), 'circle-stroke-width': 2 } });
-        map.addLayer({ id: 'live-halo', type: 'circle', source: 'crossings', filter: ['get', 'live'],
-          paint: { 'circle-radius': FINE ? 8 : 12, 'circle-color': tok('pin-live-halo') } });
-        map.addLayer({ id: 'live-pin', type: 'circle', source: 'crossings', filter: ['get', 'live'],
-          paint: { 'circle-radius': FINE ? 4.5 : 6.5, 'circle-color': tok('pin-live'), 'circle-stroke-color': tok('pin-live-ring'), 'circle-stroke-width': FINE ? 1.5 : 2 } });
+          paint: { 'circle-radius': 7, 'circle-color': tok('pin-selected'), 'circle-stroke-color': tok('pin-selected-ring'), 'circle-stroke-width': 2 } });
+        // Live dots: green while the barriers are up, red with a white bar while down, hollow with no live data (set
+        // per crossing by DOTS below, as feature state). Until DOTS says, hollow: never a green it cannot vouch for.
+        var S = ['coalesce', ['feature-state', 's'], 'none'], ring = tok('pin-live-ring');
+        var lr = ['interpolate', ['linear'], ['zoom']].concat(LIVE.r);
+        map.addLayer({ id: 'live-dot', type: 'circle', source: 'crossings', filter: ['get', 'live'],
+          paint: { 'circle-radius': lr,
+            'circle-color': ['match', S, 'closed', tok('pin-closed'), 'open', tok('pin-open'), tok('pin-nodata')],
+            'circle-stroke-color': ['match', S, 'closed', ring, 'open', ring, tok('pin-nodata-ring')],
+            'circle-stroke-width': ['match', S, 'closed', LIVE.w, 'open', LIVE.w, 2] } });
+        map.addImage('rc-bar', barImage(ring), { pixelRatio: 4 });
+        map.addLayer({ id: 'live-bar', type: 'symbol', source: 'crossings', filter: ['get', 'live'],
+          layout: { 'icon-image': 'rc-bar', 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+            'icon-size': ['interpolate', ['linear'], ['zoom']].concat(LIVE.r.map(function (v, i) { return i % 2 ? v / BAR_REF : v; })) },
+          paint: { 'icon-opacity': ['match', S, 'closed', 1, 0] } });
         // Live names only from about village scale (zoom 11), never over the whole-GB view.
         map.addLayer({ id: 'live-label', type: 'symbol', source: 'crossings', filter: ['get', 'live'], minzoom: 11,
           layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 13,
             'text-anchor': 'left', 'text-offset': [1, 0], 'text-allow-overlap': true },
           paint: { 'text-color': tok('pin-label'), 'text-halo-color': tok('pin-label-halo'), 'text-halo-width': 1.6 } });
+        // You are here: the phones' own blue dot (white ring, soft shadow), above everything.
+        map.addLayer({ id: 'you-shadow', type: 'circle', source: 'you', filter: ['==', ['geometry-type'], 'Point'],
+          paint: { 'circle-radius': 9.5, 'circle-color': tok('pin-you-shadow'), 'circle-blur': 0.6, 'circle-translate': [0, 1] } });
+        map.addLayer({ id: 'you-dot', type: 'circle', source: 'you', filter: ['==', ['geometry-type'], 'Point'],
+          paint: { 'circle-radius': 7, 'circle-color': tok('pin-you'), 'circle-stroke-color': tok('pin-you-ring'), 'circle-stroke-width': 2.5 } });
+        Object.keys(dotState).forEach(function (n) { map.setFeatureState({ source: 'crossings', id: +n }, { s: dotState[n] }); });
+        drawYou();
         map.on('click', onTap);
         if (FINE) map.on('mousemove', function (e) { map.getCanvas().style.cursor = pick(e.point) ? 'pointer' : ''; });
         var p = pending; pending = []; p.forEach(function (fn) { fn(); });
@@ -347,7 +382,7 @@
     }
     // A wide tap area on phones: the nearest crossing within DOT.tol pixels, live ones first.
     function pick(pt) {
-      var t = DOT.tol, fs = map.queryRenderedFeatures([[pt.x - t, pt.y - t], [pt.x + t, pt.y + t]], { layers: ['live-halo', 'live-pin', 'soon-dots'] });
+      var t = DOT.tol, fs = map.queryRenderedFeatures([[pt.x - t, pt.y - t], [pt.x + t, pt.y + t]], { layers: ['live-dot', 'soon-dots'] });
       if (!fs.length) return null;
       var live = fs.filter(function (f) { return f.properties.live; });
       var pool = live.length ? live : fs, best = null, bd = Infinity;
@@ -382,10 +417,46 @@
       sel = null; placeCard.hidden = true;
       if (map && map.getLayer('sel-dot')) map.setFilter('sel-dot', ['==', ['get', 'n'], -1]);
     }
-    function marker(lngLat, html) {
+    function marker(lngLat, html, anchor) {
       var el = document.createElement('div'); el.innerHTML = html;
-      var m = new maplibregl.Marker({ element: el.firstChild }).setLngLat(lngLat).addTo(map);
+      var m = new maplibregl.Marker({ element: el.firstChild, anchor: anchor || 'center' }).setLngLat(lngLat).addTo(map);
       overlays.push(m);
+    }
+    // The closed dot's white bar: a no-entry sign, barrier down. Drawn once at 4x for BAR_REF, scaled with the dot.
+    function barImage(colour) {
+      var k = 4, w = 1.25 * BAR_REF, h = 0.36 * BAR_REF, c = document.createElement('canvas');
+      c.width = Math.ceil(w * k) + 4; c.height = Math.ceil(h * k) + 4;
+      var x = c.getContext('2d'), r = h * k / 3, x0 = 2, y0 = 2, W = w * k, H = h * k;
+      x.fillStyle = colour;
+      x.beginPath(); x.moveTo(x0 + r, y0); x.arcTo(x0 + W, y0, x0 + W, y0 + H, r); x.arcTo(x0 + W, y0 + H, x0, y0 + H, r);
+      x.arcTo(x0, y0 + H, x0, y0, r); x.arcTo(x0, y0, x0 + W, y0, r); x.closePath(); x.fill();
+      return x.getImageData(0, 0, c.width, c.height);
+    }
+    // One live crossing's dot: 'open', 'closed' or 'none' (no live data). Kept, so a map that loads later draws it too.
+    function setDot(n, s) {
+      dotState[n] = s;
+      if (map && map.getSource('crossings')) map.setFeatureState({ source: 'crossings', id: n }, { s: s });
+    }
+    // The visitor's position ({ lat, lon, acc } or null): the blue dot, and a pale circle as wide as the position is
+    // good to (acc metres), as the phones draw it.
+    function setYou(pos) { youPos = pos; drawYou(); }
+    function drawYou() {
+      var src = map && map.getSource('you');
+      if (!src) return;
+      if (!youPos) { src.setData(EMPTY); return; }
+      var f = [{ type: 'Feature', geometry: { type: 'Point', coordinates: [youPos.lon, youPos.lat] }, properties: {} }];
+      if (youPos.acc > 0) f.unshift({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring(youPos.lon, youPos.lat, youPos.acc)] }, properties: {} });
+      src.setData({ type: 'FeatureCollection', features: f });
+    }
+    function ring(lon, lat, m) {
+      var R = 6371008.8, d = m / R, la = lat * Math.PI / 180, lo = lon * Math.PI / 180, out = [];
+      for (var i = 0; i <= 64; i++) {
+        var b = 2 * Math.PI * i / 64;
+        var la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(b));
+        var lo2 = lo + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(la2));
+        out.push([lo2 * 180 / Math.PI, la2 * 180 / Math.PI]);
+      }
+      return out;
     }
     function clearOverlays() { overlays.forEach(function (m) { m.remove(); }); overlays = []; }
     function fitTo(hs) {
@@ -396,10 +467,12 @@
         map.fitBounds(b, { padding: pad(), maxZoom: 13 });
       });
     }
-    function showNear(here, n) {
+    // `where`: 'postcode' puts a pin on the postcode searched for; otherwise `here` is the visitor, shown by the blue
+    // dot (YOU below), never by a pin.
+    function showNear(here, n, where) {
       whenReady(function () {
         clearOverlays(); unselect();
-        marker([here.lon, here.lat], '<div class="pin-you"></div>');
+        if (where === 'postcode') marker([here.lon, here.lat], PLACE_PIN, 'bottom');
         var b = new maplibregl.LngLatBounds([here.lon, here.lat], [here.lon, here.lat]);
         n.top.forEach(function (x, i) { marker([x.e.lon, x.e.lat], '<div class="pin-num">' + (i + 1) + '</div>'); b.extend([x.e.lon, x.e.lat]); });
         if (n.nearestLive) marker([n.nearestLive.e.lon, n.nearestLive.e.lat], '<div class="pin-num">★</div>');
@@ -451,8 +524,130 @@
     // Already allowed location (never prompts): start zoomed to the visitor.
     F.quietLocation().then(function (here) {
       if (here && !arrived) whenReady(function () { map.jumpTo({ center: [here.lon, here.lat], zoom: 11 }); });
+      if (here) YOU.show(here);
     });
-    return { fitTo: fitTo, showNear: showNear, unselect: unselect };
+    return { fitTo: fitTo, showNear: showNear, unselect: unselect, setDot: setDot, setYou: setYou, wrap: wrap };
+  })();
+
+  // ---- when the map is worth keeping up to date ----------------------------------------------------
+  // Only while it is on screen and the tab is in front: most visitors scroll past it to the list, and a phone in a
+  // pocket should not be woken. SEEN.on(fn) calls fn(true/false) when that changes.
+  var SEEN = (function () {
+    var onScreen = true, fns = [], last = null;
+    function now() { return onScreen && document.visibilityState !== 'hidden'; }
+    function tell() { var v = now(); if (v === last) return; last = v; fns.forEach(function (fn) { fn(v); }); }
+    if (window.IntersectionObserver && MAP.wrap) {
+      onScreen = false;
+      new IntersectionObserver(function (es) { onScreen = es[es.length - 1].isIntersecting; tell(); }).observe(MAP.wrap);
+    }
+    else setTimeout(tell, 0);
+    document.addEventListener('visibilitychange', tell);
+    return { now: now, on: function (fn) { fns.push(fn); if (last !== null) fn(last); } };
+  })();
+
+  // ---- you are here (Rich, 4 Dec 2026) ------------------------------------------------------------
+  // The phones' own blue dot, only once the browser allows location: already allowed when the page opened (asked
+  // quietly, never a prompt), or allowed for Show nearby crossings. Never shown otherwise, and a postcode is a pin.
+  // It follows the visitor while the map is on screen, with the coarse position (no GPS: kinder to the battery; the
+  // pale circle shows how good it is), and stops when they look away or take the permission back.
+  var YOU = (function () {
+    var watch = null, shown = false;
+    function show(here) {
+      shown = true;
+      MAP.setYou(here);
+      if (SEEN.now()) start();
+    }
+    function start() {
+      if (!shown || watch !== null || !navigator.geolocation) return;
+      watch = navigator.geolocation.watchPosition(function (p) {
+        MAP.setYou({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy });
+      }, function (err) {
+        if (err && err.code === 1) { stop(); shown = false; MAP.setYou(null); }   // permission taken back
+      }, { enableHighAccuracy: false, maximumAge: 30000, timeout: 60000 });
+    }
+    function stop() { if (watch !== null) navigator.geolocation.clearWatch(watch); watch = null; }
+    SEEN.on(function (v) { if (v) start(); else stop(); });
+    return { show: show };
+  })();
+
+  // ---- live dots: each live crossing red while closed, green while open (Rich, 4 Dec 2026) ----------
+  // The server (backend src/map-push.js) streams every live crossing's next closures exactly as its crossing page is
+  // sent them, and the crossing page's own rule decides (predict.js derive, after stream.js and slideMinimums), so the
+  // map and the crossing page cannot disagree. A dot flips itself at the second a closure starts or ends, on ONE timer
+  // for the next such moment; messages are only corrections. Nothing is connected while the map is off screen or the
+  // tab is hidden (30 s grace, for a quick scroll). No message for 90 s (the crossing page stops trusting a held
+  // closure then) means no live data: a hollow dot, never a stale green.
+  var DOTS = (function () {
+    var API = 'https://api.railcrossing.uk', STALE_MS = 90000, GRACE_MS = 30000, POLL_MS = 20000, LEGEND_WAIT_MS = 5000;
+    var live = [], states = {}, drawn = {}, lastMsgAt = 0, startedAt = 0, es = null, pollTimer = null, flipTimer = null, idleTimer = null;
+    var lgNone = $('lgNone');
+    if (!window.PREDICT || !window.STREAM) return;
+    ready.then(function (list) { live = list.filter(function (e) { return e.id; }); evaluate(); }, function () {});
+
+    function evaluate() {
+      clearTimeout(flipTimer); flipTimer = null;
+      var now = Date.now(), fresh = lastMsgAt && now - lastMsgAt <= STALE_MS, next = Infinity, none = 0;
+      live.forEach(function (e) {
+        var st = states[e.id], s = 'none';
+        if (fresh && st && st.ready) {
+          var periods = PREDICT.slideMinimums(PREDICT.buildClosures(STREAM.data(st).upcomingClosures, {}), now - st.at);
+          s = PREDICT.derive(periods, new Date(now), now - lastMsgAt).status === 'CLOSED' ? 'closed' : 'open';
+          // The next moment the rule could answer differently: a start, or just past an end (derive: t <= end is on).
+          periods.forEach(function (p) {
+            if (p.start && p.start.getTime() > now) next = Math.min(next, p.start.getTime());
+            if (p.end && p.end.getTime() >= now) next = Math.min(next, p.end.getTime() + 1);
+          });
+        }
+        if (s === 'none') none++;
+        if (drawn[e.n] !== s) { drawn[e.n] = s; MAP.setDot(e.n, s); }
+      });
+      // "No live data" in the legend only when it is so, not for the moment before the first message arrives.
+      if (lgNone) lgNone.hidden = !(none && (lastMsgAt || (startedAt && now - startedAt >= LEGEND_WAIT_MS)));
+      if (!SEEN.now()) return;
+      var wake = Math.min(next, lastMsgAt ? lastMsgAt + STALE_MS + 1 : Infinity, lastMsgAt || !startedAt ? Infinity : startedAt + LEGEND_WAIT_MS);
+      if (isFinite(wake)) flipTimer = setTimeout(evaluate, Math.max(50, wake - now));
+    }
+
+    function take(type, msg) {
+      var now = Date.now(), x = (msg && msg.x) || {};
+      if (type === 'snapshot') states = {};
+      if (type !== 'hb') Object.keys(x).forEach(function (id) {
+        var st = states[id] || (states[id] = STREAM.create());
+        STREAM.apply(st, type, x[id], now);
+      });
+      lastMsgAt = now;
+      evaluate();
+    }
+
+    function connect() {
+      clearTimeout(idleTimer); idleTimer = null;
+      if (es || pollTimer) return;
+      startedAt = Date.now();
+      if (typeof EventSource === 'undefined') { poll(); return; }
+      es = new EventSource(API + '/map/stream');
+      ['snapshot', 'change', 'hb'].forEach(function (type) {
+        es.addEventListener(type, function (e) { var m; try { m = JSON.parse(e.data); } catch (x) { return; } take(type, m); });
+      });
+      // A dropped line reconnects by itself (the server asks for 5 s). A refused one (too many maps) or none at all
+      // is closed for good: ask every 20 s instead.
+      es.onerror = function () { if (es && es.readyState === 2) { es.close(); es = null; poll(); } };
+      evaluate();
+    }
+    function poll() {
+      if (!pollTimer) pollTimer = setInterval(poll, POLL_MS);
+      fetch(API + '/map').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (m) { take('snapshot', m); }, function () { evaluate(); });
+    }
+    function disconnect() {
+      if (es) { es.close(); es = null; }
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      clearTimeout(flipTimer); flipTimer = null;
+    }
+    SEEN.on(function (v) {
+      if (v) { connect(); evaluate(); }
+      else if (!idleTimer) idleTimer = setTimeout(function () { idleTimer = null; if (!SEEN.now()) disconnect(); }, GRACE_MS);
+    });
+    return { evaluate: evaluate };
   })();
 
   // ---- Add as app (the homepage's own copy of the crossing page's logic in shared/crossing.js) ---
