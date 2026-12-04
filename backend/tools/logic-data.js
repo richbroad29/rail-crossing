@@ -28,6 +28,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const crypto = require('crypto');
 const { catalogue, datesBetween } = require('./lib/td-sources');
 const { loadSpec, trackPass } = require('./learn-routes');
 const { loadCif, link, classOf } = require('./lib/cif-link');
@@ -288,7 +289,7 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
       routes: (rd.routes || []).map(r => ({ id: r.id, share: r.share, berths: r.berths, lastJunction: r.lastJunction ? r.lastJunction.certainFrom : null }))
     };
   });
-  return {
+  const data = {
     format: 1,
     crossing: { id, name: (def && def.name) || id, road: (def && def.road) || null },
     generated: { at: new Date().toISOString(), by: 'tools/logic-data.js', from, to, closuresFrom: closuresFile ? path.basename(closuresFile) : `barrier log ${barrier || (spec.barrier && spec.barrier.crossing)}`,
@@ -305,6 +306,15 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     //   berthIdx, secsFromStart, berthIdx, secsFromStart, ...]
     closures: out
   };
+  data.generated.contentSha256 = contentHash(data);
+  return data;
+}
+
+// What every position in the file refers to (ticket 20): a hash of the tables and closures, so anything that ever
+// names a berth, timing point, code or route by its position here can say which build it means. Saved settings name
+// them by id instead; the hash records which data a crossing's settings were decided on.
+function contentHash(d) {
+  return crypto.createHash('sha256').update(JSON.stringify([d.types, d.dirs, d.berths, d.headcodes, d.tiplocs, d.codes, d.closures])).digest('hex');
 }
 
 async function main() {
@@ -321,5 +331,5 @@ async function main() {
   console.log(JSON.stringify(c.byType));
 }
 
-module.exports = { build, closuresFromBarrier, closuresFromFile, typeOf, stationOf, currentLogic, TYPES };
+module.exports = { build, closuresFromBarrier, closuresFromFile, typeOf, stationOf, currentLogic, contentHash, TYPES };
 if (require.main === module) main().catch(e => { console.error(e.stack || e.message); process.exit(1); });
