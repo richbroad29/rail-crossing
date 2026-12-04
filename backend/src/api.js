@@ -3,6 +3,7 @@ const tdListener = require('./td-listener');
 const feedLogger = require('./feed-logger');
 
 // opts.berthFirstHealth (optional): () => each berth-first engine's feed state, by crossing and role (engines.js).
+// opts.push (optional): a PushHub (push.js), serving GET /crossing/:id/stream.
 // opts.map (optional): a MapHub (map-push.js), serving GET /map/stream and GET /map for the homepage map's live dots.
 function createApi(crossingStates, port = 3000, opts = {}) {
   const server = http.createServer((req, res) => {
@@ -54,6 +55,7 @@ function createApi(crossingStates, port = 3000, opts = {}) {
           // Log-only feeds (VSTP, TRUST): reported, never part of `status` — nothing predicts from them.
           feeds: feedLogger.feedHealth(),
           ...(berthFirst && Object.keys(berthFirst).length ? { berthFirst } : {}),
+          ...(opts.push ? { push: opts.push.status() } : {}),
           ...(opts.map ? { map: opts.map.status() } : {})
         }));
         return;
@@ -99,6 +101,16 @@ function createApi(crossingStates, port = 3000, opts = {}) {
         }
         res.writeHead(200);
         res.end(JSON.stringify(state.getApiState(limit)));
+        return;
+      }
+
+      // Server push: /crossing/:id/stream (Server-Sent Events, push.js) — every change the page shows, as it happens.
+      const streamMatch = path.match(/^\/crossing\/([^/]+)\/stream$/);
+      if (streamMatch && opts.push) {
+        if (!opts.push.attach(streamMatch[1], req, res)) {
+          res.writeHead(404);
+          res.end(JSON.stringify({ error: `Unknown crossing: ${streamMatch[1]}` }));
+        }
         return;
       }
 
@@ -196,6 +208,7 @@ function createApi(crossingStates, port = 3000, opts = {}) {
           'GET /crossings',
           'GET /crossing/:id',
           'GET /crossing/:id/closures',
+          'GET /crossing/:id/stream  (Server-Sent Events)',
           'GET /crossing/:id/live',
           'GET /map/stream  (Server-Sent Events: every live crossing, for the homepage map)',
           'GET /map',

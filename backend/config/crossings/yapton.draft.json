@@ -140,23 +140,23 @@
     "openAfterSecs": {
       "_comment": "bestTime + these when no clear step yet: the open lag below (no board, so stationAnchored is never used; set equal).",
       "crossingAnchored": {
-        "up": 22,
-        "down": 21
+        "up": 16,
+        "down": 15
       },
       "stationAnchored": {
-        "up": 22,
-        "down": 21
+        "up": 16,
+        "down": 15
       }
     },
     "openLagSecs": {
-      "_comment": "Barrier fully up - the last train's clear step, last train of each closure. up passenger/ecs n=14,369 p5 20 p50 22 p95 28; up freight n=90 p50 36; down passenger/ecs n=13,817 p5 19 p50 21 p95 27; down freight n=88 p50 36.",
+      "_comment": "The barrier STARTS RAISING - the last train's clear step, last train of each closure: the moment the page shows Crossing clear (live-barrier rule 1, Rich 2 Dec 2026: up = starts raising). Episodes 2026-06-23..11-20 (episodes-linked, raise start = fully up - the raise, median 6 s): up passenger/ecs n=14,369 p5 14 p50 16 p95 22; up freight n=90 p50 31; down passenger/ecs n=13,817 p5 13 p50 15 p95 21; down freight n=88 p50 30. Was barrier FULLY up (22/21, freight 36) until 4 Dec. Replayed 11-24 Nov with the live barrier (2.5-10 s polling): page wrong 7.6 min/day against 16.7 with the fully-up lags (Rich agreed 4 Dec).",
       "up": {
-        "passenger": 22,
-        "freight": 36
+        "passenger": 16,
+        "freight": 31
       },
       "down": {
-        "passenger": 21,
-        "freight": 36
+        "passenger": 15,
+        "freight": 30
       }
     },
     "closeTrigger": {
@@ -219,6 +219,13 @@
     },
     "mergeOppositeMaxGapSecs": 20
   },
+  "_comment_liveBarrier": "The crossing's REAL barrier, where the signalling feed reports it (berth-first/live-barrier.js, rules agreed by Rich 2 Dec 2026): area = the S-Class area and crossing = the crossing's id in config/sclass.json (Yapton: BM, YN); downBit false where the feed has no fully-down bit. Each closure the page gets is marked 'down' / 'up' / 'awaiting', and the page follows the barrier rather than the clock while the feed is trusted (rule 7). Absent = estimates only, as Portslade.",
+  "liveBarrier": {
+    "area": "BM",
+    "crossing": "YN"
+  },
+  "_comment_push": "true = the page takes every change from the server as it happens (GET /crossing/<id>/stream, src/push.js; shared/crossing.js startStream), polling every 10 s only while the stream is quiet. Rich agreed 4 Dec 2026, after replaying Yapton 11-24 Nov: page wrong 2.6 min/day against 7.6 with faster polling; per open page ~450 messages and 0.36 MB an hour against 360 and ~12.5 MB for today's 10 s poll. Absent = poll every 10 s, as Portslade.",
+  "push": true,
   "live": {
     "ttlSecs": 240
   },
