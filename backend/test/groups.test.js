@@ -11,6 +11,9 @@
 //   E. Time since the barrier went up: read at the strike into the split's berth and kept.
 //   F. Bounded: a train is read again only when something it depends on has changed.
 //   G. No groups block: nothing changes (no reader, every hook inert).
+//   H. Timings (ticket 17): a train timed from each berth by its group's timings straight to its trigger and to the clear
+//      step; staying longer than usual in a berth moves the times later (minimums), never into the past; a berth the
+//      timings don't cover is timed as before.
 // usage: node test/groups.test.js
 const fs = require('fs');
 const os = require('os');
@@ -40,8 +43,9 @@ const iso = ms => new RealDate(ms).toISOString();
 
 const close = (berth, offset) => ({ berth, offset });
 const open = lag => ({ berth: 'BM:AR12', lag });
+const tm = (to, berths = {}) => ({ to, berths });   // a group's timings (ticket 17); none from any berth here: section H has them
 const GROUPS = {
-  format: 1, closureSecs: 150, holidays: ['2026-12-25'],
+  format: 2, closureSecs: 150, holidays: ['2026-12-25'],
   dirs: {
     up: {
       toClearMs: { 'BM:BH76': 150000, 'BM:BH78': 200000, 'BM:BH80': 240000, 'BM:BH20': 180000, 'BM:BH74': 60000 },
@@ -49,24 +53,24 @@ const GROUPS = {
         none: { close: close('BM:BH76', 43), lead: 102, open: open(26), trains: 1000,
           down: { split: { kind: 'rules', atBerth: 'BM:BH76', groups: ['A', 'A2'],
             conds: { A: [{ fact: 'passes:BM:BH76', keys: ['1', 'none'] }], A2: [{ fact: 'passes:BM:BH76', keys: ['0'] }] } },
-          groups: { A: { close: close('BM:BH76', 114), lead: 112, trains: 900 }, A2: { close: close('BM:BH20', 283), lead: 113, trains: 30 } },
+          groups: { A: { close: close('BM:BH76', 114), lead: 112, trains: 900, timings: tm('BM:BH76') }, A2: { close: close('BM:BH20', 283), lead: 113, trains: 30, timings: tm('BM:BH20') } },
           est: { tau: { 'BM:BH40': 60, 'BM:BH78': 70 }, prevT: 64, reach: { 'BM:BH40': { 'BM:BH76': 0.9 }, 'BM:R014': { 'BM:BH76': 0.9 } }, toDown: {} } },
           up: { split: { kind: 'rules', atBerth: 'BM:BH76', groups: ['N', 'S'], conds: { N: [{ fact: 'service', keys: ['1N'] }], S: [{ fact: 'service', keys: ['1S'] }] } },
-            groups: { N: { open: open(40), trains: 10 }, S: { open: open(20), trains: 20 } }, est: {} } },
-        stopping: { close: close('BM:BH76', 151), lead: 102, open: open(27), trains: 10000,
+            groups: { N: { open: open(40), trains: 10, timings: tm('BM:AR12') }, S: { open: open(20), trains: 20, timings: tm('BM:AR12') } }, est: {} } },
+        stopping: { close: close('BM:BH76', 151), lead: 102, open: open(27), trains: 10000, timings: { up: tm('BM:AR12') },
           down: { split: { kind: 'rules', atBerth: 'BM:BH76', groups: ['A', 'B'],
             conds: { A: [{ fact: 'toBookedDep', keys: ['b0', 'none'], bins: [184] }], B: [{ fact: 'toBookedDep', keys: ['b1'], bins: [184] }] } },
-          groups: { A: { close: close('BM:BH76', 146), lead: 103, trains: 9000 }, B: { close: close('BM:BH76', 200), lead: 108, trains: 1300 } },
+          groups: { A: { close: close('BM:BH76', 146), lead: 103, trains: 9000, timings: tm('BM:BH76') }, B: { close: close('BM:BH76', 200), lead: 108, trains: 1300, timings: tm('BM:BH76') } },
           est: { tau: { 'BM:BH80': 100, 'BM:BH78': 60 }, prevT: 72, reach: {}, toDown: {} } } }
       }
     },
     down: {
       toClearMs: { 'BM:BH71': 90000, 'BM:A007': 150000 },
       types: {
-        none: { close: close('BM:BH71', 38), lead: 113, open: { berth: 'BM:BH75', lag: 25 }, trains: 1500,
+        none: { close: close('BM:BH71', 38), lead: 113, open: { berth: 'BM:BH75', lag: 25 }, trains: 1500, timings: { up: tm('BM:BH75') },
           down: { split: { kind: 'rules', atBerth: 'BM:BH71', groups: ['R', 'L'],
             conds: { R: [{ fact: 'sinceUp', keys: ['b0'], bins: [120] }], L: [{ fact: 'sinceUp', keys: ['b1', 'none'], bins: [120] }] } },
-          groups: { R: { close: close('BM:BH71', 100), lead: 83, trains: 700 }, L: { close: close('BM:BH71', 51), lead: 131, trains: 800 } },
+          groups: { R: { close: close('BM:BH71', 100), lead: 83, trains: 700, timings: tm('BM:BH71') }, L: { close: close('BM:BH71', 51), lead: 131, trains: 800, timings: tm('BM:BH71') } },
           est: { tau: { 'BM:A007': 50 }, prevT: 57, reach: {}, toDown: {} } } }
       }
     }
@@ -85,9 +89,10 @@ check('a good block compiles; the triggers it names, BH20 among them', (() => { 
   g.dirs.down.types.none.down.groups.L.close.berth = 'LA:A012';                          // another area
   const def = withGroups(g); delete def.liveBarrier;                                       // sinceUp without the barrier feed
   const p = compileLogic(def, routes).problems;
-  check('a bad block: every reason given', [p.length, p.some(x => /unknown fact "passes:7"/.test(x)), p.some(x => /BH99 is not on the up learned routes/.test(x)),
-    p.some(x => /ahead is a barrier-down fact/.test(x)), p.some(x => /outside the crossing's signalling area BM/.test(x)), p.some(x => /sinceUp needs the crossing's barrier feed/.test(x))],
-  [5, true, true, true, true, true]);
+  check('a bad block: every reason given (and the two moved triggers no longer match the timings measured to them)', [p.length, p.some(x => /unknown fact "passes:7"/.test(x)), p.some(x => /BH99 is not on the up learned routes/.test(x)),
+    p.some(x => /ahead is a barrier-down fact/.test(x)), p.some(x => /outside the crossing's signalling area BM/.test(x)), p.some(x => /sinceUp needs the crossing's barrier feed/.test(x)),
+    p.filter(x => /timings measured to "BM:BH(20|71)", not to (BM:BH99|LA:A012)/.test(x)).length],
+  [7, true, true, true, true, true, 2]);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'groups-'));
   fs.copyFileSync(path.join(cfgDir, 'portslade.json'), path.join(dir, 'portslade.json'));
   fs.copyFileSync(path.join(cfgDir, 'portslade.routes.json'), path.join(dir, 'portslade.routes.json'));
@@ -101,6 +106,22 @@ check('a good block compiles; the triggers it names, BH20 among them', (() => { 
   check('...and with a good block both load', Object.keys(loadCrossings(dir, { log: () => {} })), ['portslade', 'yapton']);
 }
 
+{
+  const g = JSON.parse(JSON.stringify(GROUPS));
+  g.dirs.up.types.stopping.down.groups.A.timings.berths = { 'BM:BH80': [100, 40], 'BM:BH73': [900, 60], 'BM:BH78': ['x', 3] };   // off the routes; not numbers
+  delete g.dirs.up.types.stopping.down.groups.B.timings;                                                                        // a group with trains, no timings
+  g.dirs.up.types.stopping.timings.up.to = 'BM:BH72';                                                                          // measured to the wrong berth
+  g.dirs.up.types.none.down.groups.A2.trains = 0; delete g.dirs.up.types.none.down.groups.A2.timings;                          // no trains, no timings: fine
+  const p = compileLogic(withGroups(g), routes).problems;
+  check('timings (ticket 17): a berth off the routes, a non-number, a group with trains and none, the wrong berth measured to: each refused; a group with no trains needs none',
+    [p.length, p.some(x => /timing from BM:BH73, which is not on the up learned routes/.test(x)), p.some(x => /"BM:BH78" is not \[seconds/.test(x)),
+      p.some(x => /group B timings: no timings \(1300 trains/.test(x)), p.some(x => /barrier-up timings: timings measured to "BM:BH72", not to BM:AR12/.test(x))], [4, true, true, true, true]);
+  g.dirs.up.types.stopping.down.groups.A.timings.berths = { 'BM:BH80': [100, 40] };
+  g.dirs.up.types.stopping.down.groups.B.timings = tm('BM:BH76', { 'BM:BH80': [120, 40] }); g.dirs.up.types.stopping.timings.up.to = 'BM:AR12';
+  const L = compileLogic(withGroups(g), routes);
+  check('...corrected: compiled to look-ups by berth, in the routes\' own names', [L.problems, L.logic.dirs.up.types.stopping.down.groups.A.timings.berths.get('BM:BH80'), L.logic.dirs.up.types.stopping.down.groups.A.timings.berth],
+    [[], [100, 40], 'BH76']);
+}
 const engine = (g = GROUPS) => quiet(() => new BerthFirstEngine('yapton', withGroups(g), routes));
 const stepper = e => (from, to, s, hc) => { NOW = at(s) + 500; quiet(() => e.recordTdEvent({ headcode: hc, desc: hc, ts: iso(at(s)), area: 'BM', event: 'CA', from, to })); quiet(() => e.timing._recompute()); };
 const groupOf = (e, hc) => { for (const v of e.view) if (v.headcode === hc) return e.groupOfId.get(v.id) || null; return null; };
@@ -200,6 +221,39 @@ console.log('G. No groups block');
   const row = rowOf(e, '1A99') || { bfId: 1, direction: 'up', trainType: 'passenger', headcode: '1A99' };
   check('no reader, no groups, no extra trigger berths; the timing reads the definition as before',
     [e.groups, e.groupOfId.size, e.timing.groupTriggers === undefined, e.timing._groupFor(row), e.timing._closeAnchor({ ...row, forceClass: 'stopping' }).berth], [null, 0, true, null, 'BH76']);
+}
+
+console.log('H. Timings (ticket 17): from every berth, straight to the trigger (barrier up: to the clear step), by group');
+{
+  // Stopping trains booked away from Barnham soon after reaching BH76: group A (BH76 + 146 s, lead 103 s). From BH80 they
+  // usually take 100 s to BH76 and spend 40 s in BH80; to the clear step (AR12) 350 s. Barrier up: the type's lag, 27 s.
+  const g = JSON.parse(JSON.stringify(GROUPS)), S = g.dirs.up.types.stopping;
+  S.down.groups.A.timings = tm('BM:BH76', { 'BM:BH80': [100, 40], 'BM:BH78': [60, 30] });
+  S.timings.up = tm('BM:AR12', { 'BM:BH80': [350, 40], 'BM:BH78': [310, 30], 'BM:BH76': [250, 60], 'BM:BH74': [60, 20] });
+  const entry = hc => ({ uid: `Y${hc}`, headcode: hc, direction: 'up', category: 'OO', trainType: 'passenger', callsAtStation: true, operator: 'SN', stp: 'P',
+    origin: 'Portsmouth Harbour', destination: 'London Victoria', estimatedCrossingMins: 10 * 60 + 13, estimatedCrossingTime: '10:13', serviceDate: '2026-11-11',
+    tt: { stationMins: 10 * 60 + 11, dwellSecs: 60, line: 'FSHBORN', platform: '2', origin: 'PORTSMH', dest: 'VICTRIC', calls: [], crossMins: 10 * 60 + 13 } });
+  const e = engine(g), step = stepper(e), hhmmss = ms => new RealDate(ms).toISOString().slice(11, 19);
+  quiet(() => e.updateScheduleTrains([entry('1N10'), entry('1N12')]));
+  const times = hc => { const r = rowOf(e, hc), now = new Date(), P = e.timing._computeClosuresDirectional([r], now)[0];
+    return [hhmmss(r.bestTime.getTime()), hhmmss(e.timing._closeTimeInfo(r, now).at.getTime()), hhmmss(e.timing._openPred(r, now).getTime()), !!P.closeMin, !!P.openMin]; };
+  step('BH82', 'BH80', '10:08:00', '1N10');
+  check('into BH80 at 10:08:00, group A: crossing 10:08:00 + 350 = 10:13:50; barrier down 10:08:00 + 100 + 146 = 10:12:06; up 10:13:50 + 27',
+    [groupOf(e, '1N10').down.group, ...times('1N10')], ['A', '10:13:50', '10:12:06', '10:14:17', false, false]);
+  NOW = at('10:09:30'); quiet(() => e.timing._recompute());
+  check('still in BH80 at 10:09:30 (90 s, usually 40): "now + the rest" — down 10:09:30 + 60 + 146, crossing 10:09:30 + 310; both minimums the page slides',
+    times('1N10'), ['10:14:40', '10:12:56', '10:15:07', true, true]);
+  step('BH80', 'BH78', '10:10:00', '1N10');
+  check('into BH78 at 10:10:00: down 10:10:00 + 60 + 146, crossing 10:10:00 + 310', times('1N10'), ['10:15:10', '10:13:26', '10:15:37', false, false]);
+  step('BH78', 'BH76', '10:11:00', '1N10');
+  check('the trigger BH76 at 10:11:00: down = the strike + 146 (the same time: every estimate aims at the trigger + offset); crossing 10:11:00 + 250',
+    times('1N10'), ['10:15:10', '10:13:26', '10:15:37', false, false]);
+  const plain = engine(), ps = stepper(plain);
+  quiet(() => plain.updateScheduleTrains([entry('1N12')]));
+  step('BH84', 'BH82', '10:20:00', '1N12'); ps('BH84', 'BH82', '10:20:00', '1N12');
+  const a = rowOf(e, '1N12'), b = rowOf(plain, '1N12');
+  check('BH82, a berth the group\'s timings don\'t cover: timed exactly as without timings (the routes\' typical times, less the lead)',
+    [a.bestTime.getTime() === b.bestTime.getTime(), e.timing._closeTimeInfo(a, new Date()).at.getTime() === plain.timing._closeTimeInfo(b, new Date()).at.getTime(), !!a.bestFromBerths], [true, true, false]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

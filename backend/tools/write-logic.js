@@ -25,11 +25,27 @@
  *   prevT   median seconds through the berth before the split's berth
  *   reach   from each berth, the share of trains that went on through each berth a condition names
  *   toDown  median seconds from entering each berth to the barrier coming down
+ * And each group's TIMINGS (ticket 17; calculated by src/groups/timings.js, the module the logic tool shows them with —
+ * nobody locks them, Rich 4 Dec), on the data file's last 30 days with its fallbacks and check, for every group whose
+ * trigger + lead (barrier up: berth + lag) are locked, as the tool shows them:
+ *   timings.to       the berth they are measured to: the group's trigger (barrier down) or barrier-up berth
+ *   timings.berths   { berth id: [seconds straight from entering it to `to`, the usual seconds spent in it] } — every
+ *                    berth the app can time a train in from which the group's trains (or, too few, the type's, then all
+ *                    trains') reached `to`; no-timetable trains' berths before the last junction are left out (greyed
+ *                    in the tool)
+ *   timings.board    barrier down: { TIPLOC: seconds from leaving that station (its last call before the crossing) to
+ *                    `to` } — the live departure board's step
+ *   timings.crossing barrier down: { share, before, after } — where the train crosses between the timing points booked
+ *                    either side (TIPLOCs): booked(before) + share x (booked(after) - booked(before)) is its crossing
+ *   timings.from     what they were measured on: the group's closures in the window, how many berths came from where,
+ *                    how many the check switched to the type's
+ * A split's groups carry their own; a type without a split carries its own under the type (`timings.down` / `.up`).
  * Refuses (exit 1) settings that are not complete and locked, or that name what the data file doesn't have.
  */
 const fs = require('fs');
 const path = require('path');
 const F = require('../src/groups/facts');
+const TM = require('../src/groups/timings');
 
 const MIN_N = 5;   // a median or share from fewer trains is not written (the app then treats the estimate as unknown)
 
@@ -92,14 +108,64 @@ function sizesFor(D, CX, list, sp) {
   return n;
 }
 
+// The tool's membership of a closure in a kept split's groups (logic tool index.html groupOf, ticket 11): facts.js's own
+// matching — the first group whose every condition holds, else the group with the most trains of the type on record.
+function membership(D, CX, sp, all) {
+  const cs = F.compileSplit(sp, null), A = F.berthPos(D, sp.atBerth) ?? -1, trains = sizesFor(D, CX, all, sp);
+  for (const g of cs.groups) g.trains = trains[g.id] || 0;
+  const of = new Map();
+  for (const { c, ci, by } of all) of.set(ci, cs.groups.length ? F.groupOfRecord(cs, F.itemOf(D, CX, c, ci, by, A)).group : (sp.groups || [])[0]);
+  return of;
+}
+
+// Berths the app can time trains in on direction di (on its learned routes, or the clear step's), as the tool reads them
+// (rules.js canTime: the data file's onRoute); and, for trains with no timetable entry, the berths before every route's
+// last junction (the tool greys them: the app does not time such trains there, ticket 06).
+function berthTests(D, di) {
+  const d = D.dirs[di], on = d.onRoute || null, ct = D.berths.indexOf(d.clear.to);
+  const canTime = b => !on || Object.prototype.hasOwnProperty.call(on, D.berths[b]) || b === ct;
+  const beforeJunction = b => { const key = D.berths[b]; let n = 0, before = 0;
+    for (const r of d.routes || []) { const i = r.berths.indexOf(key); if (i < 0 || !r.lastJunction) continue; n++; if (i < r.berths.indexOf(r.lastJunction)) before++; }
+    return n > 0 && before === n; };
+  return { canTime, beforeJunction };
+}
+
+// One group's timings (see the header), or null when its settings aren't locked or name a berth the data doesn't have.
+function timingsFor(D, { di, ti, type, mode, inGroup, skip, set }) {
+  const lk = set.locked || {}, tgt = mode === 'close' ? set.close : set.open;
+  if (!(mode === 'close' ? lk.close && lk.lead && tgt && set.lead != null : lk.open && tgt && tgt.lag != null)) return null;
+  const T = D.berths.indexOf(tgt.berth); if (T < 0) return null;
+  const add = mode === 'close' ? tgt.offset : tgt.lag, { canTime, beforeJunction } = berthTests(D, di);
+  const pops = TM.populations(D, { dirIdx: di, typeIdx: ti, mode, inGroup, skip });
+  const grey = type === 'none' && mode === 'close' ? beforeJunction : null;
+  const L = TM.berthLadder(D, pops, { mode, target: T, add, canTime, grey });
+  const berths = {}, sources = {};
+  for (const r of L.rows) {
+    if (r.secs == null || r.grey) continue;
+    berths[D.berths[r.b]] = [r.secs, r.stay != null ? r.stay : 0];
+    sources[r.source] = (sources[r.source] || 0) + 1;
+  }
+  const out = { to: tgt.berth, berths };
+  if (mode === 'close') {
+    const B = TM.boardStep(D, pops, { target: T, add, platforms: TM.platformMap(D, di) }), board = {};
+    for (const r of B.rows) if (r.secs != null) board[D.tiplocs[r.station]] = r.secs;
+    out.board = board;
+    const X = TM.crossingPoint(D, pops, { lead: set.lead });
+    out.crossing = X.source ? { share: Math.round(X.share * 1000) / 1000, before: D.tiplocs[X.tpBefore], after: D.tiplocs[X.tpAfter] } : null;
+  }
+  out.from = { closures: pops.group.length, days: TM.WINDOW_DAYS, berths: sources, switched: L.switched };
+  return out;
+}
+
 function buildBlock({ saved, D, CX, holidays }) {
   if (!(saved.version >= 4)) throw new Error(`settings version ${saved.version}: they name positions in one data file (translate them first)`);
   const S = saved.logic, problems = [], notes = [];
   const anomaliesOut = c => (c[8] & 5) && !(saved.anomaliesIn || {})[c[0]];
+  const skip = new Set(D.closures.filter(anomaliesOut).map(c => c[0]));   // left out of the timings, as the tool leaves them
   const durs = D.closures.filter(c => c[2] && !anomaliesOut(c)).map(c => c[1]);
   const block = {
     _comment: 'Written by tools/write-logic.js from the logic tool\'s saved settings and data file — never edit by hand (rerun it). Read by src/groups/logic.js (checks) and src/berth-first/groups.js (each train\'s group, at every berth).',
-    format: 1,
+    format: 2,
     written: { at: new Date().toISOString(), by: 'tools/write-logic.js',
       settings: { crossing: saved.crossing, version: saved.version, savedAt: saved.savedAt, data: saved.data || null },
       data: { crossing: D.crossing, from: D.generated.from, to: D.generated.to, contentSha256: D.generated.contentSha256 || null, routesLearned: D.generated.routesLearned || null } },
@@ -124,14 +190,20 @@ function buildBlock({ saved, D, CX, holidays }) {
       const T = { close: n.close, lead: n.lead, open: n.open, trains: nClose };
       for (const [mode, sk, gk, name] of [['close', 'split', 'groups', 'down'], ['open', 'openSplit', 'openGroups', 'up']]) {
         const sp = n[sk], gs = n[gk];
-        if (!sp || !gs) continue;
+        if (!sp || !gs) {
+          const tm = timingsFor(D, { di, ti, type, mode, inGroup: null, skip, set: n });
+          if (tm) (T.timings || (T.timings = {}))[name] = tm;
+          continue;
+        }
         const all = closuresOf(D, di, ti, mode, false), fit = all.filter(x => !anomaliesOut(x.c));
-        const sizes = sizesFor(D, CX, all, sp), groups = {};
+        const sizes = sizesFor(D, CX, all, sp), groups = {}, of = membership(D, CX, sp, all);
         for (const g of sp.groups) {
           const v = gs[g], glk = (v && v.locked) || {};
           if (!v) { problems.push(`${where} ${name}: group ${g} has no settings`); continue; }
           if (mode === 'close' ? !(glk.close && glk.lead) : !glk.open) problems.push(`${where} ${name}: group ${g} is not locked`);
           groups[g] = mode === 'close' ? { close: v.close, lead: v.lead, trains: sizes[g] || 0 } : { open: v.open, trains: sizes[g] || 0 };
+          const tm = timingsFor(D, { di, ti, type, mode, inGroup: (c, ci) => of.get(ci) === g, skip, set: v });
+          if (tm) groups[g].timings = tm;
         }
         if (F.berthPos(D, sp.atBerth) == null) problems.push(`${where} ${name}: the split's berth ${sp.atBerth} is not in the data file`);
         T[name] = { split: sp, groups, est: estimatesFor(D, fit, sp) };
@@ -164,4 +236,4 @@ if (require.main === module) {
   console.log(`${path.basename(opt.out)}: groups block written (${Object.keys(block.dirs).length} directions, ${n} groups) from settings v${saved.version} saved ${saved.savedAt} and data ${D.generated.contentSha256 || '?'}`);
 }
 
-module.exports = { buildBlock, estimatesFor, sizesFor, holidaysFrom };
+module.exports = { buildBlock, estimatesFor, sizesFor, holidaysFrom, timingsFor, membership };

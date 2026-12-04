@@ -34,6 +34,11 @@
   const q = (s, p) => (s.length ? s[Math.min(s.length - 1, Math.max(0, Math.floor(p * s.length)))] : null);
   const quart = xs => { const s = sortN(xs); return { n: s.length, med: q(s, 0.5), p25: q(s, 0.25), p75: q(s, 0.75) }; };
   const strikesOf = t => { const m = new Map(); for (let j = 5; j < t.length; j += 2) if (!m.has(t[j])) m.set(t[j], t[j + 1]); return m; };
+  // Seconds a train spent in each berth on its first visit: from its strike into the berth to its next strike (into
+  // another berth). The engine's "sits longer than usual" rule (ticket 17) reads the median of these.
+  const staysOf = t => { const m = new Map();
+    for (let j = 5; j < t.length; j += 2) { if (m.has(t[j])) continue; let k = j + 2; while (k < t.length && t[k] === t[j]) k += 2; if (k < t.length) m.set(t[j], t[k + 1] - t[j + 1]); }
+    return m; };
   const trainOf = (c, mode) => (mode === 'close' ? c[3] : (c[4] || c[3]));
   const toEvent = (c, mode, s) => (mode === 'close' ? -s : c[1] - s);       // seconds from a strike to the barrier event
 
@@ -68,16 +73,19 @@
   const before = (D, list, cut) => list.filter(ci => D.closures[ci][0] < cut);
 
   // The berth ladder. o: { mode, target (berth position: trigger or barrier-up berth), add (offset or lag),
-  // canTime(pos), grey(pos) (optional: shown, not used) }. Rows: every berth the app can time trains in from which a
+  // canTime(pos), grey(pos) (optional: shown, not used) }. Rows (`stay`: the usual seconds in the berth, from the same
+  // trains as its timing): every berth the app can time trains in from which a
   // population reached the target; each with its timing (seconds to the target), where it came from, the check, and how
   // this group's closures on the last WINDOW_DAYS would have been predicted from it. A train counts from its first strike
   // of a berth; barrier down, only trains that reached the trigger before crossing.
   function berthLadder(D, pops, o) {
     const T = o.target, mode = o.mode;
     const reached = (c, st) => { const t = trainOf(c, mode), sT = st.get(T); return sT != null && !(mode === 'close' && sT > t[3]) ? sT : null; };
-    const collect = list => { const by = new Map();
-      for (const ci of list) { const c = D.closures[ci], st = strikesOf(trainOf(c, mode)), sT = reached(c, st); if (sT == null) continue;
-        for (const [b, s] of st) if (b !== T && s < sT) { let a = by.get(b); if (!a) by.set(b, a = []); a.push(sT - s); } }
+    // per berth, the seconds straight to the target; alongside (stays), the same trains' seconds in the berth
+    const collect = list => { const by = new Map(); by.stays = new Map();
+      for (const ci of list) { const c = D.closures[ci], t = trainOf(c, mode), st = strikesOf(t), sT = reached(c, st); if (sT == null) continue;
+        const sy = staysOf(t);
+        for (const [b, s] of st) if (b !== T && s < sT) { let a = by.get(b); if (!a) { by.set(b, a = []); by.stays.set(b, []); } a.push(sT - s); by.stays.get(b).push(sy.has(b) ? sy.get(b) : sT - s); } }
       return by; };
     const chain = SOURCES.filter(([k]) => pops[k]).map(([k, name]) => [name, collect(pops[k])]), G = chain[0][1];
     // the check: group and type medians on the days before the last WINDOW_DAYS, judged on this group's recent closures
@@ -89,6 +97,7 @@
     const rows = [];
     for (const b of new Set(chain.flatMap(([, m]) => [...m.keys()]))) {
       if (o.canTime && !o.canTime(b)) continue;
+      const stays = name => { const m = (chain.find(([n]) => n === name) || [])[1]; return m ? m.stays.get(b) : null; };
       let [source, xs] = pickSource(MIN_TRAINS, chain.map(([name, m]) => [name, m.get(b)])), st = xs ? quart(xs) : null, check = null;
       if (source === 'group' || source === 'group, all days') {
         const fg = fitG.get(b), ft = fitT.get(b), jd = judge.get(b);
@@ -99,7 +108,9 @@
             if (alt[0]) { [source, xs] = alt; st = quart(xs); } }
         }
       }
-      rows.push({ b, nGroup: (G.get(b) || []).length, source, n: st ? st.n : 0, secs: st ? st.med : null, p25: st ? st.p25 : null, p75: st ? st.p75 : null, check, grey: !!(o.grey && o.grey(b)) });
+      // the usual time in the berth: the median stay of the same trains the timing came from
+      const sy = source ? stays(source) : null, stay = sy && sy.length ? quart(sy).med : null;
+      rows.push({ b, nGroup: (G.get(b) || []).length, source, n: st ? st.n : 0, secs: st ? st.med : null, p25: st ? st.p25 : null, p75: st ? st.p75 : null, stay, check, grey: !!(o.grey && o.grey(b)) });
     }
     const timing = new Map(rows.filter(r => r.secs != null).map(r => [r.b, r.secs])), errs = new Map(), trig = [];
     let nReached = 0;

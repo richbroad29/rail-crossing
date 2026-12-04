@@ -44,12 +44,14 @@ check('A: 21 closures in the last 30 days, 61 on all days; the type 49 recent of
 console.log('ladder');
 const LA = ladder('A');
 check('A: FAR 300 s, MID 100 s, PLAT 400 s, from its own trains; OFF (off the routes) not listed', [row(LA, 0).secs, row(LA, 1).secs, row(LA, 3).secs, row(LA, 1).source, LA.rows.some(r => r.b === 5)], [300, 100, 400, 'group', false]);
+check('time usually spent in each berth (ticket 17), from the same trains: PLAT 100 s, FAR 50 s, MID 100 s', [row(LA, 3).stay, row(LA, 0).stay, row(LA, 1).stay], [100, 50, 100]);
 check('...farthest first; predicting from MID and at the trigger is exact', [LA.rows.map(r => r.b), row(LA, 1).meas.gap, LA.atTarget.gap, LA.nReached], [[3, 0, 1], 0, 0, 21]);
 
 console.log('the check');
 const LB = ladder('B'), LC = ladder('C'), LE = ladder('E');
 check('B (steady 160 s): keeps its own timing; its older timing 0 s off, the type\'s 60 s', [row(LB, 1).source, row(LB, 1).secs, row(LB, 1).check.harms, Math.round(row(LB, 1).check.own), Math.round(row(LB, 1).check.type)], ['group', 160, false, 0, 60]);
 check('C (changed to 100 s): its older timing would be 60 s off, the type\'s 0 s: switched to the type\'s', [row(LC, 1).check.harms, Math.round(row(LC, 1).check.own), Math.round(row(LC, 1).check.type), row(LC, 1).source, row(LC, 1).secs, LC.switched], [true, 60, 0, 'type', 100, 1]);
+check('...its time in MID comes with it, from the type\'s trains (33 of 49 at 100 s, 16 at 160 s): 100 s; B\'s own 160 s', [row(LC, 1).stay, row(LB, 1).stay], [100, 160]);
 check('...FAR, where C was never different, keeps its own', [row(LC, 0).source, row(LC, 0).check.harms], ['group', false]);
 check('E (4 trains recently): this group on all days, 160 s; too few recent closures to judge (under 10): not checked', [row(LE, 1).source, row(LE, 1).n, row(LE, 1).secs, row(LE, 1).check], ['group, all days', 16, 160, null]);
 check('a whole type (no group): no check against itself', T.berthLadder(D, T.populations(D, { dirIdx: 0, typeIdx: 0, mode: 'close' }), { mode: 'close', target: 2, add: 50, canTime }).switched, 0);
