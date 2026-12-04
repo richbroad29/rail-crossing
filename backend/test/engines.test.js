@@ -192,9 +192,39 @@ console.log('\nA shadow that throws on every call\n');
   check('no shadow fault escapes into the serving path', escaped, null);
   check('the serving engine has closures to compare', control.getApiState(40).upcomingClosures.length >= 1, true);
   check('the serving engine is exactly as if the shadow were absent', stable(e.serving.portslade.getApiState()), stable(control.getApiState()));
-  check('every fault is counted', e.faults.portslade, 1 + 1 + 3 + 30 + 1);
+  // The berth events: 3, of which the TB step reaches no engine (no definition or routes file names area TB, so no real
+  // engine owns it: event routing, ticket 17), though this stub says it owns everything.
+  check('every fault is counted', e.faults.portslade, 1 + 1 + 2 + 30 + 1);
   check('  ...but the journal gets at most 20 of them', errors.filter(m => /shadow berth-first fault/.test(m)).length, 20);
   check('the serving engine\'s closures were still logged', logged.filter(([c, d]) => d.role === 'serving').length, 1);
+}
+
+console.log('\nEvent routing (ticket 17): an event goes only to the engines that own its area\n');
+{
+  // 200 stub crossings, each owning its own area (and the first also a second area through its routes), every one
+  // counting what it is handed; real engines would ignore the rest (ownsTdArea), so nothing they act on is lost.
+  const handed = {}, acted = {};
+  class Stub {
+    constructor(id, def, routes) { this.id = id; this.areas = new Set([def.td.area, ...((routes && routes.areas) || [])]); handed[id] = 0; acted[id] = 0; this.engine = 'berth-first'; }
+    ownsTdArea(a) { return this.areas.has(a); }
+    recordTdEvent(evt) { handed[this.id]++; if (this.ownsTdArea(evt.area)) acted[this.id]++; }
+    recordTdHeartbeat(hb) { handed[this.id]++; if (this.ownsTdArea(hb.area)) acted[this.id]++; }
+    recordBarrierEvent(ev) { handed[this.id]++; if (ev.crossing === this.code) acted[this.id]++; }
+    updateLdbTrains() {} updateScheduleTrains() {}
+  }
+  const cfg = {}, routes = {};
+  for (let i = 0; i < 200; i++) cfg[`c${i}`] = { td: { area: `A${i}` }, engine: 'berth-first', liveBarrier: { area: `A${i}`, crossing: `X${i}` } };
+  routes.c0 = { areas: ['A0', 'ZZ'] };
+  const e = new CrossingEngines(cfg, routes, { factories: { 'berth-first': (id, def, r) => { const s = new Stub(id, def, r); s.code = def.liveBarrier.crossing; return s; } } });
+  e.berth({ area: 'A7', event: 'CA', from: '1', to: '2', ts: iso(T0) });
+  e.berth({ area: 'ZZ', event: 'CA', from: '1', to: '2', ts: iso(T0) });
+  e.berth({ area: 'QQ', event: 'CA', from: '1', to: '2', ts: iso(T0) });
+  e.heartbeat({ area: 'A9', ts: iso(T0) });
+  e.barrier({ area: 'A3', crossing: 'X3', raised: true });
+  const total = Object.values(handed).reduce((a, b) => a + b, 0);
+  check('5 events among 200 crossings: 4 calls made, each to an owner (A7, ZZ via c0\'s routes, A9, barrier X3); area QQ, owned by none, to nobody',
+    JSON.stringify([total, handed.c7, handed.c0, handed.c9, handed.c3]), JSON.stringify([4, 1, 1, 1, 1]));
+  check('...and every call made was acted on (none wasted)', Object.values(acted).reduce((a, b) => a + b, 0), total);
 }
 
 console.log('\nCopies keep Dates and Maps\n');
