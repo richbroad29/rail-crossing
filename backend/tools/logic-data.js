@@ -254,15 +254,16 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     //    from leaving the last station it calls at, and where the crossing really lies between the timing points)
     let route = -1, best = 0;
     routeSets[r.dir].forEach((set, i) => { let k = 0; for (const x of keys) if (set.has(x)) k++; if (k > best) { best = k; route = i; } });
-    let feat = [route, null, -1, -1, -1, -1, [], -1, -1, null, null, -1, null, -1, null, -1, null];
+    let feat = [route, null, -1, -1, -1, -1, [], -1, -1, null, null, null, null, null, null, null, null];   // 11, 13, 15 numbered below
     if (lk) {
       const si = station ? lk.locs.findIndex(l => l.tiploc === station) : -1, st = si >= 0 ? lk.locs[si] : null;
       const calls = lk.locs.filter(l => l.stop && Math.abs(l.ms - lk.xMs) <= 30 * 60e3 && l.tiploc !== station).map(l => ti_(l.tiploc));
       feat = [route, st && st.stop ? st.dwellSecs : null, ti_(lk.locs[0].tiploc), ti_(lk.locs[lk.locs.length - 1].tiploc),
         co_(lk.sched.power), co_(lk.sched.load), calls, si > 0 ? ti_(lk.locs[si - 1].tiploc) : -1, st && st.platform ? co_(`P${st.platform}`) : -1,
         st && st.ms != null ? Math.round((st.ms - c.start) / 1000) : null, Math.round((lk.xMs - c.start) / 1000)];
+      // TIPLOCs numbered after every closure is read (below), so the older fields keep the numbers they had
       const p = timetablePoints(lk, c.start);
-      feat.push(ti_(p.lastCall), p.lastCallSecs, ti_(p.before), p.beforeSecs, ti_(p.after), p.afterSecs);
+      feat.push(p.lastCall, p.lastCallSecs, p.before, p.beforeSecs, p.after, p.afterSecs);
     }
     return { rec: [dirs.indexOf(r.dir), TYPES.indexOf(type), hi_(r.descr), Math.round((r.t - c.start) / 1000), lk ? 1 : 0, ...strikes], feat };
   };
@@ -280,6 +281,8 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     out.push([Math.round(c.start / 1000), Math.round((c.end - c.start) / 1000), inside.length, first.rec, last ? last.rec : 0, first.feat, last ? last.feat : 0]);
     firstRuns.push({ i: out.length - 1, run: inside[0], c });
   }
+
+  for (const c of out) for (const f of [c[5], c[6]]) if (f) for (const j of [11, 13, 15]) f[j] = ti_(f[j]);
 
   // Per closure: [7] seconds since the barrier last went up (null for the first); [8] anomaly flags (grouping rule 2):
   // 1 = barrier down far longer than usual (> 15 min, or > 3x the 95th percentile for its first train's direction and
