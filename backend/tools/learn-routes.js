@@ -9,7 +9,8 @@
  * Follows every train berth by berth across the areas it needs, and walks back from every clear step
  * over the berths that train used. Writes config/crossings/<crossing>.routes.json:
  *   areas                         every TD area the routes cross (the listener must hear them all)
- *   directions.<d>.routes         every route in, outermost berth first, with how often it is used
+ *   directions.<d>.routes         every route in, outermost berth first, with how often it is used: kept if busy or
+ *                                 recurring (used on several days, however rarely; directions.<d>.routeRule)
  *   directions.<d>.routes[].lastJunction   from which berth every train goes on to cross
  *   directions.<d>.routes[].outermost      first berth on our map, and its offset from the timetable
  *   directions.<d>.startingPlatforms       where trains start inside the covered areas
@@ -54,7 +55,14 @@ const { londonDateStamp } = require('../src/time-utils');
 const HORIZON_CAP_MS = 60 * 60e3;   // a route is walked back at most 60 min from the clear step
 const ADD_AREA_MINS = 30;           // a neighbour handing trains in closer than this is read too
 const TARGET_MINS = 25;             // design D2
-const MIN_ROUTE_RUNS = 3, MIN_ROUTE_SHARE = 0.005;
+// A route is kept if it is busy (at least MIN_ROUTE_SHARE of the trains) or recurring: trains start on it on at least
+// MIN_ROUTE_DAYS different days, however few. A route used on one or two days only (a diversion, a failure) is a minor
+// start. Not by share alone: at Yapton 43 trains over five months start in Barnham's berth BH38 (on 31 days), 0.2% of
+// eastbound trains, so the route was dropped and the engine could not time a train standing there, though the trains
+// through it cross and the crossing's settings close the barrier from it (ticket 21, 4 Dec).
+const MIN_ROUTE_RUNS = 3, MIN_ROUTE_SHARE = 0.005, MIN_ROUTE_DAYS = 3;
+const ROUTE_RULE = `kept if at least ${MIN_ROUTE_RUNS} trains start on it and it is busy (at least ${MIN_ROUTE_SHARE * 100}% of trains, over the days its outermost area was read) or recurring (trains start on it on at least ${MIN_ROUTE_DAYS} different days)`;
+const keptAs = (n, share, days) => (n < MIN_ROUTE_RUNS ? null : share >= MIN_ROUTE_SHARE ? 'busy' : days >= MIN_ROUTE_DAYS ? 'recurring' : null);
 const FRESH_OCCUPANT_MS = 30 * 60e3;
 const ONE_PER_BERTH_MAX_RATE = 0.001;
 const DIVERGE_MAX_RATE = 0.005;
@@ -371,10 +379,11 @@ function analyseDirection(spec, d, pass, cif, fringe, barrier) {
     const denom = runs.filter(r => okDays.has(r.day)).length || runs.length;
     const kinds = {};
     for (const r of leaf.starts) { const k = startKind(r, fringe); kinds[k] = (kinds[k] || 0) + 1; }
-    const item = { leaf, n: leaf.starts.length, share: leaf.starts.length / denom, kinds };
+    const days = new Set(leaf.starts.map(r => r.day)).size;
+    const item = { leaf, n: leaf.starts.length, share: leaf.starts.length / denom, kinds, days, kept: keptAs(leaf.starts.length, leaf.starts.length / denom, days) };
     const unseenStart = (kinds.handoverInferred || 0) + (kinds.stepFromEmpty || 0);
     if (leaf.children.size && unseenStart >= item.n / 2) midRoute.push(item);       // the same trains, seen from part-way in
-    else if (item.n >= MIN_ROUTE_RUNS && item.share >= MIN_ROUTE_SHARE) routes.push(item); else minor.push(item);
+    else if (item.kept) routes.push(item); else minor.push(item);
   }
   routes.sort((a, b) => b.n - a.n);
 
@@ -570,7 +579,7 @@ function analyseDirection(spec, d, pass, cif, fringe, barrier) {
     const item = {
       id: `${d}-${idx + 1}`,
       berths: keys.concat([`${clear.area}:${clear.to}`]),
-      trains: rt.n, share: r1(rt.share * 100), startedAs: rt.kinds, ...prov(rs),
+      trains: rt.n, share: r1(rt.share * 100), days: rt.days, keptAs: rt.kept, startedAs: rt.kinds, ...prov(rs),
       horizonMins: { ...dist(horizon), atLeast25pct: r1(horizon.filter(m => m >= TARGET_MINS).length / horizon.length * 100) },
       lastJunction: { certainFrom: certainKey, divergeAt, minsToCrossing: dist(fromCertain),
         rule: `outermost berth from which at most ${DIVERGE_MAX_RATE * 100}% of trains heading in leave the route; divergeAt = the berth outside it where they do`
@@ -580,10 +589,11 @@ function analyseDirection(spec, d, pass, cif, fringe, barrier) {
     item.outermost = outermostOffset(keys[0], rs, isStart);
     return item;
   };
+  out.routeRule = ROUTE_RULE;
   out.routes = routes.map(fmtRoute);
   out.startsPartWayIn = midRoute.sort((a, b) => b.n - a.n).map(m => ({ berth: m.leaf.key, trains: m.n, startedAs: m.kinds,
     note: 'trains first seen part-way along a longer route: a day the outer area was not read, a lost interpose, or the start of the data' }));
-  out.minorStarts = minor.sort((a, b) => b.n - a.n).slice(0, 25).map(m => ({ berth: m.leaf.key, trains: m.n, startedAs: m.kinds, toCrossing: pathToRoot(m.leaf).length }));
+  out.minorStarts = minor.sort((a, b) => b.n - a.n).slice(0, 25).map(m => ({ berth: m.leaf.key, trains: m.n, days: m.days, startedAs: m.kinds, toCrossing: pathToRoot(m.leaf).length }));
   out.seenMoreThan60minOut = { trains: trie.capped || 0, note: 'walked back 60 min without reaching where they were first seen: well covered, no start berth' };
   const offRoot = runs.filter(r => r.offRoot).length;
   if (offRoot) out.runsNotThroughClearFrom = offRoot;
@@ -682,7 +692,9 @@ function analyseDirection(spec, d, pass, cif, fringe, barrier) {
   function outermostOffset(key, rs, isStart) {
     const linkedRs = rs.filter(r => r.link);
     if (linkedRs.length < MIN_ROUTE_RUNS) return { berth: key, note: `only ${linkedRs.length} of ${rs.length} trains linked to the timetable` };
-    const tAt = r => isStart ? r.seg[1][1] : r.seg[0][1];      // a starting train: when it leaves
+    // A starting train: when it leaves its platform, which is the clear step itself when it starts in the berth the clear
+    // step leaves (a recurring route can be that short: ticket 21).
+    const tAt = r => (isStart ? (r.seg.length > 1 ? r.seg[1][1] : r.t) : r.seg[0][1]);
     // The timing point whose booked time best predicts the step (least spread), before the crossing.
     const byX = new Map();
     for (const r of linkedRs) for (const l of r.link.locs) {
@@ -895,7 +907,7 @@ function summary(out) {
     console.log(`\n${d}: ${x.runs.n} trains crossed (${x.runs.from}..${x.runs.to}), ${x.runs.linkedToTimetable} linked to the timetable`);
     for (const r of x.routes || []) {
       const lj = r.lastJunction;
-      console.log(`  ${r.id}: ${r.trains} trains (${r.share}%) from ${r.berths[0]} (${Object.keys(r.startedAs).join('/')}), ${r.berths.length} berths, ` +
+      console.log(`  ${r.id}: ${r.trains} trains (${r.share}%${r.keptAs === 'recurring' ? `, recurring on ${r.days} days` : ''}) from ${r.berths[0]} (${Object.keys(r.startedAs).join('/')}), ${r.berths.length} berths, ` +
         `horizon median ${r.horizonMins.p50} min; certain from ${lj.certainFrom} (${lj.minsToCrossing.p50} min out)${lj.divergeAt ? `, trains leave at ${lj.divergeAt}` : ''}`);
     }
     for (const p of x.startingPlatforms || []) console.log(`  starts at ${p.berth}: ${p.trains} trains, ${p.timetableOrigin.join(', ')}, departure→crossing median ${p.departureToCrossingMins.p50} min`);
@@ -911,4 +923,4 @@ function summary(out) {
 
 if (require.main === module) main().catch(e => { console.error(e.stack || e.message); process.exit(1); });
 
-module.exports = { learn, loadSpec, trackPass, discover, analyseDirection, buildTrie, clearVsBarrier, unexplained, feedHealth, readBarrier, earlySignalFor };
+module.exports = { learn, keptAs, MIN_ROUTE_DAYS, loadSpec, trackPass, discover, analyseDirection, buildTrie, clearVsBarrier, unexplained, feedHealth, readBarrier, earlySignalFor };
