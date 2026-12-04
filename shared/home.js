@@ -590,7 +590,9 @@
       live.forEach(function (e) {
         var st = states[e.id], s = 'none';
         if (fresh && st && st.ready) {
-          var periods = PREDICT.slideMinimums(PREDICT.buildClosures(STREAM.data(st).upcomingClosures, {}), now - st.at);
+          var periods = PREDICT.buildClosures(STREAM.data(st).upcomingClosures, {});
+          // "At least" times move on with the clock (Yapton's berth-first engine; predict.js gains this with it).
+          if (PREDICT.slideMinimums) periods = PREDICT.slideMinimums(periods, now - st.at);
           s = PREDICT.derive(periods, new Date(now), now - lastMsgAt).status === 'CLOSED' ? 'closed' : 'open';
           // The next moment the rule could answer differently: a start, or just past an end (derive: t <= end is on).
           periods.forEach(function (p) {
