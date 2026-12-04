@@ -29,6 +29,14 @@
 //        - a timetable entry's minutes are read from the date it was parsed for (entry.serviceDate), not today
 //          (_scheduleTimeToDate), so yesterday's trains still to cross after midnight keep their time. An entry
 //          without a date behaves as the original.
+//   5. a crossing with groups and their timings (.scratch/yapton-logic ticket 17; Rich's design of 2 Dec): once the
+//      berths have a train, where it will strike its barrier-down group's trigger, and make the clear step, comes from
+//      the group's own timings from the berth it is in (bf.project; berth-first/groups.js project()), in place of the
+//      transit table (_projectBerth). The same rules then run on it as on any projection: trigger + offset for the
+//      close, clear step + lag for the open. A train sitting in its berth longer than usual is "now + the rest of the
+//      way": its close and open are served as minimums (closeMin / openMin) and the page slides them. A board entry the
+//      berths have takes its crossing time from them too (berth-first: no board or timetable time once the signalling
+//      sees the train). Nothing changes for a crossing without timings: bf.project answers null.
 //
 const fs = require('fs');
 const path = require('path');
@@ -1095,6 +1103,12 @@ class CrossingState {
       // BERTH-FIRST (3): which tracked train, if any, this board entry is.
       const bfLdb = this.bf ? this.bf.entry(t, now) : null;
       if (bfLdb) train.bfId = bfLdb.id;
+      // BERTH-FIRST (5): the berths have it: its crossing comes from its group's timings, not the board.
+      const bfCross = bfLdb && this.bf.project ? this.bf.project(bfLdb.id, 'XING', now.getTime()) : null;
+      if (bfCross) {
+        train.bestTime = new Date(bfCross.ts); train.bestFromBerths = true; train.etaText = 'Live (berths)';
+        if (bfCross.overdue) train.bestTimeMin = true;
+      }
       merged.push(train);
       if (t.uid) ldbByUid.set(t.uid, train);
       if (t.headcode) {
@@ -1301,7 +1315,7 @@ class CrossingState {
         // bestTime moves on with the clock ("not before now + X", worked out again every pass): floored above, or off a
         // berth estimate whose train has outstayed its typical time in the berth ("now + the rest of the route"). Its
         // close and open are served as minimums (closeMin / openMin) so the page slides them itself.
-        ...(bestTimeFloored || (fromBerths && bfx.overdue) ? { bestTimeMin: true } : {})
+        ...(bestTimeFloored || (fromBerths && bfx.overdue) || (projected && projected.overdue) ? { bestTimeMin: true } : {})
       });
     }
 
@@ -1477,6 +1491,12 @@ class CrossingState {
   // late-runner drop rule off it (projected + SIGHTING_DROP_GRACE_MS), and that grace is
   // what stops a held closure lasting forever. Flooring ts here would extend it.
   _projectBerth(t, berth, now) {
+    // BERTH-FIRST (5): the train's group's timings, where the crossing has them and they cover where it is.
+    if (this.bf && this.bf.project) {
+      const id = t.bfId != null ? t.bfId : (this.bf.entry ? (this.bf.entry(t, now) || {}).id : undefined);
+      const p = id != null ? this.bf.project(id, berth, now.getTime()) : null;
+      if (p) return p;
+    }
     if (!t.headcode) return null;
     const live = this.liveTrains.get(t.headcode);
     if (!live || !live.berth || !live.lastSeen) return null;
@@ -1699,6 +1719,8 @@ class CrossingState {
         held
       };
       if (held) out.heldReason = 'unstruck';
+      // BERTH-FIRST (5): projected from a berth the train has stayed in longer than usual: "now + the rest", a minimum.
+      if (!held && struck && struck.overdue) out.slides = true;
       return out;
     };
 
@@ -1865,7 +1887,7 @@ class CrossingState {
     //   none of these                  the legacy closeBefore minutes (cbFallback).
     // Dropping an unplaceable west train straight to closeBefore was a silent regression once
     // (its close 105s earlier, re-merging periods the clear-step merge key exists to separate).
-    const isBoard = typeof t.source === 'string' && t.source.startsWith('ldb');
+    const isBoard = typeof t.source === 'string' && t.source.startsWith('ldb') && !t.bestFromBerths;   // BERTH-FIRST (5)
     // A crossing with groups: the train's group's lead (seconds from the barrier coming down to the train crossing) in
     // place of the direction's one crossingLeadSecs (ticket 11).
     const g = this._groupFor(t);
@@ -2244,6 +2266,15 @@ class CrossingState {
     return true;
   }
 
+  // BERTH-FIRST (5): does _openPred come off a projected clear step that is "now + the rest" (the train has stayed in its
+  // berth longer than usual), so the open moves on with the clock?
+  _openProjectionSlides(t, now) {
+    const lagSecs = this._getOpenLagSecs(t.direction, t.trainType, t);
+    if (lagSecs == null || !now || this._freshClearStep(t, now)) return false;
+    const p = this._projectCrossing(t, now);
+    return !!(p && p.overdue && !p.queued);
+  }
+
   _openPred(t, now) {
     const lagSecs = this._getOpenLagSecs(t.direction, t.trainType, t);
     const cleared = this._freshClearStep(t, now);
@@ -2298,7 +2329,7 @@ class CrossingState {
     }
 
     // RUNG 3 — timetable fallback, anchored per source. Only reached with no live berth.
-    return new Date(t.bestTime.getTime() + this._getOpenAfterSecs(t.direction, t.source) * 1000);
+    return new Date(t.bestTime.getTime() + this._getOpenAfterSecs(t.direction, t.bestFromBerths ? 'cif' : t.source) * 1000);   // BERTH-FIRST (5): a crossing time
   }
 
   // Compute closure periods from merged train list (sorted by bestTime). Uses the
@@ -2461,8 +2492,8 @@ class CrossingState {
           new Date(now.getTime() + 1000)).getTime() - confClose.getTime() === 1000,
         openPred: this._openPred(t, now),
         struck: !!this._freshStrike(t, now, this._anchorBerthFor(t)),
-        closeMin: !!(ci.fromBest && !ci.held && t.bestTimeMin),
-        openMin: !!t.bestTimeMin && this._openPredFromBest(t, now)
+        closeMin: !!(ci.fromBest && !ci.held && t.bestTimeMin) || !!(ci.slides && !ci.held),
+        openMin: (!!t.bestTimeMin && this._openPredFromBest(t, now)) || this._openProjectionSlides(t, now)
       };
     });
 

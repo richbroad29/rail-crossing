@@ -42,7 +42,7 @@ const { FeedHealth, OUTAGE_MESSAGE } = require('./feed-health');
 const { stationFor } = require('../schedule-parser');
 const { LiveBarrier } = require('./live-barrier');
 const { compileLogic } = require('../groups/logic');
-const { TrainGroups } = require('./groups');
+const { TrainGroups, project } = require('./groups');
 
 const CROSSED_KEEP_MS = 10 * 60e3;     // a train is kept this long after its clear step (barrier-up lags are < 1 min)
 const STALL_DEFAULT_SECS = 300;        // a berth with too few trains for a measured stall threshold
@@ -128,6 +128,9 @@ class BerthFirstEngine {
       select: (merged, now) => engine._select(merged, now),
       lost: id => !engine.tracker.has(id),
       group: id => engine.groupOfId.get(id) || null,
+      // When tracked train `id` will strike `berth` (its barrier-down group's trigger, or 'XING': the clear step), from its
+      // group's timings and the berth it is in (ticket 17), or null (no timings, not covered: the copy's own rules).
+      project: (id, berth, nowMs) => engine._project(id, berth, nowMs),
       // Has tracked train `id` stood in `berthKey` since `ts` or before (it is there now and entered no later)?
       stoodIn: (id, berthKey, ts) => { const e = engine.tracker.byId(id); return !!e && e.key === engine.tracker.canon(berthKey) && e.enteredAt <= ts; }
     };
@@ -506,6 +509,7 @@ class BerthFirstEngine {
   _relink(now) {
     this._forgetBeforeBlind();
     this.view = this._classify(now);
+    this.viewById = new Map(this.view.map(v => [v.id, v]));
     const timed = this.view.filter(v => v.state === 'approaching' || v.state === 'crossed');
     this.links = linkEntries(timed, this.timing.ldbTrains, this.timing.scheduleTrains, { had: this.linkedKeys });
     // Remember every entry each train is linked to (a crossed train keeps only these); forget trains no longer in view.
@@ -521,6 +525,18 @@ class BerthFirstEngine {
     // (design §5.1, D13): TB's main line carries every train for Brighton, few of which come to Portslade.
     for (const v of this.view) if (v.state === 'approaching' && !v.linked && !this.routes.isCertain(v.dir, v.berth)) v.state = 'possible';
     if (this.groups) this._readGroups(now);
+  }
+
+  // Where an approaching train's group timings put it (ticket 17; groups.js project): its strike into `berth`, the trigger
+  // of its barrier-down group, or its clear step ('XING', from its barrier-up group's timings). Null where the crossing
+  // has no timings, its group has none, they don't cover the berth it is in, or it isn't approaching.
+  _project(id, berth, nowMs) {
+    const g = this.groupOfId.get(id), v = this.viewById && this.viewById.get(id);
+    if (!g || !g.timings || !v || v.state !== 'approaching') return null;
+    const tm = berth === 'XING' ? g.timings.up : g.timings.down;
+    if (!tm || (berth !== 'XING' && tm.berth !== berth)) return null;
+    const p = project(tm, v.entry, nowMs);
+    return p ? { ts: p.ts, projected: true, expired: false, from: p.from, overdue: p.overdue, timings: true } : null;
   }
 
   // Every train's groups (ticket 11), read again only where something it depends on has changed (berth-first/groups.js).
@@ -571,8 +587,11 @@ class BerthFirstEngine {
       if (have.has(v.id)) continue;
       if (v.state === 'approaching') {
         const floor = now.getTime() + BEST_TIME_FLOOR_MS;
-        const row = berthRow(v, new Date(Math.max(v.expectedMs || floor, floor)));
-        if (!(v.expectedMs >= floor) || v.overdue) row.bestTimeMin = true;   // floored, or overdue in its berth: a minimum
+        // its group's timings where the crossing has them (ticket 17), else the routes' typical times
+        const p = this._project(v.id, 'XING', now.getTime()), exp = p ? p.ts : v.expectedMs, overdue = p ? p.overdue : v.overdue;
+        const row = berthRow(v, new Date(Math.max(exp || floor, floor)));
+        if (p) { row.etaText = 'Live (berths)'; row.bestFromBerths = true; }
+        if (!(exp >= floor) || overdue) row.bestTimeMin = true;   // floored, or overdue in its berth: a minimum
         kept.push(row);
       } else if (v.state === 'crossed' && Number.isFinite(v.expectedMs) && !done) {
         const row = berthRow(v, new Date(v.expectedMs));       // expectedMs of a crossed train = its clear step

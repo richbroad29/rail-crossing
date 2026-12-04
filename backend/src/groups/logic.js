@@ -16,16 +16,24 @@
 //     time a train at all (ticket 21) — and in the crossing's own signalling area (the copied timing hears only that);
 //   - every barrier-up berth is the clear step's (the app times barrier up from the clear step);
 //   - every group a split names has its settings; barrier-up splits use no context facts (on record for the first
-//     train only, Rich 2 Dec).
+//     train only, Rich 2 Dec);
+//   - each group's timings (format 2, ticket 17: written by tools/write-logic.js with src/groups/timings.js) are
+//     measured to that group's own trigger (barrier up: the clear step's berth), from berths on the direction's learned
+//     routes (a berth off them means they were measured on other routes: write them again), as numbers; a group with
+//     trains on record and no timings is refused too (the writer gives every locked group its own).
+// A group's timings compile to look-ups: berth (in the routes' own names) -> [seconds to the trigger, usual seconds in
+// the berth]; board station (TIPLOC) -> seconds from leaving it to the trigger; the crossing's share between the timing
+// points either side.
 // Compiled: key lists become sets, berth ids are checked once, and for every berth a condition names, the berths a train
 // can still reach it from (so "can't reach it any more" is one look-up per train step).
 
 const F = require('./facts');
 const { compileRoutes } = require('../berth-first/routes');
 
-const FORMAT = 1;
+const FORMAT = 2;   // 2: with each group's timings (ticket 17)
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const isId = v => typeof v === 'string' && /^[A-Z0-9]{2}:[A-Z0-9]{1,4}$/.test(v);
+const isTiploc = v => typeof v === 'string' && /^[A-Z0-9]{3,7}$/.test(v);
 
 // For berth X on direction d: the berths a train can still reach X from (before X on a route through it), and the berths
 // directly before X. From the routes file's routes, in the routes' own names (canon).
@@ -78,6 +86,26 @@ function compileLogic(def, routesFile) {
       const t = trigger(where, c.berth);
       return t ? { ...t, offsetSecs: c.offset, leadSecs: isNum(lead) ? lead : null } : null;
     };
+    // One group's timings (see the header), measured to `to`; null with no timings (then the train type's own fallbacks:
+    // a group with no trains on record has nothing to measure).
+    const timingsOf = (where, tm, to, trains, mode) => {
+      if (!tm) { if (trains > 0) bad(`${where}: no timings (${trains} trains on record): write the block again with tools/write-logic.js`); return null; }
+      if (!isId(tm.to) || !isId(to) || R.canon(tm.to) !== R.canon(to)) { bad(`${where}: timings measured to ${JSON.stringify(tm.to)}, not to ${to}: write them again`); return null; }
+      const berths = new Map();
+      for (const [id, v] of Object.entries(tm.berths || {})) {
+        if (!isId(id) || !Array.isArray(v) || !isNum(v[0]) || !isNum(v[1]) || v[1] < 0) { bad(`${where}: timing from ${JSON.stringify(id)} is not [seconds, seconds in the berth]`); continue; }
+        if (!onRoute(id)) { bad(`${where}: timing from ${id}, which is not on the ${d} learned routes: measured on other routes, write them again`); continue; }
+        berths.set(R.canon(id), [v[0], v[1]]);
+      }
+      const out = { to: R.canon(to), berth: to.split(':')[1], berths, board: null, crossing: null };
+      if (mode === 'down') {
+        out.board = new Map();
+        for (const [stn, secs] of Object.entries(tm.board || {})) { if (!isTiploc(stn) || !isNum(secs)) { bad(`${where}: board step ${JSON.stringify(stn)}: ${JSON.stringify(secs)} is not TIPLOC: seconds`); continue; } out.board.set(stn, secs); }
+        const x = tm.crossing;
+        if (x) { if (!isNum(x.share) || !isTiploc(x.before) || !isTiploc(x.after)) bad(`${where}: crossing point ${JSON.stringify(x)} is not { share, before, after }`); else out.crossing = { share: x.share, before: x.before, after: x.after }; }
+      }
+      return out;
+    };
     const lagOf = (where, o) => {
       if (!o || !isNum(o.lag)) { bad(`${where}: open needs a barrier-up berth and lag`); return null; }
       if (!isId(o.berth) || R.canon(o.berth) !== clear.to) bad(`${where}: barrier-up berth ${JSON.stringify(o.berth)} must be the clear step's (${clear.to}): the app times barrier up from the clear step`);
@@ -86,7 +114,11 @@ function compileLogic(def, routesFile) {
     for (const [t, y] of Object.entries(x.types || {})) {
       const where = `groups ${d} ${t}`;
       if (!F.TYPES.includes(t)) { bad(`${where}: not a train type (${F.TYPES.join('/')})`); continue; }
-      const T = { close: closeOf(where, y.close, y.lead), lagSecs: lagOf(where, y.open), down: null, up: null };
+      const T = { close: closeOf(where, y.close, y.lead), lagSecs: lagOf(where, y.open), down: null, up: null, timings: { down: null, up: null } };
+      const tt = y.timings || {}, nT = isNum(y.trains) ? y.trains : 0;
+      // A type without a split carries its own timings (barrier down: to its trigger; up: to the clear step's berth).
+      if (!y.down && y.close) T.timings.down = timingsOf(`${where} barrier-down timings`, tt.down, y.close.berth, nT, 'down');
+      if (!y.up && y.open) T.timings.up = timingsOf(`${where} barrier-up timings`, tt.up, y.open.berth, nT, 'up');
       for (const mode of ['down', 'up']) {
         const s = y[mode]; if (!s) continue;
         const w = `${where} ${mode === 'down' ? 'barrier-down' : 'barrier-up'} split`;
@@ -99,6 +131,8 @@ function compileLogic(def, routesFile) {
           const v = (s.groups || {})[g.id];
           if (!v) { bad(`${w}: group ${g.id} has no settings`); continue; }
           groups[g.id] = mode === 'down' ? { close: closeOf(`${w} group ${g.id}`, v.close, v.lead) } : { lagSecs: lagOf(`${w} group ${g.id}`, v.open) };
+          const to = mode === 'down' ? v.close && v.close.berth : v.open && v.open.berth;
+          if (to) groups[g.id].timings = timingsOf(`${w} group ${g.id} timings`, v.timings, to, isNum(v.trains) ? v.trains : 0, mode);
         }
         for (const fid of cs.facts) {
           const f = F.factById(fid);
