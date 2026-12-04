@@ -23,7 +23,7 @@ const F = require('../groups/facts');
 const { londonMinsToDate } = require('../time-utils');
 
 const OPPOSITE_WITHIN_MS = 15 * 60e3;   // as the tool's data builder: the other way only counts within 15 min
-const BOUND_STATES = new Set(['approaching', 'stalled']);   // trains on a route in: the ones that will cross
+const BOUND_STATES = new Set(['approaching', 'stalled', 'possible']);   // trains on a route in, towards the crossing (the tool's data counts every train that went on to cross)
 
 // Minutes on an entry's day (fractional: half-minutes) -> ms.
 const minsToMs = (mins, day) => {

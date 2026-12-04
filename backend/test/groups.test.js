@@ -163,16 +163,23 @@ console.log('E. Time since the barrier went up');
   step('A009', 'A007', '11:03:00', '1H77');
   const g1 = groupOf(e, '1H77');
   check('at A007: up since 11:02:06, ~50 s to BH71: 104 s at BH71 (an estimate) -> R', [g1.down.read.sinceUp, g1.down.group], [{ v: 104, known: 'estimate' }, 'R']);
+  step('BH76', 'BH74', '11:03:10', '2X11');   // a train the other way, about to cross
   bar(MID, '11:03:20');
   const g2 = groupOf(e, '1H77') && (quiet(() => e.timing._recompute()), groupOf(e, '1H77'));
-  check('the barrier goes down for another train: re-read, BH71 now expected while it is down -> -1 -> R', [g2.down.read.sinceUp, g2.down.group], [{ v: -1, known: 'estimate' }, 'R']);
-  bar(DN, '11:03:35'); bar(MID, '11:05:00'); bar(UP, '11:05:06');
+  check('the barrier goes down for the train the other way (due first): re-read, BH71 expected while it is down -> -1 -> R', [g2.down.read.sinceUp, g2.down.group], [{ v: -1, known: 'estimate' }, 'R']);
+  bar(DN, '11:03:35'); step('BH74', 'BH72', '11:04:00', '2X11'); step('BH72', 'AR12', '11:04:30', '2X11'); bar(MID, '11:05:00'); bar(UP, '11:05:06');
   step('A007', 'BH71', '11:08:00', '1H77');
   const g3 = groupOf(e, '1H77');
   check('in BH71: up since 11:05:06, 174 s -> a fact -> L', [g3.down.read.sinceUp, g3.down.group], [{ v: 174, known: 'fact' }, 'L']);
   bar(MID, '11:08:30');
   quiet(() => e.timing._recompute());
   check('...kept as read at BH71 when the barrier comes down after', groupOf(e, '1H77').down.read.sinceUp, { v: 174, known: 'fact' });
+  const e2 = engine(), step2 = stepper(e2), bar2 = (ev, s) => { NOW = at(s); quiet(() => e2.recordBarrierEvent(ev)); };
+  bar2(MID, '11:00:00'); bar2(DN, '11:00:15'); bar2(MID, '11:02:00'); bar2(UP, '11:02:06');
+  step2('A009', 'A007', '11:03:00', '1H77'); bar2(MID, '11:03:20');
+  step2('A007', 'BH71', '11:04:00', '1H77');
+  check('nothing else about: the barrier came down for 1H77 itself before BH71 -> counted from the up before it (114 s), as the tool counts it',
+    groupOf(e2, '1H77').down.read.sinceUp, { v: 114, known: 'fact' });
 }
 
 console.log('F. Bounded');
