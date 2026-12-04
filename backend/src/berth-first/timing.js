@@ -737,7 +737,7 @@ class CrossingState {
   _barrierUpAt(t, now) {
     const cleared = this._freshClearStep(t, now);
     if (!cleared) return null;
-    const lagSecs = this._getOpenLagSecs(t.direction, t.trainType);
+    const lagSecs = this._getOpenLagSecs(t.direction, t.trainType, t);
     return lagSecs == null ? null : cleared.ts + lagSecs * 1000;
   }
 
@@ -786,6 +786,9 @@ class CrossingState {
   _matchCloseStrikeBerth(to) {
     const td = this.config && this.config.td;
     if (!td) return null;
+    // A group's trigger may be off the approach chain (Yapton: Barnham's bay platform BH20, BH38): its direction comes
+    // from the crossing's groups (ticket 11). Absent for every crossing without groups.
+    if (this.groupTriggers && this.groupTriggers.has(to)) return this.groupTriggers.get(to);
     for (const dir of this.slots) {
       const cfg = td[dir];
       if (!cfg) continue;
@@ -801,6 +804,7 @@ class CrossingState {
   // Is this berth one that some class actually anchors its close to? Used to avoid
   // recomputing on every chain step. Unknown config ⇒ true (recompute, the safe side).
   _isAnchorBerth(direction, berth) {
+    if (this.groupTriggers && this.groupTriggers.get(berth) === direction) return true;
     const ct = this.timing && this.timing.closeTrigger && this.timing.closeTrigger[direction];
     if (!ct) return true;
     if (ct.classes) return Object.values(ct.classes).some(c => c && c.berth === berth);
@@ -1109,7 +1113,7 @@ class CrossingState {
       // its booked time says. Until the barrier is up the rules below keep it (it is the reason
       // the barrier is down — see barrierStillDown). See _crossedAtByEntry.
       if (crossedAt.has(t)) {
-        const lagSecs = this._getOpenLagSecs(t.direction, t.trainType);
+        const lagSecs = this._getOpenLagSecs(t.direction, t.trainType, t);
         if (now.getTime() >= crossedAt.get(t) + (lagSecs || 0) * 1000) continue;
       }
 
@@ -1567,9 +1571,20 @@ class CrossingState {
     return a ? a.berth : this._approachBerth(t.direction);
   }
 
+  // The train's group at a crossing with groups (berth-first/groups.js via the engine), or null: then everything reads
+  // the crossing's own settings, exactly as before groups existed.
+  _groupFor(t) {
+    if (!this.bf || !this.bf.group || !t || t.bfId == null) return null;
+    return this.bf.group(t.bfId);
+  }
+
   // The close-anchor spec { berth, offsetSecs } for a train, or null when the crossing
   // isn't using per-class anchors (legacy single-berth config).
   _closeAnchor(t) {
+    // A crossing with groups (ticket 11): the trigger and offset of the train's barrier-down group (or its type's),
+    // read again at every berth step as its group firms up (berth-first/groups.js).
+    const g = this._groupFor(t);
+    if (g && g.close) return { berth: g.close.berth, offsetSecs: g.close.offsetSecs, group: true };
     const ct = this.timing && this.timing.closeTrigger && this.timing.closeTrigger[t.direction];
     if (!ct || !ct.classes) return null;
     // _classOf, not `east ? <east rule> : null`. A no-op today — west has no `classes` block,
@@ -1851,9 +1866,13 @@ class CrossingState {
     // Dropping an unplaceable west train straight to closeBefore was a silent regression once
     // (its close 105s earlier, re-merging periods the clear-step merge key exists to separate).
     const isBoard = typeof t.source === 'string' && t.source.startsWith('ldb');
+    // A crossing with groups: the train's group's lead (seconds from the barrier coming down to the train crossing) in
+    // place of the direction's one crossingLeadSecs (ticket 11).
+    const g = this._groupFor(t);
+    const crossingLead = g && g.close && typeof g.close.leadSecs === 'number' ? g.close.leadSecs : c.crossingLeadSecs;
     const lead = typeof c.predictedLeadSecs === 'number' ? c.predictedLeadSecs
                : isBoard ? (typeof c.predictedDepartureLeadSecs === 'number' ? c.predictedDepartureLeadSecs : null)
-               : (typeof c.crossingLeadSecs === 'number' ? c.crossingLeadSecs : null);
+               : (typeof crossingLead === 'number' ? crossingLead : null);
     const pre = lead !== null ? { at: new Date(t.bestTime.getTime() - lead * 1000), held: false } : cbFallback();
     pre.fromBest = true;   // off bestTime (a minimum when t.bestTimeMin)
     return queued(boundIfUpstream(pre));
@@ -2219,14 +2238,14 @@ class CrossingState {
   // still owns the final train's end, so an intermediate clear can't end a period early.
   // Does _openPred(t, now) come off t.bestTime (its last rung), rather than a clear step or a projected crossing?
   _openPredFromBest(t, now) {
-    const lagSecs = this._getOpenLagSecs(t.direction, t.trainType);
+    const lagSecs = this._getOpenLagSecs(t.direction, t.trainType, t);
     if (this._freshClearStep(t, now) && lagSecs != null) return false;
     if (lagSecs != null && now && this._projectCrossing(t, now)) return false;
     return true;
   }
 
   _openPred(t, now) {
-    const lagSecs = this._getOpenLagSecs(t.direction, t.trainType);
+    const lagSecs = this._getOpenLagSecs(t.direction, t.trainType, t);
     const cleared = this._freshClearStep(t, now);
     if (cleared) {
       if (lagSecs != null) return new Date(cleared.ts + lagSecs * 1000);
@@ -2604,7 +2623,7 @@ class CrossingState {
       if (!t || !t.headcode) return false;
       const cleared = this._freshClearStep(t, now);
       if (!cleared) return false;
-      const at = cleared.ts + (this._getOpenLagSecs(t.direction, t.trainType) || 0) * 1000;
+      const at = cleared.ts + (this._getOpenLagSecs(t.direction, t.trainType, t) || 0) * 1000;
       if (liftedAt === null || at > liftedAt) liftedAt = at;
     }
     if (liftedAt === null) return false;
@@ -2748,7 +2767,10 @@ class CrossingState {
   // trainType 'freight'; ECS and non-stopping passenger use the 'passenger' value
   // (interim, errs late = safe for an opener). Returns null when unconfigured, which
   // disables the clear-step anchor for the crossing (pure bestTime fallback).
-  _getOpenLagSecs(direction, trainType) {
+  // A crossing with groups (ticket 11): the lag of the train's barrier-up group (or its type's), passed `t`.
+  _getOpenLagSecs(direction, trainType, t) {
+    const g = t ? this._groupFor(t) : null;
+    if (g && typeof g.lagSecs === 'number') return g.lagSecs;
     const cfg = this.timing && this.timing.openLagSecs;
     if (!cfg || typeof cfg !== 'object') return null;
     const byDir = cfg[direction];
@@ -2835,7 +2857,7 @@ class CrossingState {
 
     const cleared = this._freshClearStep(train, now);
     if (cleared) {
-      const lagSecs = this._getOpenLagSecs(train.direction, train.trainType);
+      const lagSecs = this._getOpenLagSecs(train.direction, train.trainType, train);
       if (lagSecs != null) return plain(new Date(cleared.ts + lagSecs * 1000));
       return plain(end); // configured direction/class missing a value — safe fallback
     }
@@ -2843,7 +2865,7 @@ class CrossingState {
     // No clear step yet. PROJECT one from wherever TD has the train, and reopen at
     // projectedClear + the same openLagSecs the real anchor would use — so the estimate
     // sharpens berth by berth instead of sitting on a placeholder.
-    const lagSecs = this._getOpenLagSecs(train.direction, train.trainType);
+    const lagSecs = this._getOpenLagSecs(train.direction, train.trainType, train);
     const proj = this._projectCrossing(train, now);
     if (proj && lagSecs != null) {
       const at = proj.ts + lagSecs * 1000;

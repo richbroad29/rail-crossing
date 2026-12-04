@@ -376,6 +376,9 @@ function buildCrossingEntries(fields, locations, crossingCfg, ambiguousOut) {
   const built = [];
   for (const leg of route.legs) {
     const entry = buildLegEntry(fields, locations, schedCfg, leg);
+    // A crossing with groups (ticket 11) reads facts about the timetable entry live: only there, so every other
+    // crossing's entries are exactly as before.
+    if (entry && crossingCfg.groups) entry.tt = timetableFacts(locations, stationFor(schedCfg.tiploc_station, leg.direction), entry.estimatedCrossingMins);
     if (entry) built.push(entry);
   }
   built.sort((a, b) => a.estimatedCrossingMins - b.estimatedCrossingMins);
@@ -386,6 +389,43 @@ function buildCrossingEntries(fields, locations, crossingCfg, ambiguousOut) {
   // downstream has to tell "no legs" from "leg absent".
   built.forEach((e, i) => { e.legIndex = i; e.legCount = built.length; });
   return built;
+}
+
+// What a crossing's groups can read from a timetable entry (src/groups/facts.js, the facts with needs 'timetable'),
+// the way the logic tool's data builder reads them (tools/lib/cif-link.js): the station the direction's trains leave
+// just before the crossing — booked time there (passing time, else departure, else arrival) and booked stand (a call
+// with both an arrival and a departure), the timing point booked before it (the line it comes in on), its platform
+// there — origin and destination, and the other stations it calls at within 30 min of the crossing. Minutes on the
+// entry's own day (unwrapped past midnight as analyseSides does); the engine turns them into times with serviceDate.
+function timetableFacts(locations, station, crossMins) {
+  const locs = [];
+  let prev = null, offset = 0;
+  for (const L of locations) {
+    const raw = cifTimeToMins(L.pass || L.departure || L.arrival);
+    if (raw === null) continue;
+    if (prev !== null && raw + offset < prev - MIDNIGHT_WRAP_THRESHOLD_MINS) offset += 1440;
+    const mins = raw + offset; prev = mins;
+    const at = x => { const v = cifTimeToMins(x); return v === null ? null : (v + offset < mins - MIDNIGHT_WRAP_THRESHOLD_MINS ? v + offset + 1440 : v + offset); };
+    locs.push({ tiploc: L.tiploc_code, mins, stop: !L.pass, arr: at(L.arrival), dep: at(L.departure), platform: L.platform || null });
+  }
+  if (!locs.length) return null;
+  // The station's visit nearest the crossing (an out-and-back working passes it twice).
+  let si = -1;
+  for (let i = 0; i < locs.length; i++) {
+    if (locs[i].tiploc !== station) continue;
+    if (si < 0 || (crossMins != null && Math.abs(locs[i].mins - crossMins) < Math.abs(locs[si].mins - crossMins))) si = i;
+  }
+  const st = si >= 0 ? locs[si] : null;
+  return {
+    stationMins: st ? st.mins : null,
+    dwellSecs: st && st.stop && st.arr != null && st.dep != null ? Math.round((st.dep - st.arr) * 60) : null,
+    line: si > 0 ? locs[si - 1].tiploc : null,
+    platform: st && st.platform ? st.platform : null,
+    origin: locs[0].tiploc,
+    dest: locs[locs.length - 1].tiploc,
+    calls: crossMins == null ? [] : locs.filter(l => l.stop && Math.abs(l.mins - crossMins) <= 30 && l.tiploc !== station).map(l => l.tiploc),
+    crossMins: crossMins == null ? null : crossMins
+  };
 }
 
 // One traversal -> one schedule entry, or null when its crossing time cannot be estimated.
@@ -770,5 +810,5 @@ async function applyUpdateExtract(updateFilePath, crossingsConfig, baseByCrossin
 module.exports = {
   parseScheduleFile, applyUpdateExtract, getLastParseStats,
   cifTimeToMins, minsToTimeStr,
-  analyseRoute, estimateCrossingTime, STP_RANKS, stationFor
+  analyseRoute, estimateCrossingTime, STP_RANKS, stationFor, timetableFacts
 };
