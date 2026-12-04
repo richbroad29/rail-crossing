@@ -125,7 +125,8 @@
   //   atA        context read at its step into A: { opposite, ahead, sinceUp } (missing if the app wasn't running then)
   //   others     context now: { opposite: s until the nearest train the other way crosses (-1 none within 15 min),
   //              ahead: s behind the nearest train in front still to cross (-1 none) }, or null (not supplied)
-  //   barrier    { lastUpMs, downSinceMs } from the crossing's real barrier, or null (the crossing has no barrier feed)
+  //   barrier    { lastUpMs, downSinceMs, own } from the crossing's real barrier (own: it is down for this train's own
+  //              closure — nothing else is to cross before it), or null (the crossing has no barrier feed)
   //   closure    { ms, fact } its closure's start, predicted (or known)
   //   route      { key, fact } the learned route its strikes match best so far (a fact once it has crossed)
   //   holidays   Set of 'YYYY-MM-DD' bank holidays
@@ -146,8 +147,8 @@
   }
   // Context read at A (the train ahead, the train the other way, time since the barrier went up): the reading taken
   // at its step into A once it has struck A; before, `before()`.
-  function atAOr(L, A, k, before) {
-    if (atOrBefore(L, A) != null) { const s = L.atA ? L.atA[k] : undefined; return s === undefined ? UNKNOWN : FACT(s); }
+  function atAOr(L, A, k, before, enc = x => x) {
+    if (atOrBefore(L, A) != null) { const s = L.atA ? L.atA[k] : undefined; return s === undefined ? UNKNOWN : FACT(enc(s)); }
     if (L.reach && L.reach(A) === false) return FACT(null);
     return before();
   }
@@ -192,9 +193,9 @@
         if (!L.others || L.others.opposite == null) return UNKNOWN;
         const opp = L.others.opposite, tau = tauOf(L);
         return EST(enc9999(opp < 0 ? -1 : (tau != null && opp - tau < 0 ? -1 : opp - (tau || 0))));
-      }) },
+      }, enc9999) },
     { id: 'ahead', cls: 1, kind: 'num', cont: true, dynamic: true, closeOnly: true, needs: 'context', value: x => (x.cx ? (x.cx[1] < 0 ? 9999 : x.cx[1]) : null),
-      live: (L, A) => atAOr(L, A, 'ahead', () => (!L.others || L.others.ahead == null ? UNKNOWN : EST(enc9999(L.others.ahead)))) },
+      live: (L, A) => atAOr(L, A, 'ahead', () => (!L.others || L.others.ahead == null ? UNKNOWN : EST(enc9999(L.others.ahead))), enc9999) },
     // Seconds from the barrier last going up to the strike into A (-1: the barrier was down then). Before A: the
     // barrier's last up is a fact once it has gone up; while it is down, its up is estimated (the closure's start plus
     // the usual closure length, and not before now); the strike into A is estimated from where the train is.
@@ -202,8 +203,10 @@
       live: (L, A) => atAOr(L, A, 'sinceUp', () => {
         const B = L.barrier, tau = tauOf(L); if (!B || tau == null) return UNKNOWN;
         const sA = L.curMs + tau * 1000;
+        // Down for this train's own closure (B.own: nothing else is to cross before it): counted, as on record, from the
+        // barrier's last up before it came down. Down for an earlier closure: its up is estimated.
         let upAt = B.lastUpMs;
-        if (B.downSinceMs != null) { const dur = L.est ? L.est.dur : null; if (dur == null) return UNKNOWN; upAt = Math.max(L.now + 1000, B.downSinceMs + dur * 1000); }
+        if (B.downSinceMs != null && !B.own) { const dur = L.est ? L.est.dur : null; if (dur == null) return UNKNOWN; upAt = Math.max(L.now + 1000, B.downSinceMs + dur * 1000); }
         if (upAt == null) return UNKNOWN;
         return EST(upAt > sA ? -1 : Math.round((sA - upAt) / 1000));
       }) },
