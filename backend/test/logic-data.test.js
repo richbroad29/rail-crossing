@@ -62,5 +62,18 @@ check('suggest: the berth struck >= 60 s before in 95% (7), at its median; a lat
 check('score: misses, early share, full 90 s warning, cover', score([{ x: new Map([[7, 100]]) }, { x: new Map([[7, 120]]) }, { x: new Map([[9, 50]]) }], () => ({ b: 7, offset: 110 })),
   { n: 3, covered: 2 / 3, meanAbs: 10, full: 1 / 3, early: 0.5 });
 
+// Ticket 16: the last station called at before the crossing, and the timing points either side (Barnham | crossing |
+// Ford, with a passing point booked before Barnham and a call after Ford).
+{ const { timetablePoints } = require('../tools/logic-data');
+  const S = Date.parse('2026-11-18T10:00:00Z'), at = (secs, tiploc, stop) => ({ tiploc, ms: S + secs * 1000, stop });
+  const lk = { xMs: S + 135e3, locs: [at(-600, 'ANGMRNG', true), at(-60, 'JUNCTN', false), at(0, 'BRHM', true), { tiploc: 'NOTIME', ms: null, stop: false }, at(270, 'FORD', true), at(600, 'ARUNDEL', true)] };
+  check('timetable points: last call Barnham (not the passing point), Barnham before the crossing, Ford after', timetablePoints(lk, S),
+    { lastCall: 'BRHM', lastCallSecs: 0, before: 'BRHM', beforeSecs: 0, after: 'FORD', afterSecs: 270 });
+  const pass_ = { xMs: S + 135e3, locs: [at(-600, 'ANGMRNG', true), at(0, 'BRHM', false), at(270, 'FORD', false)] };
+  check('...a train passing both: last call earlier (Angmering), timing points still Barnham and Ford', timetablePoints(pass_, S),
+    { lastCall: 'ANGMRNG', lastCallSecs: -600, before: 'BRHM', beforeSecs: 0, after: 'FORD', afterSecs: 270 });
+  check('...nothing booked before the crossing: all null', timetablePoints({ xMs: S, locs: [at(60, 'FORD', true)] }, S),
+    { lastCall: null, lastCallSecs: null, before: null, beforeSecs: null, after: 'FORD', afterSecs: 60 }); }
+
 console.log();
 if (fail) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); } else console.log(`All ${pass} tests passed.`);

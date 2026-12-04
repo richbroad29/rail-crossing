@@ -247,16 +247,22 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     // Features a split could use, all known before the train reaches the crossing:
     //   [routeIdx (learned route its strikes match best, -1 none), booked dwell s at the station before the crossing,
     //    origin, destination (timing-point idx), power type, timing load (code idx), [calls within 30 min either side],
-    //    the timing point booked just before that station (the line it comes in on), its booked platform there (code idx)]
+    //    the timing point booked just before that station (the line it comes in on), its booked platform there (code idx),
+    //    booked time at that station, booked crossing time (both seconds from the closure start),
+    //    the LAST station it is booked to call at before the crossing (timing-point idx) and its booked departure there,
+    //    the timing points booked either side of the crossing (idx) and their booked times] (ticket 16: the board step,
+    //    from leaving the last station it calls at, and where the crossing really lies between the timing points)
     let route = -1, best = 0;
     routeSets[r.dir].forEach((set, i) => { let k = 0; for (const x of keys) if (set.has(x)) k++; if (k > best) { best = k; route = i; } });
-    let feat = [route, null, -1, -1, -1, -1, [], -1, -1, null, null];
+    let feat = [route, null, -1, -1, -1, -1, [], -1, -1, null, null, -1, null, -1, null, -1, null];
     if (lk) {
       const si = station ? lk.locs.findIndex(l => l.tiploc === station) : -1, st = si >= 0 ? lk.locs[si] : null;
       const calls = lk.locs.filter(l => l.stop && Math.abs(l.ms - lk.xMs) <= 30 * 60e3 && l.tiploc !== station).map(l => ti_(l.tiploc));
       feat = [route, st && st.stop ? st.dwellSecs : null, ti_(lk.locs[0].tiploc), ti_(lk.locs[lk.locs.length - 1].tiploc),
         co_(lk.sched.power), co_(lk.sched.load), calls, si > 0 ? ti_(lk.locs[si - 1].tiploc) : -1, st && st.platform ? co_(`P${st.platform}`) : -1,
         st && st.ms != null ? Math.round((st.ms - c.start) / 1000) : null, Math.round((lk.xMs - c.start) / 1000)];
+      const p = timetablePoints(lk, c.start);
+      feat.push(ti_(p.lastCall), p.lastCallSecs, ti_(p.before), p.beforeSecs, ti_(p.after), p.afterSecs);
     }
     return { rec: [dirs.indexOf(r.dir), TYPES.indexOf(type), hi_(r.descr), Math.round((r.t - c.start) / 1000), lk ? 1 : 0, ...strikes], feat };
   };
@@ -311,7 +317,9 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
       key: d, station: stationOf(seedOrDef, d) || stationOf(def, d),
       clear: { from: `${clear.area}:${clear.from}`, to: `${clear.area}:${clear.to}` },
       routes: (rd.routes || []).map(r => ({ id: r.id, share: r.share, berths: r.berths, lastJunction: r.lastJunction ? r.lastJunction.certainFrom : null })),
-      onRoute: onRouteOf(routes, d, berths)
+      onRoute: onRouteOf(routes, d, berths),
+      // the berths trains stand in at the last station they call at before the crossing (learned routes; ticket 16)
+      platforms: (rd.platforms || []).map(p => ({ station: p.station, berth: p.berth }))
     };
   });
   const data = {
@@ -322,9 +330,10 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
       routesLearned: routes.generated ? { at: routes.generated.at, commit: routes.generated.commit, window: routes.generated.window } : null, definition: defPath ? path.basename(defPath) : null,
       strikesKept: { beforeStartSecs: BEFORE_MS / 1000, afterEndSecs: AFTER_MS / 1000 }, counts },
     types: TYPES, dirs: dirInfo, berths, headcodes: hcs, tiplocs, codes, current: currentLogic(def),
-    tiplocNames: tiplocNames(corpusFile, [...tiplocs, ...dirInfo.map(d => d.station).filter(Boolean)]),
+    tiplocNames: tiplocNames(corpusFile, [...tiplocs, ...dirInfo.map(d => d.station).filter(Boolean), ...dirInfo.flatMap(d => d.platforms.map(p => p.station))]),
     bankHolidays,
-    featureFields: ['route', 'bookedDwellSecs', 'origin', 'destination', 'power', 'timingLoad', 'callsWithin30min', 'comesInFrom', 'platform', 'bookedAtStationSecs', 'bookedCrossingSecs'],
+    featureFields: ['route', 'bookedDwellSecs', 'origin', 'destination', 'power', 'timingLoad', 'callsWithin30min', 'comesInFrom', 'platform', 'bookedAtStationSecs', 'bookedCrossingSecs',
+      'lastCallBefore', 'lastCallBookedSecs', 'timingPointBefore', 'timingPointBeforeSecs', 'timingPointAfter', 'timingPointAfterSecs'],
     closureFields: ['startEpochSecs', 'durationSecs', 'nTrains', 'first', 'last', 'firstFeatures', 'lastFeatures', 'secsSinceLastUp', 'anomalyFlags'],
     // closure: [startEpochSecs, durationSecs, nTrains, first, last|0, firstFeatures, lastFeatures|0] (features: featureFields,
     //   indices into tiplocs/codes, route into dirs[].routes); train: [dirIdx, typeIdx, headcodeIdx,
@@ -334,6 +343,17 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
   };
   data.generated.contentSha256 = contentHash(data);
   return data;
+}
+
+// From a linked timetable entry: the last station it is booked to call at before its booked crossing time and its
+// booked departure there, and the timing points booked just before and just after the crossing (any timing point, a
+// station or not) with their booked times; times in seconds from `startMs`, TIPLOCs null where there is none.
+function timetablePoints(lk, startMs) {
+  const rel = l => (l ? Math.round((l.ms - startMs) / 1000) : null);
+  const timed = lk.locs.filter(l => l.ms != null);
+  const lastCall = timed.filter(l => l.stop && l.ms <= lk.xMs).pop() || null;
+  const before = timed.filter(l => l.ms < lk.xMs).pop() || null, after = timed.find(l => l.ms > lk.xMs) || null;
+  return { lastCall: lastCall && lastCall.tiploc, lastCallSecs: rel(lastCall), before: before && before.tiploc, beforeSecs: rel(before), after: after && after.tiploc, afterSecs: rel(after) };
 }
 
 // What every position in the file refers to (ticket 20): a hash of the tables and closures, so anything that ever
@@ -357,5 +377,5 @@ async function main() {
   console.log(JSON.stringify(c.byType));
 }
 
-module.exports = { build, routeBerths, onRouteOf, closuresFromBarrier, closuresFromFile, typeOf, stationOf, currentLogic, contentHash, TYPES };
+module.exports = { build, timetablePoints, routeBerths, onRouteOf, closuresFromBarrier, closuresFromFile, typeOf, stationOf, currentLogic, contentHash, TYPES };
 if (require.main === module) main().catch(e => { console.error(e.stack || e.message); process.exit(1); });
