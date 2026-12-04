@@ -34,12 +34,13 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const { catalogue, datesBetween } = require('./lib/td-sources');
 const { loadSpec, trackPass } = require('./learn-routes');
-const { loadCif, link, classOf } = require('./lib/cif-link');
+const { loadCif, link } = require('./lib/cif-link');
+const FACTS = require('../src/groups/facts');   // train types, defined once for the tool and the app (ticket 11)
 const { compileRoutes } = require('../src/berth-first/routes');
 
 const ROOT = path.join(__dirname, '..');
 const BEFORE_MS = 20 * 60e3, AFTER_MS = 3 * 60e3, CLEAR_SLACK_MS = 5e3;
-const TYPES = ['stopping', 'passing', 'ecs', 'freight', 'test', 'none'];
+const TYPES = FACTS.TYPES;
 
 function parseArgs(argv) {
   const pos = [], opt = {};
@@ -87,14 +88,8 @@ function stationOf(defOrSeed, dir) {
 // freight paths often don't link); "none" is then a passenger-headcode train whose stopping pattern can't be known.
 // Whether a train linked is kept separately (the engine predicts an unlinked train of ANY type only from the last junction).
 function typeOf(descr, lk, station) {
-  if (/^(1Q|3)/.test(descr)) return 'test';
-  if (!lk) { if (/^5/.test(descr)) return 'ecs'; if (/^[04678]/.test(descr)) return 'freight'; return 'none'; }
-  const c = classOf(lk.sched.category, descr);
-  if (c === 'ecs') return 'ecs';
-  if (c === 'freight') return 'freight';
-  if (c !== 'passenger') return 'none';
-  const loc = station && lk.locs.find(l => l.tiploc === station);
-  return loc && loc.stop ? 'stopping' : 'passing';
+  const loc = lk && station ? lk.locs.find(l => l.tiploc === station) : null;
+  return FACTS.typeOf(descr, !!lk, lk ? lk.sched.category : null, !!(loc && loc.stop));
 }
 
 // Other trains around each strike of each closure's first train (grouping rules: facts known by the trigger berth).
@@ -137,6 +132,8 @@ function contextFor(firstRuns, pass, dirs, nClosures) {
     }
     out[i] = [opp, ahead];
   }
+  // The table the context was read with (the app reads the same facts live from it: tools/write-logic.js copies it).
+  out.toClearMs = Object.fromEntries(dirs.map(d => [d, Object.fromEntries(med[d])]));
   return out;
 }
 
@@ -302,7 +299,10 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     const ev = ((JSON.parse(fs.readFileSync(holidaysFile, 'utf8'))['england-and-wales'] || {}).events) || [];
     bankHolidays = ev.map(e => e.date).filter(d => d >= from && d <= to);
   }
-  if (ctxFile) fs.writeFileSync(ctxFile, JSON.stringify({ format: 1, crossing: id, note: 'per closure, aligned with its first train\'s strikes: [opposite-direction expected seconds to cross at each strike (-1 none within 15 min)], [seconds behind the nearest same-direction train still to cross, at each strike (-1 none)]', closures: contextFor(firstRuns, pass, dirs, out.length) }));
+  if (ctxFile) {
+    const cx = contextFor(firstRuns, pass, dirs, out.length);
+    fs.writeFileSync(ctxFile, JSON.stringify({ format: 1, crossing: id, note: 'per closure, aligned with its first train\'s strikes: [opposite-direction expected seconds to cross at each strike (-1 none within 15 min)], [seconds behind the nearest same-direction train still to cross, at each strike (-1 none)]; toClearMs: per direction, the median ms from entering each berth to the clear step (minus the time already spent in the berth = expected time to cross)', toClearMs: cx.toClearMs, closures: [...cx] }));
+  }
 
   const dirInfo = dirs.map(d => {
     const rd = (routes.directions || {})[d] || {};

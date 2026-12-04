@@ -41,6 +41,8 @@ const { parseLondonWallClock, londonDateStamp } = require('../time-utils');
 const { FeedHealth, OUTAGE_MESSAGE } = require('./feed-health');
 const { stationFor } = require('../schedule-parser');
 const { LiveBarrier } = require('./live-barrier');
+const { compileLogic } = require('../groups/logic');
+const { TrainGroups } = require('./groups');
 
 const CROSSED_KEEP_MS = 10 * 60e3;     // a train is kept this long after its clear step (barrier-up lags are < 1 min)
 const STALL_DEFAULT_SECS = 300;        // a berth with too few trains for a measured stall threshold
@@ -94,6 +96,17 @@ class BerthFirstEngine {
       }
     });
     this.timing = new ClosureTiming(id, config);
+    // The crossing's groups (definition `groups`, written from the logic tool; ticket 11): each train's barrier-down and
+    // barrier-up group, read at every berth step, gives the timing its trigger, offset, lead and lag. The definition
+    // loader has already refused a crossing whose groups fail the checks; null for a crossing without groups.
+    this.groups = null;
+    this.groupOfId = new Map();       // tracked train id -> its groups, as last read
+    if (config.groups) {
+      const { logic, problems } = compileLogic(config, this.routesFile);
+      if (!logic) throw new Error(`crossing ${id}: groups refused: ${problems.join('; ')}`);
+      this.groups = new TrainGroups(logic, this.routes, this.routesFile);
+      this.timing.groupTriggers = logic.triggers;
+    }
     // The real barrier, where the feed reports it (definition liveBarrier: { area, crossing }); null elsewhere.
     this.barrier = config.liveBarrier ? new LiveBarrier(config.liveBarrier) : null;
     this.real = null;                 // the closure the real barrier is down for: { start, ids, end, trains, holdingOpen }
@@ -114,6 +127,7 @@ class BerthFirstEngine {
       entry: rec => engine.links.get(rec) || null,
       select: (merged, now) => engine._select(merged, now),
       lost: id => !engine.tracker.has(id),
+      group: id => engine.groupOfId.get(id) || null,
       // Has tracked train `id` stood in `berthKey` since `ts` or before (it is there now and entered no later)?
       stoodIn: (id, berthKey, ts) => { const e = engine.tracker.byId(id); return !!e && e.key === engine.tracker.canon(berthKey) && e.enteredAt <= ts; }
     };
@@ -182,6 +196,7 @@ class BerthFirstEngine {
     const before = this._countdowns(now);
     const r = this.barrier.event(ev, now);
     if (!r) return false;
+    if (this.groups) this.groups.changed();   // the barrier's last up / down is a fact now (ticket 11)
     if (this.barrier.trusted && (r.changed || !wasTrusted)) {
       if (this.barrier.state === 'down') this._barrierDown(now, before);
       else this._barrierUp(now, before);
@@ -505,6 +520,26 @@ class BerthFirstEngine {
     // Outside the last junction a train is only POSSIBLE unless its timetable or board says it crosses
     // (design §5.1, D13): TB's main line carries every train for Brighton, few of which come to Portslade.
     for (const v of this.view) if (v.state === 'approaching' && !v.linked && !this.routes.isCertain(v.dir, v.berth)) v.state = 'possible';
+    if (this.groups) this._readGroups(now);
+  }
+
+  // Every train's groups (ticket 11), read again only where something it depends on has changed (berth-first/groups.js).
+  // A train newly crossed turns estimates into facts for the others (the train ahead has gone).
+  _readGroups(now) {
+    const G = this.groups, cifOf = new Map();
+    for (const [rec, l] of this.links) if (l.kind === 'cif' && !cifOf.has(l.id)) cifOf.set(l.id, rec);
+    const crossed = this.view.filter(v => v.state === 'crossed').map(v => v.id).sort().join(',');
+    if (crossed !== this._crossedSig) { this._crossedSig = crossed; G.changed(); }
+    const ctx = { now: now.getTime(), view: this.view, barrier: this.barrier };
+    const ids = new Set();
+    for (const v of this.view) {
+      if (!v.dir || !v.entry) continue;
+      ids.add(v.id);
+      const r = G.groupOf(v, cifOf.get(v.id) || null, ctx);
+      if (r) this.groupOfId.set(v.id, r); else this.groupOfId.delete(v.id);
+    }
+    for (const id of [...this.groupOfId.keys()]) if (!ids.has(id)) this.groupOfId.delete(id);
+    G.keepOnly(ids);
   }
 
   // The timing's merged list, cut to the trains the berths have (linked entries), plus a train made from
@@ -541,7 +576,7 @@ class BerthFirstEngine {
         kept.push(row);
       } else if (v.state === 'crossed' && Number.isFinite(v.expectedMs) && !done) {
         const row = berthRow(v, new Date(v.expectedMs));       // expectedMs of a crossed train = its clear step
-        const lag = this.timing._getOpenLagSecs(v.dir, row.trainType);
+        const lag = this.timing._getOpenLagSecs(v.dir, row.trainType, row);
         if (lag == null || now.getTime() >= v.expectedMs + lag * 1000) continue;
         if (!this.timing._freshClearStep(row, now)) continue;
         kept.push(row);
