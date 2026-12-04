@@ -111,9 +111,11 @@ class TrainGroups {
     const sA = first.has(A) ? first.get(A) : null;
     if (sA != null && !c.snaps[mode] && cur === A) {
       const B = ctx.barrier ? barrierAt(ctx.barrier, sA) : null;
-      const o = this._others(v, ctx);
+      const o = this._others(v, ctx), own = ownClosure(o, B, ctx.view, v.id);
+      // Time since the barrier went up, at the strike: -1 if it was down for an earlier closure; down for its own (it
+      // came down before this train reached A, as for many westbound trains at BH71), from the up before that.
       c.snaps[mode] = { opposite: o ? o.opposite : undefined, ahead: o ? o.ahead : undefined,
-        sinceUp: B == null ? undefined : (B.downSinceMs != null ? -1 : (B.lastUpMs != null ? Math.round((sA - B.lastUpMs) / 1000) : undefined)) };
+        sinceUp: B == null ? undefined : (B.downSinceMs != null && !own ? -1 : (B.lastUpMs != null ? Math.round((sA - B.lastUpMs) / 1000) : undefined)) };
     }
     const memo = {};
     const lazy = (k, fn) => (k in memo ? memo[k] : (memo[k] = fn()));
@@ -122,8 +124,13 @@ class TrainGroups {
       atA: c.snaps[mode] || null,
       holidays: this.logic.holidays,
       get others() { return lazy('others', () => self._others(v, ctx)); },
-      get barrier() { return lazy('barrier', () => (ctx.barrier ? barrierAt(ctx.barrier, now) : null)); },
-      get closure() { return lazy('closure', () => { const td = est.toDown ? est.toDown[cur] : undefined; return { ms: Math.max(now, td != null ? curMs + td * 1000 : now), fact: false }; }); },
+      get barrier() { return lazy('barrier', () => { const B = ctx.barrier ? barrierAt(ctx.barrier, now) : null; return B && B.downSinceMs != null ? { ...B, own: ownClosure(this.others, B, ctx.view, v.id) } : B; }); },
+      // Its closure's start: predicted (the type's typical time from here to the barrier coming down) until the barrier is
+      // down while it has still to cross — then the moment it came down, a fact.
+      get closure() { return lazy('closure', () => {
+        const B = this.barrier;
+        if (B && B.downSinceMs != null && B.own && v.state !== 'crossed') return { ms: B.downSinceMs, fact: true };
+        const td = est.toDown ? est.toDown[cur] : undefined; return { ms: Math.max(now, td != null ? curMs + td * 1000 : now), fact: false }; }); },
       get route() { return lazy('route', () => self._route(v, d)); }
     };
   }
@@ -139,7 +146,7 @@ class TrainGroups {
       return Math.max(0, ms - (now - row.entry.enteredAt));
     };
     let opp = null, gap = null;
-    const mine = BOUND_STATES.has(v.state) ? rem(v) : null;
+    const mine = rem(v);
     for (const row of ctx.view) {
       if (row.id === v.id || !row.dir || !row.entry || !BOUND_STATES.has(row.state)) continue;
       const r = rem(row); if (r == null) continue;
@@ -147,7 +154,7 @@ class TrainGroups {
       else if (mine != null && r < mine && (gap == null || mine - r < gap)) gap = mine - r;
     }
     if (!D) return null;
-    return { opposite: opp == null ? -1 : Math.round(opp / 1000), ahead: gap == null ? -1 : Math.round(gap / 1000) };
+    return { opposite: opp == null ? -1 : Math.round(opp / 1000), ahead: gap == null ? -1 : Math.round(gap / 1000), mine: mine == null ? null : Math.round(mine / 1000) };
   }
 
   // The learned route the train's berths so far match best (ties: the first listed); a fact once it has crossed.
@@ -158,6 +165,12 @@ class TrainGroups {
     return best ? { key: best.key, fact: v.state === 'crossed' } : null;
   }
 }
+
+// Is the barrier, down now, down for this train's own closure? Nothing else is to cross before it: no train ahead in its
+// direction, and none the other way due before it (o: the train ahead / the other way, and its own seconds to cross).
+// No train has crossed since it came down either (else it is down for that one's closure, on its way up).
+const ownClosure = (o, B, view, id) => !!o && !!B && B.downSinceMs != null && o.ahead === -1 && (o.opposite === -1 || (o.mine != null && o.opposite >= o.mine))
+  && !(view || []).some(r => r.id !== id && r.state === 'crossed' && r.expectedMs >= B.downSinceMs);
 
 // The barrier as it was at moment ms, from the live barrier's record of its up bit: { lastUpMs, downSinceMs } — the
 // time it last came fully up and, if it was down then, since when. null before anything was heard.
@@ -170,4 +183,4 @@ function barrierAt(B, ms) {
   return { lastUpMs: up, downSinceMs: h[i].ms };
 }
 
-module.exports = { TrainGroups, barrierAt, minsToMs };
+module.exports = { TrainGroups, barrierAt, minsToMs, ownClosure };
