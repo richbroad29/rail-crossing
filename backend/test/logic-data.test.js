@@ -40,6 +40,21 @@ const swapped = { ...dd, berths: ['BM:BH74', 'BM:BH76'], closures: [[1, 2, 1, [0
 check('content hash: stable for the same data, different when positions mean other berths',
   [contentHash(dd) === contentHash(JSON.parse(JSON.stringify(dd))), contentHash(dd) === contentHash(swapped), /^[0-9a-f]{64}$/.test(contentHash(dd))], [true, false, true]);
 
+// The crossing's own berths (ticket 21). Up: a main route and a rare bay route (BH38); XX:0038 is the bay as the
+// neighbouring area names it, so it is named BM:BH38 as the engine does. Down: one route, and trains first seen
+// part-way in at BM:A034. The data file lists these first; each direction's onRoute is what the app times trains in.
+const { routeBerths, onRouteOf } = require('../tools/logic-data');
+const rr = { areas: ['BM', 'XX'], sameBerths: { list: [['BM:BH38', ['XX:0038']]] }, directions: {
+  up: { clear: { area: 'BM', from: 'BH74', to: 'BH76' }, routes: [
+    { berths: ['BM:H394', 'BM:BH20', 'BM:BH72', 'BM:BH74', 'BM:BH76'] }, { berths: ['XX:0038', 'BM:BH72', 'BM:BH74', 'BM:BH76'] }] },
+  down: { clear: { area: 'BM', from: 'BH73', to: 'BH75' }, routes: [{ berths: ['BM:A036', 'BM:A034', 'BM:BH71', 'BM:BH73', 'BM:BH75'] }],
+    startsPartWayIn: [{ berth: 'BM:A034' }] } } };
+check('route berths: every route of every direction, as the engine names them, each once',
+  routeBerths(rr), ['BM:H394', 'BM:BH20', 'BM:BH72', 'BM:BH74', 'BM:BH76', 'BM:BH38', 'BM:A036', 'BM:A034', 'BM:BH71', 'BM:BH73', 'BM:BH75']);
+const tbl = ['BM:BH76', 'BM:BH38', 'BM:RL32', 'BM:BH20', 'BM:H394', 'BM:BH74', 'BM:A034'];
+check('on the routes, berths from the clear step: the bay yes, a berth off every route no, the crossing itself no',
+  [onRouteOf(rr, 'up', tbl), onRouteOf(rr, 'down', tbl)], [{ 'BM:BH38': 2, 'BM:BH20': 2, 'BM:H394': 3, 'BM:BH74': 0 }, { 'BM:A034': 2 }]);
+
 // tools/logic-splits.js: the suggestion rule inside a group, and the score of a prediction.
 const { suggest, score } = require('../tools/logic-splits');
 const rowsS = Array.from({ length: 40 }, (_, i) => ({ x: new Map([[7, 100 + (i % 10)], [9, 30 + (i % 5)]]) }));

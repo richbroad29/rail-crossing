@@ -23,7 +23,10 @@
  * category, else the headcode); stopping (booked to call at the station each direction leaves just before the crossing,
  * or at the crossing's own station); passing (booked to pass it); none (a passenger train with no timetable entry, so
  * whether it stops can't be known). Each train also says whether a timetable entry linked.
- * Strikes kept: those from 20 min before the closure starts to 3 min after it ends (the berths that can matter).
+ * Strikes kept: those from 20 min before the closure starts to 3 min after it ends.
+ * Berths: every berth on the crossing's learned routes first, struck or not, then any other berth struck (ticket 21).
+ * Each direction says which berths the app times trains in (dirs[].onRoute, read as the engine reads the routes): the
+ * tool offers only those as a trigger, so every setting is one the app can act on.
  */
 const fs = require('fs');
 const path = require('path');
@@ -32,6 +35,7 @@ const crypto = require('crypto');
 const { catalogue, datesBetween } = require('./lib/td-sources');
 const { loadSpec, trackPass } = require('./learn-routes');
 const { loadCif, link, classOf } = require('./lib/cif-link');
+const { compileRoutes } = require('../src/berth-first/routes');
 
 const ROOT = path.join(__dirname, '..');
 const BEFORE_MS = 20 * 60e3, AFTER_MS = 3 * 60e3, CLEAR_SLACK_MS = 5e3;
@@ -155,6 +159,25 @@ function currentLogic(def) {
   return out;
 }
 
+// The crossing's own berths (ticket 21): every berth on its learned routes (and where trains are first seen part-way
+// along one), named as the engine names them. They come first in the data file, struck in the window or not, so a build
+// over any dates holds every berth the app can time trains in, and settings that name one always find it.
+function routeBerths(routes) {
+  const C = compileRoutes(routes), out = new Set();
+  for (const x of Object.values(routes.directions || {})) {
+    for (const rt of x.routes || []) for (const k of rt.berths) out.add(C.canon(k));
+    for (const st of x.startsPartWayIn || []) out.add(C.canon(st.berth));
+  }
+  return [...out];
+}
+// The berths of direction d the app times trains in, with how many berths each is from the clear step: on the
+// direction's routes before the crossing (the engine's own reading, src/berth-first/routes.js onRoute).
+function onRouteOf(routes, d, berths) {
+  const C = compileRoutes(routes), out = {};
+  for (const k of berths) { const n = C.onRoute(k)[d]; if (n !== undefined && n >= 0) out[k] = n; }
+  return out;
+}
+
 // Plain names for timing points ("LTLHMPT" -> "Littlehampton"), from CORPUS, cleaned as the backend cleans them.
 function tiplocNames(corpusFile, tiplocs) {
   const out = {};
@@ -207,6 +230,7 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
   const berthIdx = new Map(), berths = [], hcIdx = new Map(), hcs = [];
   const bi = k => { if (!berthIdx.has(k)) { berthIdx.set(k, berths.length); berths.push(k); } return berthIdx.get(k); };
   const hi_ = h => { if (!hcIdx.has(h)) { hcIdx.set(h, hcs.length); hcs.push(h); } return hcIdx.get(h); };
+  for (const k of routeBerths(routes)) bi(k);
   const dirs = spec.dirs;
   const counts = { closures: 0, noTrain: 0, trains: 0, byType: {}, linked: 0 };
   // String tables for the features (ticket "Candidate splits"): timing points and timetable codes.
@@ -286,14 +310,16 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     return {
       key: d, station: stationOf(seedOrDef, d) || stationOf(def, d),
       clear: { from: `${clear.area}:${clear.from}`, to: `${clear.area}:${clear.to}` },
-      routes: (rd.routes || []).map(r => ({ id: r.id, share: r.share, berths: r.berths, lastJunction: r.lastJunction ? r.lastJunction.certainFrom : null }))
+      routes: (rd.routes || []).map(r => ({ id: r.id, share: r.share, berths: r.berths, lastJunction: r.lastJunction ? r.lastJunction.certainFrom : null })),
+      onRoute: onRouteOf(routes, d, berths)
     };
   });
   const data = {
     format: 1,
     crossing: { id, name: (def && def.name) || id, road: (def && def.road) || null },
     generated: { at: new Date().toISOString(), by: 'tools/logic-data.js', from, to, closuresFrom: closuresFile ? path.basename(closuresFile) : `barrier log ${barrier || (spec.barrier && spec.barrier.crossing)}`,
-      timetable: cif ? path.basename(cifFile) : null, routes: path.basename(routesFile), definition: defPath ? path.basename(defPath) : null,
+      timetable: cif ? path.basename(cifFile) : null, routes: path.basename(routesFile),
+      routesLearned: routes.generated ? { at: routes.generated.at, commit: routes.generated.commit, window: routes.generated.window } : null, definition: defPath ? path.basename(defPath) : null,
       strikesKept: { beforeStartSecs: BEFORE_MS / 1000, afterEndSecs: AFTER_MS / 1000 }, counts },
     types: TYPES, dirs: dirInfo, berths, headcodes: hcs, tiplocs, codes, current: currentLogic(def),
     tiplocNames: tiplocNames(corpusFile, [...tiplocs, ...dirInfo.map(d => d.station).filter(Boolean)]),
@@ -331,5 +357,5 @@ async function main() {
   console.log(JSON.stringify(c.byType));
 }
 
-module.exports = { build, closuresFromBarrier, closuresFromFile, typeOf, stationOf, currentLogic, contentHash, TYPES };
+module.exports = { build, routeBerths, onRouteOf, closuresFromBarrier, closuresFromFile, typeOf, stationOf, currentLogic, contentHash, TYPES };
 if (require.main === module) main().catch(e => { console.error(e.stack || e.message); process.exit(1); });

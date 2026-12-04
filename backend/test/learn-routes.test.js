@@ -326,6 +326,49 @@ fs.writeFileSync(path.join(dirs.sclassDir, 'cclass-AA-2026-11-21.jsonl.gz'), zli
     check('...and the outer one is listed with what it would get wrong', e3.candidates.find(c => c.startsWith('X:F2')), 'X:F2 <80s caught 12/12 false 3/40');
   }
 
+  console.log('\n-- learn(): rare routes are kept when they recur, one-offs are not (ticket 21)');
+  {
+    // 4 days of AA's own log. Up: 250 trains a day from platform P001; one train a day from the bay B038 (4 trains,
+    // 0.4% of trains: under the busy share, but on 4 different days); 3 trains from D777 on one day only (a one-off).
+    const { keptAs, MIN_ROUTE_DAYS } = require('../tools/learn-routes');
+    const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-routes-rare-'));
+    const dirs2 = { tdAllDir: path.join(tmp2, 'td-all'), sclassDir: path.join(tmp2, 'sclass'), tdDir: path.join(tmp2, 'td') };
+    const cfg2 = path.join(tmp2, 'crossings');
+    for (const d of [...Object.values(dirs2), cfg2]) fs.mkdirSync(d);
+    fs.writeFileSync(path.join(cfg2, 'rare.seed.json'), JSON.stringify({ area: 'AA',
+      directions: { up: { clear: { from: '0004', to: '0002' } }, down: { clear: { from: '0003', to: '0005' } } },
+      schedule: { station: 'STN', before: { up: ['FAR'], down: ['NEAR'] } } }));
+    const days = ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'];
+    days.forEach((day, di) => {
+      const ev = [];
+      const own = (t, from, to, descr) => ev.push({ ts: new Date(t).toISOString(), area: 'AA', event: from && to ? 'CA' : (from ? 'CC' : 'CB'), desc: descr, from: from || null, to: to || null });
+      const run = (t, start, via, descr) => {
+        own(t, null, start, descr);
+        const path_ = [start, ...via, '0006', '0004', '0002'];
+        for (let i = 1; i < path_.length; i++) own(t + (30 + 30 * i) * 1e3, path_[i - 1], path_[i], descr);
+        own(t + (60 + 30 * path_.length) * 1e3, '0002', null, descr);
+      };
+      const T = Date.parse(`${day}T04:00:00Z`);
+      for (let i = 0; i < 250; i++) run(T + i * 4 * M, 'P001', ['0012'], `2A${String(i % 100).padStart(2, '0')}`);
+      run(Date.parse(`${day}T22:00:00Z`), 'B038', [], '2B38');
+      if (di === 0) for (let j = 0; j < 3; j++) run(Date.parse(`${day}T22:10:00Z`) + j * 10 * M, 'D777', [], `5D7${j}`);
+      ev.sort((a, b) => a.ts.localeCompare(b.ts));
+      fs.writeFileSync(path.join(dirs2.sclassDir, `cclass-AA-${day}.jsonl.gz`), zlib.gzipSync(ev.map(e => JSON.stringify(e)).join('\n') + '\n'));
+    });
+    const out2 = await learn({ id: 'rare', from: days[0], to: days[3], configDir: cfg2, dirs: dirs2, discoverAreas: false });
+    const u = out2.directions.up;
+    check('1,007 trains crossed up', u.runs.n, 1007);
+    check('routes: the platform (busy) and the bay (recurring: 4 trains, 0.4%, on 4 days)',
+      u.routes.map(r => [r.berths[0], r.trains, r.share, r.days, r.keptAs]), [['AA:P001', 1000, 99.3, 4, 'busy'], ['AA:B038', 4, 0.4, 4, 'recurring']]);
+    check('the bay route runs to the crossing', u.routes[1].berths, ['AA:B038', 'AA:0006', 'AA:0004', 'AA:0002']);
+    check('the one-off (3 trains, one day) stays a minor start', u.minorStarts.map(m => [m.berth, m.trains, m.days]), [['AA:D777', 3, 1]]);
+    check('the rule is written into the file', /recurring/.test(u.routeRule), true);
+    check(`keptAs: busy, recurring (${MIN_ROUTE_DAYS}+ days), one-off, too few trains`,
+      [keptAs(500, 0.05, 1), keptAs(43, 0.002, 30), keptAs(3, 0.003, MIN_ROUTE_DAYS), keptAs(9, 0.004, MIN_ROUTE_DAYS - 1), keptAs(2, 0.001, 2)],
+      ['busy', 'recurring', 'recurring', null, null]);
+    if (!process.env.KEEP) fs.rmSync(tmp2, { recursive: true, force: true });
+  }
+
   if (!process.env.KEEP) fs.rmSync(tmp, { recursive: true, force: true }); else console.log("kept", tmp);
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
