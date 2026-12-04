@@ -238,13 +238,23 @@
   }
   // A fact by id, including "passes:<berth id>" and "calls:<TIPLOC>". The old forms that named a position in one data
   // file ("passes:3", "calls:12", before ticket 20) are not facts: null, so they can never be read against another file.
+  // Made once per id and shared (facts are never changed): 1000s of crossings name the same berths and stations.
+  const MADE = new Map();
   function factById(id) {
     const f = BY_ID.get(id); if (f) return f;
-    const r = /^passes:(.+)$/.exec(id);
-    if (r) return r[1].includes(':') ? passesFact(id, r[1]) : null;
-    const m = /^calls:(.+)$/.exec(id); if (!m || !/[A-Za-z]/.test(m[1])) return null;
-    return callsFact(m[1]);
+    if (MADE.has(id)) return MADE.get(id);
+    let made = null;
+    const r = /^passes:(.+)$/.exec(id), m = /^calls:(.+)$/.exec(id);
+    if (r) made = r[1].includes(':') ? passesFact(id, r[1]) : null;
+    else if (m && /[A-Za-z]/.test(m[1])) made = callsFact(m[1]);
+    if (MADE.size < 100000) MADE.set(id, made);
+    return made;
   }
+  // A condition's keys as a set, shared by every condition with the same keys (they are never changed after compiling).
+  const KEYSETS = new Map();
+  const BINS = new Map();
+  const binsOf = b => { const k = b.join(','); let s = BINS.get(k); if (!s) { s = Object.freeze(b.slice()); if (BINS.size < 100000) BINS.set(k, s); } return s; };
+  const keySet = keys => { const k = keys.join('\u0000'); let s = KEYSETS.get(k); if (!s) { s = new Set(keys); if (KEYSETS.size < 100000) KEYSETS.set(k, s); } return s; };
 
   // ---------------------------------------------------------------- a kept split, compiled once
   // sp: the split as the tool saves it (version 4): { kind: 'rules', atBerth, groups: [ids], conds: { id: [{ fact, keys,
@@ -274,7 +284,7 @@
         const bins = cd.bins == null ? null : cd.bins;
         if (bins && (!Array.isArray(bins) || bins.some((b, i) => typeof b !== 'number' || (i && b <= bins[i - 1])))) problems.push(`group ${g.id}: ${cd.fact} bins must be increasing numbers`);
         if (f) facts.add(f.id);
-        return { id: cd.fact, fact: f, keys: new Set(Array.isArray(cd.keys) ? cd.keys : []), bins: Array.isArray(bins) ? bins : null };
+        return { id: cd.fact, fact: f, keys: keySet(Array.isArray(cd.keys) ? cd.keys.filter(k => typeof k === 'string') : []), bins: Array.isArray(bins) ? binsOf(bins) : null };
       });
       return { id: g.id, trains: trains && typeof trains[g.id] === 'number' ? trains[g.id] : 0, conds };
     });
