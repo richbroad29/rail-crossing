@@ -78,7 +78,7 @@ function linkEntries(trains, ldb, cif, opts = {}) {
       const rival = pairs.find(q => q !== p && q.tr === p.tr && !usedRec.has(q.rec) && q.fit - p.fit < TIE_MS && entryTime(q.rec, kind) !== entryTime(p.rec, kind));
       if (rival && !(p.rec.uid && rival.rec.uid === p.rec.uid)) { usedTr.add(p.tr.id); continue; }
       usedTr.add(p.tr.id); usedRec.add(p.rec);
-      out.set(p.rec, { id: p.tr.id, expectedMs: p.tr.expectedMs, kind });
+      out.set(p.rec, { id: p.tr.id, expectedMs: p.tr.expectedMs, kind, ...(p.tr.overdue ? { overdue: true } : {}) });
     }
   }
   return out;

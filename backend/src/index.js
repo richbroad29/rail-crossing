@@ -5,6 +5,7 @@ const { parseScheduleFile, applyUpdateExtract } = require('./schedule-parser');
 const { CrossingEngines } = require('./engines');
 const { readRecentBerthEvents } = require('./berth-first/restart-log');
 const { createApi } = require('./api');
+const { PushHub } = require('./push');
 const logger = require('./logger');
 const tdListener = require('./td-listener');
 const tdRotation = require('./td-rotation');
@@ -345,7 +346,7 @@ async function main() {
   scheduleCifArchive();
 
   // Start API server
-  createApi(crossingStates, PORT, { berthFirstHealth: () => engines.feedHealth() });
+  createApi(crossingStates, PORT, { berthFirstHealth: () => engines.feedHealth(), push: new PushHub(crossingStates) });
 
   // Start TD feed listener and daily log rotation (additive — does not affect LDB/state path).
   // Route every TD sighting into each crossing-state so that CIF-sourced freight

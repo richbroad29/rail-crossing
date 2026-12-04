@@ -80,7 +80,8 @@ const P = (start, end, trains, extra = {}) => ({ start: iso(at(start)), predicte
 function engine(periods, { live = true } = {}) {
   NOW = at('09:00:00');
   const def = JSON.parse(JSON.stringify(draft));
-  if (live) def.liveBarrier = { area: 'BM', crossing: 'YN' };
+  // The definition has the block (4 Dec); without `live`, the engine is built as at a crossing with no barrier feed.
+  if (live) def.liveBarrier = { area: 'BM', crossing: 'YN' }; else delete def.liveBarrier;
   const e = quiet(() => new BerthFirstEngine('yapton', def, routes));
   e.timing._recompute = () => {};
   e._recompute = () => {};

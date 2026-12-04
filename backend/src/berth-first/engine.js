@@ -120,7 +120,25 @@ class BerthFirstEngine {
     // Every recompute of the timing, however it was triggered (a poll, its own TD events, the hold tick),
     // first brings the links up to date with the tracker.
     const recompute = this.timing._recompute.bind(this.timing);
-    this.timing._recompute = () => { engine._relink(new Date()); recompute(); };
+    this.timing._recompute = () => { engine._relink(new Date()); recompute(); engine._changed(); };
+    // Who to tell when the closures may have changed (push.js): after every recompute, however triggered (a poll, a berth
+    // event, the hold tick, a barrier event), once per tick however many recomputes it held.
+    this._listeners = new Set();
+    this._notifyScheduled = false;
+  }
+
+  // fn() is called (on the next tick) after the closures may have changed. Returns a function that stops it.
+  onChange(fn) { this._listeners.add(fn); return () => this._listeners.delete(fn); }
+
+  _changed() {
+    if (!this._listeners.size || this._notifyScheduled) return;
+    this._notifyScheduled = true;
+    setImmediate(() => {
+      this._notifyScheduled = false;
+      for (const fn of this._listeners) {
+        try { fn(); } catch (e) { console.error(`[${this.id}] change listener failed: ${e && e.message}`); }
+      }
+    });
   }
 
   get state() { return this.timing.state; }
@@ -264,6 +282,7 @@ class BerthFirstEngine {
     if (mine.length) {
       R.end = Math.max(...mine.map(p => Date.parse(p.end)));
       R.holdingOpen = mine.some(p => p.holdingOpen);
+      R.openMin = mine.some(p => p.openMin && Date.parse(p.end) === R.end);   // its open is a minimum (timing.js closeMin/openMin)
       // The trains it came down for stay listed after their own closures are gone (as in a merged closure).
       const key = t => (t.bfId != null ? `b${t.bfId}` : `${t.headcode}|${t.direction}|${t.bestTime}`);
       const fresh = new Map();
@@ -282,6 +301,7 @@ class BerthFirstEngine {
   _realPeriod(R, now) {
     const p = this._period(R.start, R.end != null ? R.end : now, R.trains, { barrier: 'down' });
     if (R.holdingOpen) p.holdingOpen = true;
+    if (R.openMin && !R.holdingOpen && R.end != null) p.openMin = true;
     if (R.end == null) p.openUnknown = true;
     return p;
   }
@@ -416,8 +436,11 @@ class BerthFirstEngine {
             : (inBerth * 1000 > HELD_MAX_MS && inBerth > 3 * thr ? 'stale' : 'approaching');
         }
         const secs = this.routes.secsToClear(pick.d, e.key, inBerth);
+        // Past its typical time in this berth, the estimate is "now + the rest of the route": it moves on with the clock
+        // while the train stays put, a minimum rather than a time (served as closeMin/openMin, which the page slides itself).
+        const overdue = secs !== null && secs <= this.routes.secsToClear(pick.d, e.key, 1e9);
         out.push({ id: e.id, entry: e, headcode: e.headcode || null, headcodes: [...new Set(e.labels.filter(isHeadcode).reverse())], label: e.label, dir: pick.d, state,
-          berth: e.key, toCrossing: pick.n, inBerthSecs: Math.round(inBerth), expectedMs: secs === null ? null : t + secs * 1000,
+          berth: e.key, toCrossing: pick.n, inBerthSecs: Math.round(inBerth), expectedMs: secs === null ? null : t + secs * 1000, overdue,
           ranThrough: this._ranThrough(pick.d, e.path) });
         continue;
       }
@@ -513,7 +536,9 @@ class BerthFirstEngine {
       if (have.has(v.id)) continue;
       if (v.state === 'approaching') {
         const floor = now.getTime() + BEST_TIME_FLOOR_MS;
-        kept.push(berthRow(v, new Date(Math.max(v.expectedMs || floor, floor))));
+        const row = berthRow(v, new Date(Math.max(v.expectedMs || floor, floor)));
+        if (!(v.expectedMs >= floor) || v.overdue) row.bestTimeMin = true;   // floored, or overdue in its berth: a minimum
+        kept.push(row);
       } else if (v.state === 'crossed' && Number.isFinite(v.expectedMs) && !done) {
         const row = berthRow(v, new Date(v.expectedMs));       // expectedMs of a crossed train = its clear step
         const lag = this.timing._getOpenLagSecs(v.dir, row.trainType);
@@ -606,6 +631,7 @@ class BerthFirstEngine {
   getApiState(limit) {
     const api = this.timing.getApiState(limit);
     api.engine = 'berth-first';
+    if (this.timing.computedAt != null) api.computedAt = this.timing.computedAt;
     const now = Date.now();
     const un = this.availability(now);
     if (un) {

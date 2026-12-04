@@ -1233,6 +1233,7 @@ class CrossingState {
       // show an expired/disappearing prediction. Project from the sighting
       // instead and mark it low-confidence.
       let bestTime = estTime;
+      let fromBerths = false;
       let confidence = t.trainType === 'freight' ? 'low' : 'medium';
       let etaText = 'Timetabled';
       if (projected) {
@@ -1245,6 +1246,7 @@ class CrossingState {
         // BERTH-FIRST (3): no position on this crossing's own chain yet, but the berths have it
         // further out: time it from there, not from a booked time it may be long past.
         bestTime = new Date(bfx.expectedMs);
+        fromBerths = true;
         confidence = 'medium';
         etaText = 'Live (berths)';
       } else if (tdSighting && (estTime.getTime() - now.getTime()) < TD_LOCK_LEAD_MS) {
@@ -1256,7 +1258,8 @@ class CrossingState {
       // Never emit a crossing time in the past — a real approaching train must
       // not show an expired prediction or fall off the list.
       const floorMs = now.getTime() + BEST_TIME_EPSILON_MS;
-      if (bestTime.getTime() < floorMs) bestTime = new Date(floorMs);
+      const bestTimeFloored = bestTime.getTime() < floorMs;
+      if (bestTimeFloored) bestTime = new Date(floorMs);
 
       // A runs-as-required path with a measured run rate of ZERO, never sighted today, is a
       // timetable entry for a train that does not run. Dropped outright rather than held,
@@ -1290,7 +1293,11 @@ class CrossingState {
         tdSeen: sightedToday || !!bfx,
         tdSeenAt: tdSighting ? tdSighting.toISOString() : null,
         dedupKey: `cif|${t.uid || t.headcode || ''}|${t.estimatedCrossingMins}`,
-        ...(bfx ? { bfId: bfx.id } : {})
+        ...(bfx ? { bfId: bfx.id } : {}),
+        // bestTime moves on with the clock ("not before now + X", worked out again every pass): floored above, or off a
+        // berth estimate whose train has outstayed its typical time in the berth ("now + the rest of the route"). Its
+        // close and open are served as minimums (closeMin / openMin) so the page slides them itself.
+        ...(bestTimeFloored || (fromBerths && bfx.overdue) ? { bestTimeMin: true } : {})
       });
     }
 
@@ -1848,6 +1855,7 @@ class CrossingState {
                : isBoard ? (typeof c.predictedDepartureLeadSecs === 'number' ? c.predictedDepartureLeadSecs : null)
                : (typeof c.crossingLeadSecs === 'number' ? c.crossingLeadSecs : null);
     const pre = lead !== null ? { at: new Date(t.bestTime.getTime() - lead * 1000), held: false } : cbFallback();
+    pre.fromBest = true;   // off bestTime (a minimum when t.bestTimeMin)
     return queued(boundIfUpstream(pre));
   }
 
@@ -2209,6 +2217,14 @@ class CrossingState {
   // single-traversal train, and only distinguishes the legs of an out-and-back.
   // Shortening is safe: callers take max() over the group and _anchorEndToClearStep
   // still owns the final train's end, so an intermediate clear can't end a period early.
+  // Does _openPred(t, now) come off t.bestTime (its last rung), rather than a clear step or a projected crossing?
+  _openPredFromBest(t, now) {
+    const lagSecs = this._getOpenLagSecs(t.direction, t.trainType);
+    if (this._freshClearStep(t, now) && lagSecs != null) return false;
+    if (lagSecs != null && now && this._projectCrossing(t, now)) return false;
+    return true;
+  }
+
   _openPred(t, now) {
     const lagSecs = this._getOpenLagSecs(t.direction, t.trainType);
     const cleared = this._freshClearStep(t, now);
@@ -2411,14 +2427,23 @@ class CrossingState {
     const maxGap = this.timing.mergeOppositeMaxGapSecs;
     const ann = trains.map(t => {
       const ci = this._closeTimeInfo(t, now);
+      const confClose = this._confirmedCloseTime(t, now);
       return {
         train: t,
         predClose: ci.at,
         closeHeld: ci.held,
         heldReason: ci.heldReason || null,
-        confClose: this._confirmedCloseTime(t, now),
+        confClose,
+        // Is the gated close "not before now + X" — the hold at now + offset while the anchor is unstruck, an unsighted
+        // train's now + lag, or off a bestTime that is itself a minimum? Asked directly: a second later (the train's
+        // bestTime a second later too, when that moves with the clock) it is a second later. _confirmedCloseTime writes
+        // nothing and tells trains apart by headcode, so asking again with a copy is safe.
+        confCloseMin: this._confirmedCloseTime(t.bestTimeMin ? { ...t, bestTime: new Date(t.bestTime.getTime() + 1000) } : t,
+          new Date(now.getTime() + 1000)).getTime() - confClose.getTime() === 1000,
         openPred: this._openPred(t, now),
-        struck: !!this._freshStrike(t, now, this._anchorBerthFor(t))
+        struck: !!this._freshStrike(t, now, this._anchorBerthFor(t)),
+        closeMin: !!(ci.fromBest && !ci.held && t.bestTimeMin),
+        openMin: !!t.bestTimeMin && this._openPredFromBest(t, now)
       };
     });
 
@@ -2459,8 +2484,18 @@ class CrossingState {
       // closePending: the close that gates this period is a HELD lower bound, not a
       // prediction — the client renders it as held rather than counting it down.
       const closer = g.reduce((m, a) => (a.predClose < m.predClose ? a : m), g[0]);
+      // Minimums (4 Dec, Rich agreed): a close or open off a bestTime that moves on with the clock ("not before now +
+      // X") is served unchanged but MARKED, so the page slides it with the clock itself instead of being sent a new
+      // time every second (measured at Yapton 11-24 Nov: pushes 1,378 -> 393 an hour, accuracy and warnings identical).
+      // Display only: nothing here or in the page's state logic reads them.
+      const ender = g.find(a => a.openPred.getTime() === maxOpenPred.getTime());
+      const starter = g.find(a => a.confClose.getTime() === confStart.getTime());
+      const startMin = !!starter && starter.confCloseMin;
+      const closeMin = !closer.closeHeld && !closer.struck && closer.closeMin;
+      const openMin = !endInfo.holdingOpen && !!ender && ender.openMin && endInfo.at.getTime() === maxOpenPred.getTime();
       return this._makePeriod(confStart, endInfo.at, groupTrains, predStart, driver.struck,
         { closePending: !!closer.closeHeld, holdingOpen: endInfo.holdingOpen,
+          ...(startMin ? { startMin: true } : {}), ...(closeMin ? { closeMin: true } : {}), ...(openMin ? { openMin: true } : {}),
           closePendingReason: closer.heldReason,
           closePendingSince: closer.train.headcode
             ? (this.closeHeldSince.get(closer.train.headcode) || {}).ts : null });
@@ -2607,6 +2642,9 @@ class CrossingState {
       closeConfirmed: !!closeConfirmed,
       closePending: !!held.closePending,
       holdingOpen: !!held.holdingOpen,
+      ...(held.startMin ? { startMin: true } : {}),
+      ...(held.closeMin ? { closeMin: true } : {}),
+      ...(held.openMin ? { openMin: true } : {}),
       end: end.toISOString(),
       durationMins: Math.round((end - start) / 60000),
       reason,
@@ -2830,6 +2868,9 @@ class CrossingState {
     const now = new Date();
     const merged = this._mergeTrains(now);
     this.closurePeriods = this._computeClosures(merged, now);
+    // The instant the closures were worked out: a time that moves on with the clock (a minimum, a held bound) is
+    // "now + X" as of this moment (push.js compares those by X).
+    this.computedAt = now.getTime();
 
     const oldState = this.state;
     this.state = this._deriveState(now);
