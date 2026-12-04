@@ -53,6 +53,44 @@ class CrossingEngines {
         this.faults[id] = 0;
       }
     }
+    this._route(crossingsConfig, routesById);
+  }
+
+  // Event routing (.scratch/yapton-logic ticket 17; Rich, 3 Dec: 1000s of crossings, so no event may be put to every
+  // crossing). Every engine keeps only its own areas' berth events and heartbeats (ownsTdArea) and its own crossing's
+  // barrier events, and does nothing with anyone else's. So, once here, each signalling area is mapped to the engines
+  // that own it, asked with each engine's own ownsTdArea over every area a definition or its routes name (an engine
+  // owns no other), and each barrier's crossing code to the engines that read it: an event goes only to those. The
+  // same calls each engine would have acted on, in the same order; the rest, which it would have ignored, are not made.
+  _route(crossingsConfig, routesById) {
+    const areas = new Set();
+    for (const [id, def] of Object.entries(crossingsConfig)) {
+      if (def && def.td && def.td.area) areas.add(def.td.area);
+      for (const a of (routesById[id] && routesById[id].areas) || []) areas.add(a);
+    }
+    const owners = test => ({
+      serving: Object.values(this.serving).filter(test),
+      shadows: Object.keys(this.shadows).filter(id => test(this.shadows[id]))
+    });
+    this._byArea = new Map([...areas].map(a => [a, owners(e => typeof e.ownsTdArea === 'function' && e.ownsTdArea(a))]));
+    // An engine that can't say which areas it owns is handed every event, as before.
+    this._everyArea = owners(e => typeof e.ownsTdArea !== 'function');
+    this._byBarrier = new Map();
+    for (const [id, def] of Object.entries(crossingsConfig)) {
+      const code = def && def.liveBarrier && def.liveBarrier.crossing;
+      if (!code) continue;
+      const r = this._byBarrier.get(code) || { serving: [], shadows: [] };
+      if (typeof this.serving[id].recordBarrierEvent === 'function') r.serving.push(this.serving[id]);
+      if (this.shadows[id] && typeof this.shadows[id].recordBarrierEvent === 'function') r.shadows.push(id);
+      this._byBarrier.set(code, r);
+    }
+  }
+
+  // The engines an event from `area` is for: its owners, then any engine that can't say.
+  _for(area) {
+    const r = this._byArea.get(area), e = this._everyArea;
+    if (!e.serving.length && !e.shadows.length) return r || { serving: [], shadows: [] };
+    return { serving: [...(r ? r.serving : []), ...e.serving], shadows: [...(r ? r.shadows : []), ...e.shadows] };
   }
 
   shadowIds() { return Object.keys(this.shadows); }
@@ -88,28 +126,30 @@ class CrossingEngines {
     this._toShadow(id, 'schedule', sh => sh.updateScheduleTrains(copy(trains)));
   }
 
-  // One berth event to every engine; each keeps only its own areas (ownsTdArea).
+  // One berth event to the engines that own its area (_route); each keeps only its own areas (ownsTdArea).
   berth(evt) {
-    for (const st of Object.values(this.serving)) st.recordTdEvent(evt);
-    for (const id of Object.keys(this.shadows)) this._toShadow(id, 'berth', sh => sh.recordTdEvent({ ...evt }));
+    const to = this._for(evt && evt.area);
+    for (const st of to.serving) st.recordTdEvent(evt);
+    for (const id of to.shadows) this._toShadow(id, 'berth', sh => sh.recordTdEvent({ ...evt }));
   }
 
-  // An area's heartbeat (td-listener 'heartbeat') to every engine that watches feed health (berth-first); the
-  // classic engine has no such method and is handed nothing.
+  // An area's heartbeat (td-listener 'heartbeat') to the engines that own the area and watch feed health (berth-first);
+  // the classic engine has no such method and is handed nothing.
   heartbeat(hb) {
-    for (const st of Object.values(this.serving)) if (typeof st.recordTdHeartbeat === 'function') st.recordTdHeartbeat(hb);
-    for (const id of Object.keys(this.shadows)) this._toShadow(id, 'heartbeat', sh => {
+    const to = this._for(hb && hb.area);
+    for (const st of to.serving) if (typeof st.recordTdHeartbeat === 'function') st.recordTdHeartbeat(hb);
+    for (const id of to.shadows) this._toShadow(id, 'heartbeat', sh => {
       if (typeof sh.recordTdHeartbeat === 'function') sh.recordTdHeartbeat({ ...hb });
     });
   }
 
-  // A decoded S-Class barrier event (td-listener 'barrier') to every engine that reads a real barrier (berth-first with a
-  // liveBarrier block); each keeps only its own crossing's.
+  // A decoded S-Class barrier event (td-listener 'barrier') to the engines that read that crossing's barrier
+  // (berth-first with a liveBarrier block naming its code; _route); each keeps only its own crossing's.
   barrier(ev) {
-    for (const st of Object.values(this.serving)) if (typeof st.recordBarrierEvent === 'function') st.recordBarrierEvent(ev);
-    for (const id of Object.keys(this.shadows)) this._toShadow(id, 'barrier', sh => {
-      if (typeof sh.recordBarrierEvent === 'function') sh.recordBarrierEvent({ ...ev });
-    });
+    const to = this._byBarrier.get(ev && ev.crossing);
+    if (!to) return;
+    for (const st of to.serving) st.recordBarrierEvent(ev);
+    for (const id of to.shadows) this._toShadow(id, 'barrier', sh => sh.recordBarrierEvent({ ...ev }));
   }
 
   // fn(shadow) for each crossing's shadow, under the shadow fault guard.
