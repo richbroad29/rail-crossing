@@ -17,7 +17,8 @@
 //      those the answer is kept: one train's reading costs its own conditions (groups x conditions look-ups), and nothing
 //      here looks at another crossing.
 //   5. The timing then uses the group's trigger, offset and lead (barrier down) and the barrier-up group's lag; a train
-//      of a type without a split uses the type's own.
+//      of a type without a split uses the type's own. Likewise its timings (ticket 17): the barrier-down group's from each
+//      berth to its trigger, the barrier-up group's to the clear step's berth (the engine's projection, project() below).
 
 const F = require('../groups/facts');
 const { londonMinsToDate } = require('../time-utils');
@@ -59,7 +60,8 @@ class TrainGroups {
    * @param v     { id, entry, headcode, dir, state, berth }
    * @param cif   its linked timetable entry (schedule-parser shape, with .tt and .serviceDate), or null
    * @param ctx   { now (ms), view (every classified row), barrier (LiveBarrier or null) }
-   * @returns { dir, type, down: {group, how}|null, up: {group, how}|null, close: {berth, offsetSecs, leadSecs}, lagSecs }
+   * @returns { dir, type, down: {group, how}|null, up: {group, how}|null, close: {berth, offsetSecs, leadSecs}, lagSecs,
+   *            timings: { down, up } (logic.js compiled timings, or null) }
    *          or null when the crossing's groups don't cover this train
    */
   groupOf(v, cif, ctx) {
@@ -76,7 +78,7 @@ class TrainGroups {
     if (c.type !== type) { c.snaps = {}; c.type = type; }
     this.reads++;
     let until = Infinity;
-    const res = { dir: v.dir, type, down: null, up: null, close: T.close, lagSecs: T.lagSecs };
+    const res = { dir: v.dir, type, down: null, up: null, close: T.close, lagSecs: T.lagSecs, timings: { down: T.timings.down, up: T.timings.up } };
     for (const mode of ['down', 'up']) {
       const S = T[mode]; if (!S) continue;
       const L = this._context(v, cif, ctx, S, c, mode);
@@ -84,8 +86,8 @@ class TrainGroups {
       res[mode] = { group: r.group, how: r.how, read: r.read };
       until = Math.min(until, r.until);
       const g = S.groups[r.group];
-      if (g && mode === 'down' && g.close) res.close = g.close;
-      if (g && mode === 'up' && g.lagSecs != null) res.lagSecs = g.lagSecs;
+      if (g && mode === 'down' && g.close) { res.close = g.close; res.timings.down = g.timings || null; }
+      if (g && mode === 'up' && g.lagSecs != null) { res.lagSecs = g.lagSecs; res.timings.up = g.timings || null; }
     }
     c.key = key; c.until = until; c.result = res;
     return res;
@@ -187,4 +189,21 @@ function barrierAt(B, ms) {
   return { lastUpMs: up, downSinceMs: h[i].ms };
 }
 
-module.exports = { TrainGroups, barrierAt, minsToMs, ownClosure };
+// Where a tracked train's timings put it: when it will strike berth `to` (its barrier-down group's trigger, or the clear
+// step's berth for barrier up), from the berth it is in now (ticket 17; map standing decisions of 2 Dec). That berth's
+// timing straight to `to`, from the moment it entered; and while it stays longer than trains usually do there, "now +
+// the rest of the way" (the timing less the usual stay), so the time moves later and never into the past. One look-up.
+//   tm     the group's compiled timings (logic.js), measured to `to`
+//   entry  the tracker's entry: { key (berth now, in the routes' names), enteredAt (ms), path [[key, ms], ...] }
+// Returns { ts, overdue, from, secs } or null: no timings, a berth they don't cover, or the train already at or past `to`.
+function project(tm, entry, nowMs) {
+  if (!tm || !entry) return null;
+  if (entry.key === tm.to || entry.path.some(p => p[0] === tm.to)) return null;
+  const row = tm.berths.get(entry.key);
+  if (!row) return null;
+  const [secs, stay] = row;
+  const byEntry = entry.enteredAt + secs * 1000, byNow = nowMs + Math.max(0, secs - stay) * 1000;
+  return { ts: Math.max(byEntry, byNow, nowMs), overdue: byNow > byEntry, from: entry.key, secs };
+}
+
+module.exports = { TrainGroups, barrierAt, minsToMs, ownClosure, project };
