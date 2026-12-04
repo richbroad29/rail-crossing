@@ -3,6 +3,7 @@ const tdListener = require('./td-listener');
 const feedLogger = require('./feed-logger');
 
 // opts.berthFirstHealth (optional): () => each berth-first engine's feed state, by crossing and role (engines.js).
+// opts.map (optional): a MapHub (map-push.js), serving GET /map/stream and GET /map for the homepage map's live dots.
 function createApi(crossingStates, port = 3000, opts = {}) {
   const server = http.createServer((req, res) => {
     // CORS headers
@@ -52,7 +53,8 @@ function createApi(crossingStates, port = 3000, opts = {}) {
           td,
           // Log-only feeds (VSTP, TRUST): reported, never part of `status` — nothing predicts from them.
           feeds: feedLogger.feedHealth(),
-          ...(berthFirst && Object.keys(berthFirst).length ? { berthFirst } : {})
+          ...(berthFirst && Object.keys(berthFirst).length ? { berthFirst } : {}),
+          ...(opts.map ? { map: opts.map.status() } : {})
         }));
         return;
       }
@@ -72,6 +74,16 @@ function createApi(crossingStates, port = 3000, opts = {}) {
         }
         res.writeHead(200);
         res.end(JSON.stringify(summary));
+        return;
+      }
+
+      // The homepage map's live dots (map-push.js): one stream for every map, or the same as JSON for a map that polls.
+      // The JSON is the same for everyone and rebuilt at most every 10 s, so browsers may keep it that long.
+      if (opts.map && path === '/map/stream') { opts.map.attach(req, res); return; }
+      if (opts.map && path === '/map') {
+        res.setHeader('Cache-Control', 'public, max-age=10');
+        res.writeHead(200);
+        res.end(opts.map.poll());
         return;
       }
 
@@ -185,6 +197,8 @@ function createApi(crossingStates, port = 3000, opts = {}) {
           'GET /crossing/:id',
           'GET /crossing/:id/closures',
           'GET /crossing/:id/live',
+          'GET /map/stream  (Server-Sent Events: every live crossing, for the homepage map)',
+          'GET /map',
           'GET /crossing/:id/triggers',
           'GET /api?station=PLD  (legacy compat)'
         ]

@@ -1,0 +1,160 @@
+'use strict';
+// Server push (src/push.js; Rich 3-4 Dec 2026): what the page is sent, and when.
+//   A. pageView: only what the page reads (no forecast list, no fields it never reads), absent = null = false.
+//   B. diff: nothing the page reads changed -> nothing sent; a time that moves on with the clock (a minimum, a held
+//      bound) is a change only when its distance from "now" changes; a changed closure goes as its changed fields, or
+//      whole when its trains changed; trains that moved berth; the count; the outage.
+//   C. CrossingStream: a snapshot on connect, a change the moment it happens (the engine's onChange), a heartbeat
+//      after 10 s of nothing, a snapshot every 60 s; the pages already watching catch up before a newcomer's snapshot;
+//      the last page leaving stops the engine telling it; a page too far behind is dropped.
+// The page's side (shared/stream.js) is tested on main (crossing-audit/scripts/stream-test.js), and the two together
+// over replayed days by ~/rc-data/yapton/yrep-push4.js.
+// usage: node test/push.test.js
+const { pageView, diff: rawDiff, bringUp, CrossingStream, PushHub } = require('../src/push');
+// As CrossingStream.check does: what the pages hold (a) brought up to b's recompute, then compared. A view without
+// computedAt (the classic engine) counts as computed at `now`.
+const diff = (a, b, now) => { if (a.ref == null) a.ref = now; if (b.ref == null) b.ref = now; return rawDiff(bringUp(a, b.ref), b); };
+
+let pass = 0, fail = 0;
+function check(label, actual, expected) {
+  const a = JSON.stringify(actual), e = JSON.stringify(expected);
+  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
+  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
+}
+const T0 = Date.parse('2026-11-12T10:00:00Z');
+const iso = ms => new Date(ms).toISOString();
+const train = (hc, extra) => ({ headcode: hc, direction: 'up', origin: 'Barnham', destination: 'Brighton', trainType: 'passenger',
+  bestTime: iso(T0 + 120e3), source: 'cif', etaText: 'Live (berths)', tdSeen: true, isUncertain: false, bfId: 7, confidence: 'medium', ...extra });
+const closure = (s, e, extra, trains) => ({ start: iso(T0 + s * 1000), predictedStart: iso(T0 + s * 1000), end: iso(T0 + e * 1000),
+  closeConfirmed: false, closePending: false, holdingOpen: false, durationMins: 2, reason: 'x', trains: trains || [train('1N19')], ...extra });
+const api = (closures, extra) => ({ crossingId: 'yapton', name: 'Yapton', state: 'OPEN', upcomingClosures: closures, closureCount: closures.length,
+  computedAt: T0, lastRefresh: iso(T0), berthFirst: { forecast: [{ big: 'x'.repeat(500) }], trains: [{ id: 3, label: '1N19', headcode: '1N19', direction: 'up', state: 'approaching', berth: 'BH76', expected: iso(T0 + 99e3), linked: true }] }, ...extra });
+// The same crossing `secs` later, as the engine would serve it: each time that moves on with the clock moved on.
+const later = (a, secs, f) => { const b = JSON.parse(JSON.stringify(a)); b.computedAt = a.computedAt + secs * 1000; (f || (() => {}))(b); return b; };
+const mv = (x, secs) => iso(Date.parse(x) + secs * 1000);
+
+console.log('A. pageView');
+{
+  const v = pageView(api([closure(60, 180, { barrier: 'awaiting', closeMin: true })]));
+  check('closure: only what the page reads; false and null left out', Object.keys(v.closures[0]), ['start', 'predictedStart', 'end', 'barrier', 'closeMin', 'trains']);
+  check('train: only what the page reads', Object.keys(v.closures[0].trains[0]), ['headcode', 'direction', 'origin', 'destination', 'trainType', 'bestTime', 'etaText', 'source', 'tdSeen']);
+  check('positions: id, label, direction, berth, state', v.positions, [{ id: 3, label: '1N19', direction: 'up', berth: 'BH76', state: 'approaching' }]);
+  check('no forecast list, the count, computedAt', [JSON.stringify(v).includes('xxxx'), v.closureCount, v.ref], [false, 1, T0]);
+  check('at most 6 closures', pageView(api(Array.from({ length: 9 }, (_, i) => closure(60 + i * 300, 180 + i * 300)))).closures.length, 6);
+}
+
+console.log('B. diff');
+{
+  const a = pageView(api([closure(60, 180)]));
+  check('nothing changed: nothing sent', diff(a, pageView(api([closure(60, 180)])), T0 + 1000), null);
+  // Recomputed 5 s later: a minimum close and open are "now + X" with the same X.
+  const mins = api([closure(60, 180, { closeMin: true, openMin: true })]);
+  check('a minimum that moved on with the clock: nothing sent', diff(pageView(mins), pageView(later(mins, 5, b => {
+    const c = b.upcomingClosures[0]; c.predictedStart = mv(c.predictedStart, 5); c.end = mv(c.end, 5); })), T0 + 5000), null);
+  check('...but it moved on 3 s more than the clock: its close is sent', diff(pageView(mins), pageView(later(mins, 5, b => {
+    const c = b.upcomingClosures[0]; c.predictedStart = mv(c.predictedStart, 8); c.end = mv(c.end, 5); })), T0 + 5000),
+    { c: [{ i: 0, predictedStart: mv(mins.upcomingClosures[0].predictedStart, 8) }] });
+  // The gate held at now + offset (an unstruck trigger berth): the confirmed start moves on with the clock.
+  const gate = api([closure(60, 180, { startMin: true })]);
+  check('a confirmed start held at now + offset, moved on with the clock: nothing sent', diff(pageView(gate), pageView(later(gate, 7, b => {
+    b.upcomingClosures[0].start = mv(b.upcomingClosures[0].start, 7); })), T0 + 7000), null);
+  check('...an ordinary confirmed start moving the same: sent', diff(a, pageView(later(api([closure(60, 180)]), 7, b => {
+    b.upcomingClosures[0].start = mv(b.upcomingClosures[0].start, 7); })), T0 + 7000), { c: [{ i: 0, start: iso(T0 + 67e3) }] });
+  const held = api([closure(60, 180, { closePending: true }), closure(400, 500, { holdingOpen: true, closeConfirmed: true })]);
+  check('held bounds that moved on with the clock: nothing sent', diff(pageView(held), pageView(later(held, 4, b => {
+    b.upcomingClosures[0].predictedStart = mv(b.upcomingClosures[0].predictedStart, 4); b.upcomingClosures[1].end = mv(b.upcomingClosures[1].end, 4); })), T0 + 4000), null);
+  check('an estimate (not a minimum) moved 1 s: only that time', diff(a, pageView(api([closure(61, 180)].map(c => ({ ...c, start: iso(T0 + 60e3) })))), T0 + 1000),
+    { c: [{ i: 0, predictedStart: iso(T0 + 61e3) }] });
+  check('a flag set: only the flag', diff(a, pageView(api([closure(60, 180, { closeConfirmed: true })])), T0), { c: [{ i: 0, closeConfirmed: true }] });
+  check('a flag cleared: null', diff(pageView(api([closure(60, 180, { barrier: 'awaiting' })])), a, T0), { c: [{ i: 0, barrier: null }] });
+  const two = pageView(api([closure(60, 180, {}, [train('1N19'), train('1C16', { direction: 'down' })])]));
+  check('a train joined: the whole closure', diff(a, two, T0), { c: [{ i: 0, ...two.closures[0] }] });
+  check('only a train\'s own time moved (the page shows none): nothing sent', diff(a, pageView(api([closure(60, 180, {}, [train('1N19', { bestTime: iso(T0 + 140e3) })])])), T0), null);
+  const b2 = pageView(api([closure(60, 180), closure(600, 700)]));
+  check('a closure added: n and the closure, and the count', diff(a, b2, T0), { count: 2, n: 2, c: [{ i: 1, ...b2.closures[1] }] });
+  check('a closure gone: n and the count', diff(b2, a, T0), { count: 1, n: 1 });
+  const unknown = api([closure(0, 30, { barrier: 'down', openUnknown: true })], { computedAt: undefined });
+  check('down with no open time: its end moving is not a change', diff(pageView(unknown), pageView(later(unknown, 1, b => { b.upcomingClosures[0].end = mv(b.upcomingClosures[0].end, 1); })), T0 + 1000), null);
+  const moved = api([closure(60, 180)]); moved.berthFirst.trains[0].berth = 'BH74';
+  check('a train moved berth: that train', diff(a, pageView(moved), T0), { p: [{ id: 3, label: '1N19', direction: 'up', berth: 'BH74', state: 'approaching' }] });
+  const gone = api([closure(60, 180)]); gone.berthFirst.trains = [];
+  check('a train gone from the area: its id', diff(a, pageView(gone), T0), { gone: [3] });
+  const out = pageView(api([], { unavailable: { reason: 'feed', since: iso(T0), message: 'm', areas: ['BM'] }, closureCount: 0 }));
+  check('the feed out: the outage, the count, n', diff(a, out, T0), { unavailable: { reason: 'feed', since: iso(T0), message: 'm' }, count: 0, n: 0 });
+}
+
+console.log('C. CrossingStream');
+{
+  const res = () => ({ out: [], writableLength: 0, write(t) { this.out.push(t); return true; }, end() { this.ended = true; } });
+  const events = r => r.out.join('').split('\n\n').filter(x => x.startsWith('event:')).map(x => x.split('\n')[0].slice(7));
+  const data = (r, k) => JSON.parse(r.out.join('').split('\n\n').filter(x => x.startsWith('event:'))[k].split('\n')[1].slice(6));
+  const eng = { a: api([closure(60, 180)]), getApiState() { return this.a; }, onChange(fn) { this.fn = fn; this.offs = 0; return () => { this.offs++; this.fn = null; }; } };
+  const s = new CrossingStream('yapton', eng);
+  const r1 = res();
+  s.add(r1, T0);
+  check('connect: retry, then a snapshot of everything', [r1.out[0].startsWith('retry: 5000'), events(r1)], [true, ['snapshot']]);
+  check('the snapshot: closures, count, positions, age since computed', [data(r1, 0).closures.length, data(r1, 0).count, data(r1, 0).positions.length, data(r1, 0).age], [1, 1, 1, 0]);
+  check('the engine tells the stream when it recomputes', typeof eng.fn, 'function');
+  s.check(T0 + 1000);
+  check('nothing changed: nothing sent', events(r1), ['snapshot']);
+  eng.a = api([closure(60, 180, { closeConfirmed: true })], { computedAt: T0 + 1500 });
+  s.check(T0 + 2000);
+  check('a change: sent at once, with its age', [events(r1), data(r1, 1).c, data(r1, 1).age], [['snapshot', 'change'], [{ i: 0, closeConfirmed: true }], 500]);
+  s.check(T0 + 11000);
+  check('under 10 s since the last message: no heartbeat yet', events(r1).length, 2);
+  s.check(T0 + 12000);
+  check('10 s with nothing: a heartbeat', events(r1), ['snapshot', 'change', 'hb']);
+  // A newcomer while the others hold an older view: they get the change first; the newcomer only its snapshot.
+  eng.a = api([closure(60, 190, { closeConfirmed: true })], { computedAt: T0 + 13000 });
+  const r2 = res();
+  s.add(r2, T0 + 13000);
+  check('the page already watching gets the change', events(r1), ['snapshot', 'change', 'hb', 'change']);
+  check('the newcomer gets one snapshot, of the new view', [events(r2), data(r2, 0).closures[0].end], [['snapshot'], iso(T0 + 190e3)]);
+  s.check(T0 + 61000);
+  check('60 s after the last snapshot: a snapshot to every page', [events(r1).slice(-1)[0], events(r2).slice(-1)[0]], ['snapshot', 'snapshot']);
+  const before = r1.out.length;
+  r1.writableLength = 300 * 1024;
+  eng.a = api([closure(60, 200, { closeConfirmed: true })], { computedAt: T0 + 62000 });
+  s.check(T0 + 62000);
+  check('a page 300 KB behind is dropped, the other still told', [r1.ended, r1.out.length === before, s.clients.size, events(r2).slice(-1)[0]], [true, true, 1, 'change']);
+  s.remove(r2);
+  check('the last page gone: the engine stops telling the stream', [eng.offs, eng.fn, s.clients.size], [1, null, 0]);
+}
+
+console.log('C2. The pages\' copy, kept exactly');
+{
+  // A minimum whose X creeps 0.4 s each recompute: the pages' copy moves on with the clock only, so it is sent the
+  // moment the two are a rounded second apart (the 2nd recompute), not left to drift.
+  const r = { out: [], writableLength: 0, write(t) { this.out.push(t); return true; } };
+  const mk = (k, x) => api([closure(60, 180, { closeMin: true }), closure(600, 700, { openMin: true })], { computedAt: T0 + k * 1000 });
+  const eng = { a: mk(0), getApiState() { return this.a; } };
+  const s = new CrossingStream('yapton', eng);
+  s.add(r, T0);
+  const sent = () => r.out.join('').split('\n\n').filter(x => x.startsWith('event: change')).length;
+  eng.a = mk(1); eng.a.upcomingClosures[0].predictedStart = iso(T0 + 61400); eng.a.upcomingClosures[1].end = iso(T0 + 701e3);
+  s.check(T0 + 1000);
+  check('X up 0.4 s: not yet sent', sent(), 0);
+  eng.a = mk(2); eng.a.upcomingClosures[0].predictedStart = iso(T0 + 62800); eng.a.upcomingClosures[1].end = iso(T0 + 702e3);
+  s.check(T0 + 2000);
+  check('X up 0.8 s: sent, that close only', [sent(), JSON.parse(r.out.slice(-1)[0].split('\n')[1].slice(6)).c], [1, [{ i: 0, predictedStart: iso(T0 + 62800) }]]);
+  check('the copy of the closure not sent: its open moved on with the clock (as on the page)', s.last.closures[1].end, iso(T0 + 702e3));
+}
+
+console.log('D. PushHub');
+{
+  const eng = { getApiState() { return api([closure(60, 180)]); } };
+  const hub = new PushHub({ yapton: eng }, { checkMs: 60e3 });
+  const req = { on() {} }, head = [];
+  const r = { writeHead(c, h) { head.push(c, h['Content-Type']); }, write() { return true; }, on() {}, writableLength: 0 };
+  check('an unknown crossing: refused', hub.attach('nowhere', req, r), false);
+  check('a known one: an event stream', [hub.attach('yapton', req, r), head], [true, [200, 'text/event-stream']]);
+  check('health: pages watching, messages sent', hub.status().yapton.pages, 1);
+  clearInterval(hub._timer);
+  const full = new PushHub({ yapton: eng }, { checkMs: 60e3, maxPages: 1 }), h2 = [];
+  full.attach('yapton', req, r);
+  check('past the cap: 503, the page polls instead', [full.attach('yapton', req, { writeHead(c) { h2.push(c); }, end() {} }), h2], [true, [503]]);
+  clearInterval(full._timer);
+}
+
+console.log(`\nAll ${pass + fail} checks: ${pass} passed, ${fail} failed.`);
+process.exit(fail ? 1 : 0);
