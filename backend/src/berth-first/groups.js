@@ -1,0 +1,173 @@
+'use strict';
+// Each tracked train's group, barrier down and barrier up, read live (.scratch/yapton-logic ticket 11).
+//
+// A crossing's groups are the splits Rich kept in the logic tool, written into its definition (src/groups/logic.js
+// checks and compiles them). This reads them for one train at a time, with the facts and the matching rule of
+// src/groups/facts.js — the one definition the tool uses too:
+//   1. Its type, from its timetable entry (or its headcode when none is linked), as the tool types trains.
+//   2. Its barrier-down group by the type's barrier-down split, and its barrier-up group by the barrier-up split.
+//   3. Each fact a split uses is read for the moment the train strikes the split's berth: a FACT once the thing it
+//      measures has happened, an ESTIMATE before (from the berth it is in now: the expected seconds still to go, the
+//      share of trains that go on through a berth, the usual closure length, ...), as agreed with Rich on 3 Dec:
+//      "make sure your re-estimates take into account variables that have gone from estimates to facts because the
+//      action has happened". Context read at the split's berth (the train ahead, the train the other way, time since
+//      the barrier went up) is kept as it was read then.
+//   4. Read again at each of its berth steps, when its timetable link changes, when the barrier goes up or down and when
+//      a train crosses; and once more when an estimate that grows while it waits crosses a split's bin edge. Between
+//      those the answer is kept: one train's reading costs its own conditions (groups x conditions look-ups), and nothing
+//      here looks at another crossing.
+//   5. The timing then uses the group's trigger, offset and lead (barrier down) and the barrier-up group's lag; a train
+//      of a type without a split uses the type's own.
+
+const F = require('../groups/facts');
+const { londonMinsToDate } = require('../time-utils');
+
+const OPPOSITE_WITHIN_MS = 15 * 60e3;   // as the tool's data builder: the other way only counts within 15 min
+const BOUND_STATES = new Set(['approaching', 'stalled']);   // trains on a route in: the ones that will cross
+
+// Minutes on an entry's day (fractional: half-minutes) -> ms.
+const minsToMs = (mins, day) => {
+  if (mins == null) return null;
+  const whole = Math.floor(mins), d = londonMinsToDate(whole, day);
+  return d ? d.getTime() + Math.round((mins - whole) * 60e3) : null;
+};
+
+class TrainGroups {
+  /**
+   * @param logic   src/groups/logic.js compileLogic(...).logic
+   * @param routes  the crossing's compiled routes (berth-first/routes.js)
+   * @param routesFile  the parsed routes file (its routes, for the route fact)
+   */
+  constructor(logic, routes, routesFile) {
+    this.logic = logic;
+    this.routes = routes;
+    this.cache = new Map();   // tracked train id -> { key, until, result, snaps: { down, up } }
+    this.seq = 0;             // moves on when an estimate may have become a fact for every train (barrier, a crossing)
+    this.routeSets = {};
+    for (const [d, x] of Object.entries((routesFile && routesFile.directions) || {})) {
+      this.routeSets[d] = (x.routes || []).map(r => ({ key: r.berths.join(' '), set: new Set(r.berths.map(b => routes.canon(b))) }));
+    }
+    this.reads = 0;           // readings done (for the scale measurement and the log)
+  }
+
+  // Something every train's estimates may hang on has happened (the barrier went up or down, a train crossed).
+  changed() { this.seq++; }
+
+  // Forget trains no longer in view.
+  keepOnly(ids) { for (const id of [...this.cache.keys()]) if (!ids.has(id)) this.cache.delete(id); }
+
+  /**
+   * The group of one classified train (engine._classify row v), now.
+   * @param v     { id, entry, headcode, dir, state, berth }
+   * @param cif   its linked timetable entry (schedule-parser shape, with .tt and .serviceDate), or null
+   * @param ctx   { now (ms), view (every classified row), barrier (LiveBarrier or null) }
+   * @returns { dir, type, down: {group, how}|null, up: {group, how}|null, close: {berth, offsetSecs, leadSecs}, lagSecs }
+   *          or null when the crossing's groups don't cover this train
+   */
+  groupOf(v, cif, ctx) {
+    const e = v && v.entry, D = v && v.dir && this.logic.dirs[v.dir];
+    if (!e || !D) return null;
+    const type = F.typeOf(v.headcode || '', !!cif, cif ? cif.category : null, !!(cif && cif.callsAtStation === true));
+    const T = D.types[type];
+    if (!T) return null;
+    const now = ctx.now;
+    const key = `${type}|${e.path.length}|${e.key}|${e.enteredAt}|${cif ? `${cif.uid}|${cif.estimatedCrossingMins}` : ''}|${this.seq}|${v.state}`;
+    let c = this.cache.get(v.id);
+    if (c && c.key === key && now < c.until) return c.result;
+    if (!c) { c = { snaps: {} }; this.cache.set(v.id, c); }
+    if (c.type !== type) { c.snaps = {}; c.type = type; }
+    this.reads++;
+    let until = Infinity;
+    const res = { dir: v.dir, type, down: null, up: null, close: T.close, lagSecs: T.lagSecs };
+    for (const mode of ['down', 'up']) {
+      const S = T[mode]; if (!S) continue;
+      const L = this._context(v, cif, ctx, S, c, mode);
+      const r = F.groupOfLive(S.cs, L);
+      res[mode] = { group: r.group, how: r.how, read: r.read };
+      until = Math.min(until, r.until);
+      const g = S.groups[r.group];
+      if (g && mode === 'down' && g.close) res.close = g.close;
+      if (g && mode === 'up' && g.lagSecs != null) res.lagSecs = g.lagSecs;
+    }
+    c.key = key; c.until = until; c.result = res;
+    return res;
+  }
+
+  // What the app knows about train v, for one split (facts.js LIVE CONTEXT). Lazy: a fact no condition uses is never
+  // worked out.
+  _context(v, cif, ctx, S, c, mode) {
+    const e = v.entry, d = v.dir, R = this.routes, A = S.cs.atBerth, now = ctx.now, self = this;
+    const first = new Map(); for (const [k, t] of e.path) if (!first.has(k)) first.set(k, t);
+    const cur = e.key, curMs = e.enteredAt, onRoutes = R.onRoute(cur)[d] !== undefined;
+    const reach = X => { const r = S.reach.get(X); if (!r) return null; if (cur === X) return true; if (!onRoutes) return null; return r.from.has(cur); };
+    const next = X => { const r = S.reach.get(X); return !!r && r.prev.has(cur); };
+    const tt = cif && cif.tt ? {
+      stationMs: minsToMs(cif.tt.stationMins, cif.serviceDate), dwellSecs: cif.tt.dwellSecs, line: cif.tt.line,
+      platform: cif.tt.platform, origin: cif.tt.origin, dest: cif.tt.dest, calls: cif.tt.calls || [],
+      crossMs: minsToMs(cif.tt.crossMins, cif.serviceDate)
+    } : null;
+    const est = S.est;
+    // Context read at the split's berth: once, at the reading after the train steps into it (kept until it leaves view).
+    const sA = first.has(A) ? first.get(A) : null;
+    if (sA != null && !c.snaps[mode] && cur === A) {
+      const B = ctx.barrier ? barrierAt(ctx.barrier, sA) : null;
+      const o = this._others(v, ctx);
+      c.snaps[mode] = { opposite: o ? o.opposite : undefined, ahead: o ? o.ahead : undefined,
+        sinceUp: B == null ? undefined : (B.downSinceMs != null ? -1 : (B.lastUpMs != null ? Math.round((sA - B.lastUpMs) / 1000) : undefined)) };
+    }
+    const memo = {};
+    const lazy = (k, fn) => (k in memo ? memo[k] : (memo[k] = fn()));
+    return {
+      now, hc: v.headcode || '', tt, first, path: e.path, cur, curMs, reach, next, est,
+      atA: c.snaps[mode] || null,
+      holidays: this.logic.holidays,
+      get others() { return lazy('others', () => self._others(v, ctx)); },
+      get barrier() { return lazy('barrier', () => (ctx.barrier ? barrierAt(ctx.barrier, now) : null)); },
+      get closure() { return lazy('closure', () => { const td = est.toDown ? est.toDown[cur] : undefined; return { ms: Math.max(now, td != null ? curMs + td * 1000 : now), fact: false }; }); },
+      get route() { return lazy('route', () => self._route(v, d)); }
+    };
+  }
+
+  // The train the other way and the train ahead, from every train's position now (as the tool's data builder reads
+  // them at each strike): expected seconds to cross = the median from entering the berth to the clear step, less the
+  // time already spent in it.
+  _others(v, ctx) {
+    const D = this.logic.dirs[v.dir], now = ctx.now;
+    const rem = row => {
+      const D2 = this.logic.dirs[row.dir]; if (!D2) return null;
+      const ms = D2.toClearMs.get(this.routes.canon(row.berth)); if (ms == null) return null;
+      return Math.max(0, ms - (now - row.entry.enteredAt));
+    };
+    let opp = null, gap = null;
+    const mine = BOUND_STATES.has(v.state) ? rem(v) : null;
+    for (const row of ctx.view) {
+      if (row.id === v.id || !row.dir || !row.entry || !BOUND_STATES.has(row.state)) continue;
+      const r = rem(row); if (r == null) continue;
+      if (row.dir !== v.dir) { if (r <= OPPOSITE_WITHIN_MS && (opp == null || r < opp)) opp = r; }
+      else if (mine != null && r < mine && (gap == null || mine - r < gap)) gap = mine - r;
+    }
+    if (!D) return null;
+    return { opposite: opp == null ? -1 : Math.round(opp / 1000), ahead: gap == null ? -1 : Math.round(gap / 1000) };
+  }
+
+  // The learned route the train's berths so far match best (ties: the first listed); a fact once it has crossed.
+  _route(v, d) {
+    const sets = this.routeSets[d] || []; let best = null, n = 0;
+    const keys = v.entry.path.map(p => p[0]);
+    for (const r of sets) { let k = 0; for (const x of keys) if (r.set.has(x)) k++; if (k > n) { n = k; best = r; } }
+    return best ? { key: best.key, fact: v.state === 'crossed' } : null;
+  }
+}
+
+// The barrier as it was at moment ms, from the live barrier's record of its up bit: { lastUpMs, downSinceMs } — the
+// time it last came fully up and, if it was down then, since when. null before anything was heard.
+function barrierAt(B, ms) {
+  const h = B.history || [];
+  let i = -1; for (let k = 0; k < h.length; k++) { if (h[k].ms <= ms) i = k; else break; }
+  if (i < 0) return null;
+  if (h[i].up) return { lastUpMs: h[i].ms, downSinceMs: null };
+  let up = null; for (let k = i - 1; k >= 0; k--) if (h[k].up) { up = h[k].ms; break; }
+  return { lastUpMs: up, downSinceMs: h[i].ms };
+}
+
+module.exports = { TrainGroups, barrierAt, minsToMs };

@@ -14,6 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const { isValidArea } = require('./td-paths');
+const { compileLogic } = require('./groups/logic');
 
 const DEFAULT_DIR = path.join(__dirname, '..', 'config', 'crossings');
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
@@ -155,7 +156,7 @@ function definitionProblems(def) {
 
 // `source` is the definitions folder (default config/crossings), or — for scripts that still
 // take a --config file — a single JSON file in the old all-crossings shape.
-function loadCrossings(source = DEFAULT_DIR) {
+function loadCrossings(source = DEFAULT_DIR, opts = {}) {
   if (source.endsWith('.json')) return JSON.parse(fs.readFileSync(source, 'utf8'));
   const out = {};
   for (const f of fs.readdirSync(source).sort()) {
@@ -171,13 +172,28 @@ function loadCrossings(source = DEFAULT_DIR) {
     if (problems.length) throw new Error(`crossing definition ${f}: ${problems.join('; ')}`);
     // A crossing that uses berth-first without a usable routes file is refused here, at load,
     // rather than running blind.
-    if (usesBerthFirst(out[id])) loadRoutes(id, source);
+    const routes = usesBerthFirst(out[id]) ? loadRoutes(id, source) : null;
+    // Its groups (written from the logic tool; ticket 11), checked against its routes. Any problem refuses THIS crossing
+    // only, with every reason in one log line: at 1000s of crossings one bad block must not take the others down.
+    const gp = groupsProblems(out[id], routes);
+    if (gp.length) {
+      (opts.log || console.error)(`crossing definition ${f}: REFUSED, not loaded: groups: ${gp.join('; ')}`);
+      if (opts.refused) opts.refused[id] = gp;
+      delete out[id];
+    }
   }
   return out;
+}
+
+// A definition's groups block: none = no problems. Groups are read by the berth-first engine only.
+function groupsProblems(def, routes) {
+  if (!def || !def.groups) return [];
+  if (!usesBerthFirst(def)) return ['groups need the berth-first engine (engine or shadowEngine)'];
+  return compileLogic(def, routes).problems;
 }
 
 module.exports = {
   loadCrossings, definitionProblems, DEFAULT_DIR,
   ENGINES, SERVABLE_ENGINES, engineOf, shadowEngineOf, usesBerthFirst,
-  loadRoutes, loadRoutesFor, routesProblems
+  loadRoutes, loadRoutesFor, routesProblems, groupsProblems
 };

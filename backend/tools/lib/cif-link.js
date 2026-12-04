@@ -23,19 +23,9 @@ function cifMins(t) {
   return parseInt(t.slice(0, 2), 10) * 60 + parseInt(t.slice(2, 4), 10) + (t.endsWith('H') ? 0.5 : 0);
 }
 
-// Train class from the timetable, falling back to the headcode's first digit.
-function classOf(category, headcode) {
-  const c = category || '';
-  if (/^(B|S)/.test(c)) return 'other';                              // bus, ship
-  if (/^(O|X)/.test(c)) return 'passenger';
-  if (/^E(E|L|S)$/.test(c)) return 'ecs';
-  if (c) return 'freight';
-  const d = (headcode || '')[0];
-  if ('12 9'.includes(d)) return 'passenger';
-  if (d === '5' || d === '3') return 'ecs';
-  if ('04678'.includes(d)) return 'freight';
-  return 'unknown';
-}
+// Train class from the timetable, falling back to the headcode's first digit: defined once, with the train types, in
+// src/groups/facts.js (the logic tool and the app type trains the same way).
+const { classOf } = require('../../src/groups/facts');
 
 /**
  * point: { station: TIPLOC } or { between: [A, B], fraction } — where the crossing is
