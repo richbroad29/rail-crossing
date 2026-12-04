@@ -156,7 +156,14 @@
                 //   'awaiting' a closure the estimates expect: never current by the clock (Closing soon at most),
                 //              only the barrier makes it so.
                 barrier: c.barrier || null,
-                openUnknown: !!c.openUnknown };
+                openUnknown: !!c.openUnknown,
+                // A MINIMUM (4 Dec 2026, Rich agreed; backend berth-first timing.js): this close / open is "not before
+                // now + X", worked out again against the clock every time the backend recomputes — a train has
+                // outstayed its usual time in a signal section, or is past its estimate. It moves on with the clock,
+                // so the page moves it on itself (slideMinimums) rather than being sent a new time every second.
+                // startMin: the same for the confirmed start (`start`): the gate held at now + offset while the train
+                // has not struck its trigger berth (register #14), so the closure never turns current by the clock.
+                startMin: !!c.startMin, closeMin: !!c.closeMin, openMin: !!c.openMin };
       p.window = getWindowTier(p, cfg);
       periods.push(p);
     }
@@ -257,6 +264,24 @@
   // the stamp really is ageing, and the value goes back to decaying — down to "held", as it
   // always did. 15s is one 10s poll plus margin, so a healthy app never reaches it.
   var HELD_FRESH_MS = 15000;
+  // The periods as the backend would have them `ageMs` after it sent them: each minimum (startMin / closeMin / openMin) moved on by
+  // that much. Display only — derive() and the cards run on the result exactly as on any other times. The same array
+  // back when nothing is a minimum (every crossing but those served by berth-first), so nothing changes there.
+  function slideMinimums(periods, ageMs) {
+    if (!(ageMs > 0) || !isFinite(ageMs) || !periods) return periods;
+    var any = false;
+    for (var i = 0; i < periods.length; i++) if (periods[i].startMin || periods[i].closeMin || periods[i].openMin) { any = true; break; }
+    if (!any) return periods;
+    return periods.map(function (p) {
+      if (!p.startMin && !p.closeMin && !p.openMin) return p;
+      var q = Object.assign({}, p);
+      if (p.startMin) q.start = new Date(p.start.getTime() + ageMs);
+      if (p.closeMin) q.predictedStart = new Date((p.predictedStart || p.start).getTime() + ageMs);
+      if (p.openMin) q.end = new Date(p.end.getTime() + ageMs);
+      return q;
+    });
+  }
+
   function heldRef(t, payloadAgeMs) {
     return t - Math.min(payloadAgeMs > 0 ? payloadAgeMs : 0, HELD_FRESH_MS);
   }
@@ -720,7 +745,7 @@
     setDirections: setDirections, dirLook: dirLook,
     fmtTime: fmtTime, fmtShort: fmtShort, fmtCountdown: fmtCountdown, fmtUncertainty: fmtUncertainty,
     fmtCountdownRough: fmtCountdownRough, fmtWhen: fmtWhen, fmtSoon: fmtSoon,
-    fmtHeld: fmtHeld, fmtEta: fmtEta, heldRef: heldRef, barrierCurrent: barrierCurrent,
+    fmtHeld: fmtHeld, fmtEta: fmtEta, heldRef: heldRef, barrierCurrent: barrierCurrent, slideMinimums: slideMinimums,
     fmtDuration: fmtDuration, fmtDownFor: fmtDownFor,
     buildClosures: buildClosures, getWindowTier: getWindowTier, parseTrains: parseTrains,
     derive: derive, stateLabel: stateLabel,
