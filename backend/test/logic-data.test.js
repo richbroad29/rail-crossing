@@ -33,6 +33,13 @@ const cur = currentLogic({ directions: { up: {}, down: {} }, td: { area: 'BM' },
 check('current settings: engine class fast shows as passing, berths area-qualified',
   cur.up, { close: { stopping: { berth: 'BM:BH76', offset: 151 }, passing: { berth: 'BM:BH76', offset: 43 } }, leadSecs: 102, openLagSecs: { passenger: 22, freight: 36 } });
 
+// Content hash (ticket 20): the same tables and closures give the same hash; the same berths in another order don't.
+const { contentHash } = require('../tools/logic-data');
+const dd = { types: ['stopping'], dirs: [], berths: ['BM:BH76', 'BM:BH74'], headcodes: ['1N05'], tiplocs: ['BRHM'], codes: [], closures: [[1, 2, 1, [0, 0, 0, 5, 1, 0, -60, 1, -20], 0, 0, 0]] };
+const swapped = { ...dd, berths: ['BM:BH74', 'BM:BH76'], closures: [[1, 2, 1, [0, 0, 0, 5, 1, 1, -60, 0, -20], 0, 0, 0]] };
+check('content hash: stable for the same data, different when positions mean other berths',
+  [contentHash(dd) === contentHash(JSON.parse(JSON.stringify(dd))), contentHash(dd) === contentHash(swapped), /^[0-9a-f]{64}$/.test(contentHash(dd))], [true, false, true]);
+
 // tools/logic-splits.js: the suggestion rule inside a group, and the score of a prediction.
 const { suggest, score } = require('../tools/logic-splits');
 const rowsS = Array.from({ length: 40 }, (_, i) => ({ x: new Map([[7, 100 + (i % 10)], [9, 30 + (i % 5)]]) }));
