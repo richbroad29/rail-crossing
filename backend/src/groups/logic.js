@@ -55,6 +55,7 @@ function compileLogic(def, routesFile) {
   const holidays = Array.isArray(block.holidays) ? block.holidays.filter(h => typeof h === 'string') : null;
   const closureSecs = isNum(block.closureSecs) ? block.closureSecs : null;
   const logic = { area, holidays: new Set(holidays || []), closureSecs, dirs: {}, triggers: new Map() };
+  const reachMemo = new Map();   // one per direction and berth, shared by every type and split that names it
 
   for (const [d, x] of Object.entries(block.dirs || {})) {
     if (!def.directions || !def.directions[d]) { bad(`groups.dirs.${d}: not a direction of this crossing`); continue; }
@@ -109,7 +110,7 @@ function compileLogic(def, routesFile) {
         }
         // Every berth a condition names (and the split's own berth): where a train can still reach it from.
         const berths = new Set([cs.atBerth, ...cs.facts.filter(fid => fid.startsWith('passes:')).map(fid => fid.slice(7))].filter(isId));
-        const reach = new Map([...berths].map(b => [b, reachOf(routesFile, R, d, b)]));
+        const reach = new Map([...berths].map(b => { const k = `${d}|${b}`; if (!reachMemo.has(k)) reachMemo.set(k, reachOf(routesFile, R, d, b)); return [b, reachMemo.get(k)]; }));
         const est = s.est || {};
         T[mode] = { cs, groups, reach, est: { tau: est.tau || {}, prevT: isNum(est.prevT) ? est.prevT : null, reach: est.reach || {}, toDown: est.toDown || {}, dur: closureSecs } };
       }

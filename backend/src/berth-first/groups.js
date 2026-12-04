@@ -43,10 +43,8 @@ class TrainGroups {
     this.routes = routes;
     this.cache = new Map();   // tracked train id -> { key, until, result, snaps: { down, up } }
     this.seq = 0;             // moves on when an estimate may have become a fact for every train (barrier, a crossing)
-    this.routeSets = {};
-    for (const [d, x] of Object.entries((routesFile && routesFile.directions) || {})) {
-      this.routeSets[d] = (x.routes || []).map(r => ({ key: r.berths.join(' '), set: new Set(r.berths.map(b => routes.canon(b))) }));
-    }
+    this.routesFile = routesFile;
+    this.routeSets = null;    // made the first time a split reads the route fact
     this.reads = 0;           // readings done (for the scale measurement and the log)
   }
 
@@ -159,6 +157,12 @@ class TrainGroups {
 
   // The learned route the train's berths so far match best (ties: the first listed); a fact once it has crossed.
   _route(v, d) {
+    if (!this.routeSets) {
+      this.routeSets = {};
+      for (const [dd, x] of Object.entries((this.routesFile && this.routesFile.directions) || {})) {
+        this.routeSets[dd] = (x.routes || []).map(r => ({ key: r.berths.join(' '), set: new Set(r.berths.map(b => this.routes.canon(b))) }));
+      }
+    }
     const sets = this.routeSets[d] || []; let best = null, n = 0;
     const keys = v.entry.path.map(p => p[0]);
     for (const r of sets) { let k = 0; for (const x of keys) if (r.set.has(x)) k++; if (k > n) { n = k; best = r; } }
