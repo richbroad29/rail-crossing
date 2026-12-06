@@ -92,17 +92,17 @@ function typeOf(descr, lk, station) {
   return FACTS.typeOf(descr, !!lk, lk ? lk.sched.category : null, !!(loc && loc.stop));
 }
 
-// A run's berths [[key, enteredAt], ...]: the tracked train's history, except that a run whose route-learning walk-back
-// stopped at an earlier crossing, a loop or a turn-round starts where that walk-back does. That history can hold the
-// earlier crossing the other way: a train that crossed eastbound and comes back westbound from Littlehampton would put
-// the eastbound approach (BH76, BH74, AR12) and the way out (A010, A035) among its westbound berths, and count as a
-// westbound train due while it was still approaching eastbound (Yapton ticket 28). After the clear step: wherever it went.
-const STARTS_AFTER = new Set(['previousCrossing', 'turnback', 'turnedRound']);
+// A run's berths [[key, enteredAt], ...]: its way in is where its route-learning walk-back went - from where it was first
+// seen, an earlier crossing, a loop, a turn-round, or an hour before it crossed - not the tracked train's whole history.
+// That history can hold the earlier crossing the other way: a train that crossed eastbound and comes back westbound from
+// Littlehampton would put the eastbound approach (BH76, BH74, AR12) and the way out (A010, A035) among its westbound
+// berths, and count as a westbound train due while it was still approaching eastbound (Yapton ticket 28). And it can hold
+// hours of standing: 1N47/1N56 stood at Littlehampton's FL33 from 13:30 on 23 Jun and counted as "a train ahead" for 657
+// westbound closures (ticket 28, decision 2, Rich 6 Dec). After the clear step: wherever it went.
 function wayOf(pass, r) {
   const full = (pass.ended.get(r.entryId) || {}).path || [];
   let ci = -1; for (let q = full.length - 1; q >= 0; q--) if (full[q][0] === r.toKey && full[q][1] === r.t) { ci = q; break; }
-  const before = ci < 0 || (r.start && STARTS_AFTER.has(r.start.kind)) ? r.seg : full.slice(0, ci);
-  return [...before, [r.toKey, r.t], ...(ci >= 0 ? full.slice(ci + 1) : full.filter(([, t]) => t > r.t))];
+  return [...r.seg, [r.toKey, r.t], ...(ci >= 0 ? full.slice(ci + 1) : full.filter(([, t]) => t > r.t))];
 }
 
 // Other trains around each strike of each closure's first train (grouping rules: facts known by the trigger berth).
