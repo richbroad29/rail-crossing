@@ -18,6 +18,10 @@
 // on it, and once its own entry has gone, an old name can match the next train's: 1N34 stood in Brighton's F661
 // on 21 Nov while the signaller wrote the next departure, 1S18, over it for 15 s; after 1N34 crossed, the board's
 // 1S18 was linked to it, timed from 1N34's strikes, and held BARRIERS DOWN for a train still in Brighton.
+//
+// A train coming to the crossing again on a way it has already crossed links only by the names it took since (the
+// engine's linkNames, Yapton ticket 28 fix 4): 2S81 (22 Nov) crossed west as 1S62, came back east, and at Littlehampton
+// was linked to 1S62's entry again - a crossing it had made - and timed as a westbound train that never came.
 
 const { londonMinsToDate } = require('../time-utils');
 
@@ -32,8 +36,9 @@ const entryTime = (rec, kind) => {
 };
 
 /**
- * @param trains  [{ id, headcode, headcodes?, dir, expectedMs }] — tracked trains on the approach (or just
- *                crossed); headcodes = every headcode it has carried, latest first
+ * @param trains  [{ id, headcode, headcodes?, linkNames?, dir, expectedMs }] — tracked trains on the approach (or just
+ *                crossed); headcodes = every headcode it has carried, latest first; linkNames, where given, the
+ *                only names it may be linked by
  * @param ldb     the board entries; @param cif the timetable entries (classic engine shapes)
  * @returns Map(entry record → { id, expectedMs }) — what timing.js's adapter answers for each entry
  */
@@ -55,7 +60,7 @@ function linkEntries(trains, ldb, cif, opts = {}) {
       byHd.get(rec.headcode).push(rec);
     }
     for (const tr of trains) {
-      const names = (tr.headcodes && tr.headcodes.length ? tr.headcodes : [tr.headcode]).filter(Boolean);
+      const names = (tr.linkNames || (tr.headcodes && tr.headcodes.length ? tr.headcodes : [tr.headcode])).filter(Boolean);
       names.forEach((hc, rank) => {
       if (!byHd.has(hc)) return;
       for (const rec of byHd.get(hc)) {
