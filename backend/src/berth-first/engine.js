@@ -464,6 +464,21 @@ class BerthFirstEngine {
   _recompute() { this.timing._recompute(); }
 
   // ---- classification and linking ----
+  // The latest clear step in the train's kept path: { dir, i } (i = the index of the berth it entered), or null.
+  _lastCrossing(e) {
+    const p = e.path;
+    for (let i = p.length - 1; i > 0; i--) {
+      for (const c of this.routes.clears) if (p[i][0] === c.to && p[i - 1][0] === c.from) return { dir: c.dir, i };
+    }
+    return null;
+  }
+
+  // Whether the path has made a step on one of direction d's learned routes after index i.
+  _movedAlong(d, p, i) {
+    for (let j = i + 1; j < p.length; j++) if (this.routes.onStep(d, p[j - 1][0], p[j][0])) return true;
+    return false;
+  }
+
   _classify(now) {
     const t = now.getTime();
     const out = [];
@@ -478,9 +493,14 @@ class BerthFirstEngine {
         continue;
       }
       const last = e.path.length > 1 ? e.path[e.path.length - 2][0] : null;
+      const back = this._lastCrossing(e);
       let pick = null;
       for (const [d, n] of Object.entries(on)) {
         if (n < 0) continue;
+        // A train that crossed the other way counts for d only once it moves along one of d's routes: standing in a
+        // berth a route of d starts from, or stepping onto one from off them, is the train going away, not one coming
+        // back (Yapton ticket 28: 1S59, 23 Nov, read as westbound at Ford's eastbound platform a minute after crossing east).
+        if (back && back.dir !== d && !this._movedAlong(d, e.path, back.i)) continue;
         const heading = last ? this.routes.heading(d, last, e.key) : 0;
         const cand = { d, n, heading };
         // A train moving towards the crossing on d beats one that merely sits on a berth of d.

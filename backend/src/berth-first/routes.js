@@ -24,6 +24,7 @@ function compileRoutes(routes) {
   const dirs = Object.keys(routes.directions || {});
   const clears = [];
   const steps = new Set();      // every berth-to-berth step on a learned route, as 'from>to'
+  const stepsOf = {};           // dir → Set of the steps on that direction's routes, as 'from>to'
   const toClear = {};           // dir → Map(berth → fewest berths to the clear step's from-berth)
   const typical = {};           // dir → Map(berth → typical seconds in it: the median of its commonest class)
   const nextOf = {};            // dir → Map(berth → the berth after it on the commonest route through it)
@@ -75,9 +76,10 @@ function compileRoutes(routes) {
       if (e && e.berth && typeof e.thresholdSecs === 'number') rt.push({ station: r.station, berth: canon(e.berth), secs: e.thresholdSecs, kind: 'earlier' });
     }
     runThrough[d] = rt;
+    const ds = new Set();
     for (const p of paths) {
       const ks = p.map(canon);
-      for (let i = 1; i < ks.length; i++) if (ks[i - 1] !== ks[i]) steps.add(`${ks[i - 1]}>${ks[i]}`);
+      for (let i = 1; i < ks.length; i++) if (ks[i - 1] !== ks[i]) { steps.add(`${ks[i - 1]}>${ks[i]}`); ds.add(`${ks[i - 1]}>${ks[i]}`); }
       const iFrom = ks.lastIndexOf(from);
       if (iFrom < 0) continue;
       for (let i = 0; i <= iFrom; i++) {
@@ -86,6 +88,7 @@ function compileRoutes(routes) {
       }
     }
     toClear[d] = m;
+    stepsOf[d] = ds;
   }
 
   return {
@@ -143,6 +146,9 @@ function compileRoutes(routes) {
       return out;
     },
     stallSecs(d, key) { const m = stall[d]; return m && m.has(canon(key)) ? m.get(canon(key)) : null; },
+    // Whether from → to is a step trains take on one of direction d's learned routes (both berths on the same
+    // route, one after the other): moving along it, not merely standing on one of its berths.
+    onStep(d, from, to) { return !!(stepsOf[d] && stepsOf[d].has(`${canon(from)}>${canon(to)}`)); },
     // +1 if a step from → to moves towards the crossing on direction d's routes, -1 if away from it, 0 if
     // either berth is off them.
     heading(d, from, to) {
