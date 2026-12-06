@@ -22,7 +22,7 @@ const zlib = require('zlib');
 const { learn } = require('../tools/learn-routes');
 const { RouteTracker, countSameSteps, chooseSameBerths } = require('../tools/lib/route-tracker');
 const { loadCif, link } = require('../tools/lib/cif-link');
-const { clearVsBarrier, unexplained } = require('../tools/learn-routes');
+const { clearVsBarrier, unexplained, cutTurnbacks } = require('../tools/learn-routes');
 
 let pass = 0, fail = 0;
 function check(label, actual, expected) {
@@ -211,6 +211,41 @@ fs.writeFileSync(path.join(dirs.sclassDir, 'cclass-AA-2026-11-21.jsonl.gz'), zli
     for (let k = 0; k < 6; k++) { ev4 = ev4.concat(two(t + k * 60e3, `1A0${k}`, k * 3, 'T682', 'T677')); ev4b = ev4b.concat(two(t + k * 60e3, `1A0${k}`, k * 3, 'Q100', 'Q200')); }
     check('a tie on votes, berth numbers alike (T682/0682): joined the right way', chooseSameBerths(countSameSteps(ev4)).map(x => x.berths.slice().sort().join('=')), ['AA:T677=XX:0677', 'AA:T682=XX:0682']);
     check('a tie on votes, no clue in the numbers: nothing joined', chooseSameBerths(countSameSteps(ev4b)), []);
+    // One area cancels a train from a berth and the other steps it out of that berth a second later: the train moving
+    // on, not a new one (Yapton ticket 28: 2N03 23 Nov, BM cancels it from A010 06:03:22, LA steps A010>A035 06:03:23).
+    // Before, the cancel ended it and the step started a new train at A010, so a train that went to Littlehampton,
+    // turned round and crossed back was learned as a westbound route starting on the eastbound platform.
+    const runs7 = [];
+    const tr7 = new RouteTracker({ clears: [{ dir: 'up', area: 'BM', from: 'BH72', to: 'AR12' }, { dir: 'down', area: 'BM', from: 'BH73', to: 'BH75' }],
+      preferArea: 'BM', sameBerths: ['A010', 'A035', 'L002', 'RL36', 'FL36', 'A036'].map(b => [`BM:${b}`, `LA:${b}`]), onRun: r => runs7.push(r) });
+    tr7.processDay([
+      { t, area: 'BM', kind: 'interpose', to: 'BH74', descr: '2N03', seq: 0 },
+      { t: t + 50e3, area: 'BM', kind: 'step', from: 'BH74', to: 'BH72', descr: '2N03', seq: 1 },
+      { t: t + 100e3, area: 'BM', kind: 'step', from: 'BH72', to: 'AR12', descr: '2N03', seq: 2 },
+      { t: t + 150e3, area: 'BM', kind: 'step', from: 'AR12', to: 'A010', descr: '2N03', seq: 3 },
+      { t: t + 300e3, area: 'BM', kind: 'cancel', from: 'A010', descr: '2N03', seq: 4 },
+      { t: t + 301e3, area: 'LA', kind: 'step', from: 'A010', to: 'A035', descr: '2N03', seq: 5 },
+      { t: t + 400e3, area: 'LA', kind: 'step', from: 'A035', to: 'L002', descr: '2N03', seq: 6 },
+      { t: t + 500e3, area: 'LA', kind: 'step', from: 'L002', to: 'RL36', descr: '2N03', seq: 7 },
+      { t: t + 530e3, area: 'LA', kind: 'interpose', to: 'RL36', descr: '2Y76', seq: 8 },
+      { t: t + 1300e3, area: 'LA', kind: 'step', from: 'RL36', to: 'FL36', descr: '2Y76', seq: 9 },
+      { t: t + 1700e3, area: 'LA', kind: 'step', from: 'FL36', to: 'A036', descr: '2Y76', seq: 10 },
+      { t: t + 1800e3, area: 'BM', kind: 'step', from: 'A036', to: 'BH71', descr: '2Y76', seq: 11 },
+      { t: t + 1900e3, area: 'BM', kind: 'step', from: 'BH71', to: 'BH73', descr: '2Y76', seq: 12 },
+      { t: t + 1990e3, area: 'BM', kind: 'step', from: 'BH73', to: 'BH75', descr: '2Y76', seq: 13 }
+    ]);
+    const dn7 = runs7.find(r => r.dir === 'down');
+    check('a cancel, then the other area\'s step out of the same berth a second later: one train, crossing both ways',
+      [runs7.map(r => r.dir), dn7 && dn7.entry.path.map(p => p[0]).slice(0, 4), tr7.stats.cancelThenStep, tr7.stats.stepFromEmpty], [['up', 'down'], ['BM:BH74', 'BM:BH72', 'BM:AR12', 'BM:A010'], 1, 0]);
+    // ...but a cancel with no step out of that berth within 5 s ends the train, and a later step from there is a new one
+    const tr8 = new RouteTracker({ clears: [] });
+    tr8.processDay([
+      { t, area: 'BM', kind: 'interpose', to: 'A010', descr: '1A01', seq: 0 },
+      { t: t + 1000, area: 'BM', kind: 'cancel', from: 'A010', descr: '1A01', seq: 1 },
+      { t: t + 9000, area: 'LA', kind: 'step', from: 'A010', to: 'A035', descr: '1A01', seq: 2 }
+    ]);
+    check('...a step out of the berth 8 s after the cancel is a new train (the cancelled one ended)', [tr8.stats.cancelThenStep || 0, tr8.stats.stepFromEmpty], [0, 1]);
+
     // two trains in one berth: the step out takes the one there longest unless a label matches
     const tr2 = new RouteTracker({ clears: [] });
     tr2.processDay([
@@ -222,6 +257,25 @@ fs.writeFileSync(path.join(dirs.sclassDir, 'cclass-AA-2026-11-21.jsonl.gz'), zli
     ]);
     const inB1 = (tr2.occ.get('AA:B1') || []).map(e => e.descr), inB2 = (tr2.occ.get('AA:B2') || []).map(e => e.descr);
     check('a second train in a berth keeps the first (exempt berth, §5.2)', [inB1, inB2], [['AAAA'], ['BBBB']]);
+  }
+
+  console.log('\n-- cutTurnbacks: a train that turned round under the same description');
+  {
+    // Yapton ticket 28: a test train crosses westbound, turns round at Barnham (BH77, then BH38) and crosses back east
+    // under the same headcode. Its walk-back stops at its westbound crossing and still holds BH75/BH77, berths every
+    // westbound train enters after crossing. Other eastbound trains run BH38, BH74, BH72 (three or more each).
+    const T = 1e12, seg = keys => keys.map((k, i) => [k, T + i * 60e3]);
+    const other = k => ({ dir: 'up', start: { kind: 'interpose' }, seg: seg(k) });
+    const runs = [other(['BM:BH38', 'BM:BH74', 'BM:BH72']), other(['BM:BH38', 'BM:BH74', 'BM:BH72']), other(['BM:BH40', 'BM:BH38', 'BM:BH74', 'BM:BH72']),
+      other(['BM:BH77', 'BM:BH38', 'BM:BH74', 'BM:BH72']),                                     // one train started at BH77: too few to count
+      { dir: 'up', start: { kind: 'previousCrossing' }, seg: seg(['BM:BH75', 'BM:BH77', 'BM:BH38', 'BM:BH74', 'BM:BH72']) },
+      { dir: 'up', start: { kind: 'previousCrossing' }, seg: seg(['BM:BH38', 'BM:BH74', 'BM:BH72']) },       // nothing to cut
+      { dir: 'up', start: { kind: 'turnback', key: 'BM:BH77' }, seg: seg(['BM:BH77', 'BM:BH38', 'BM:BH74', 'BM:BH72']) }];  // re-described: as it was
+    const n = cutTurnbacks(runs);
+    check('the turn-round run starts where it rejoins the berths other trains use (BH38), not at its crossing',
+      [n, runs[4].start.kind, runs[4].start.stoppedAt, runs[4].seg.map(s => s[0])], [1, 'turnedRound', 'previousCrossing', ['BM:BH38', 'BM:BH74', 'BM:BH72']]);
+    check('...one already on those berths is left alone, and a re-described turnback keeps its own start',
+      [runs[5].start.kind, runs[5].seg.length, runs[6].start.kind, runs[6].seg[0][0]], ['previousCrossing', 3, 'turnback', 'BM:BH77']);
   }
 
   console.log('\n-- learn(): the planted railway');

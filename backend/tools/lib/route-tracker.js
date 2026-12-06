@@ -53,6 +53,7 @@ class RouteTracker {
     this.sameBerth = new Map();       // canonical → Set of every name it has
     this.nextId = 1;
     this.lastSweep = 0;
+    this.limbo = [];                  // cancelled entries waiting SAME_TRAIN_MS for a step out of the same berth
     this.areaLast = new Map();        // area → last event time
     // How trains arrive in each berth: by hand-over (from any area) or by a plain interpose seen while
     // the national log was running. A berth that mostly receives hand-overs is a fringe berth, and on
@@ -189,6 +190,7 @@ class RouteTracker {
 
   _second(group, foreignMatches) {
     const t = group[0].t;
+    this._expireLimbo(t);
     this._sweep(t);
     for (const e of group) {
       const last = this.areaLast.get(e.area);
@@ -253,6 +255,12 @@ class RouteTracker {
     const fromKey = this.canon(`${ev.area}:${ev.from}`), toKey = this.canon(`${ev.area}:${ev.to}`);
     if (fromKey === toKey) { this.stats.echoes++; return; }        // both ends one berth: nothing moves
     let e = this._take(fromKey, ev.descr);
+    if (!e) {
+      // Cancelled from this berth a moment ago by one area, stepped out of it now by another (2N03 23 Nov: BM CB A010
+      // 06:03:22, LA A010>A035 06:03:23): the train moving on, not a new one.
+      const i = this.limbo.findIndex(w => w.key === fromKey && ev.t - w.t <= SAME_TRAIN_MS);
+      if (i >= 0) { e = this.limbo.splice(i, 1)[0].e; this.stats.cancelThenStep = (this.stats.cancelThenStep || 0) + 1; }
+    }
     if (!e) {
       // The other area's report of a step already made: the same train reached this berth just now.
       const there = (this.occ.get(toKey) || []).find(x => ev.t - x.moved <= SAME_TRAIN_MS && x.path.length > 1 && (x.descr === ev.descr || x.path[x.path.length - 2][0] === fromKey));
@@ -319,11 +327,20 @@ class RouteTracker {
     this.stats.cancels++;
     const key = this.canon(`${ev.area}:${ev.from}`);
     const e = this._take(key, ev.descr, true);
-    if (e) this._end(e, 'cancel', ev.t, { key });
+    // Ended only if no step out of the same berth follows within SAME_TRAIN_MS (another area carrying the train on).
+    if (e) this.limbo.push({ e, key, t: ev.t });
+  }
+
+  _expireLimbo(t) {
+    if (!this.limbo.length) return;
+    const keep = [];
+    for (const w of this.limbo) { if (t - w.t > SAME_TRAIN_MS) this._end(w.e, 'cancel', w.t, { key: w.key }); else keep.push(w); }
+    this.limbo = keep;
   }
 
   // Every entry still live (end of the replayed window).
   flush(t) {
+    this._expireLimbo(Infinity);
     for (const list of this.occ.values()) for (const e of list) this._end(e, 'open', t);
     this.occ.clear();
   }
