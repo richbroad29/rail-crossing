@@ -159,7 +159,7 @@ class BerthTracker {
   // ---- internals ----
   _new(key, t, label, born) {
     const e = {
-      id: this.nextId++, label, headcode: isHeadcode(label) ? label : null, labels: [label],
+      id: this.nextId++, label, headcode: isHeadcode(label) ? label : null, labels: [label], labelAt: [t],
       unidentified: !isHeadcode(label), isTrain: false, key, enteredAt: t, lastMove: t,
       born: { ...born, key, t }, path: [[key, t]]
     };
@@ -170,6 +170,7 @@ class BerthTracker {
     if (!label || label === e.label) return;
     e.label = label;
     e.labels.push(label);
+    if (e.labelAt) e.labelAt.push(this.now);   // when it took each name (the engine's timetable link, ticket 28)
     if (isHeadcode(label)) { e.headcode = label; e.unidentified = false; }
     else if (!e.headcode) e.unidentified = true;
     this.onEvent({ type: 'relabel', entry: e, label, t: this.now });

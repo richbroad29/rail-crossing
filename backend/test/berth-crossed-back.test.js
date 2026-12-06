@@ -14,6 +14,12 @@
 //      and crosses back westbound 06:36:09. It is NOT westbound while it goes out along the main line, it IS once it
 //      moves along a westbound route (timed, in a closure, before it crosses), and once it has crossed back it is not
 //      an eastbound train (before ticket 28 the page closed for it again at 06:41:47).
+//   D. 1S62/2S81, 22 Nov: 1S62 crosses westbound 06:02:06, is re-described 2S81 at Barnham, crosses back eastbound
+//      06:12:19 and goes by Ford into Littlehampton and out towards Angmering. Before fix 4 it stayed linked to 1S62's
+//      timetable entry - a crossing it had already made - and was timed as a westbound train from Littlehampton
+//      (Closing soon 06:16:59-06:18:26 for a train that never came).
+//   E. 1C62/2S95, 23 Nov: the same after a Portsmouth Harbour turn-round: 1C62 crosses westbound 22:02:00, comes back as
+//      2S95, crosses eastbound 23:33:52, into Littlehampton; before fix 4 linked to 1C62 again, in a closure from 23:41.
 // usage: node test/berth-crossed-back.test.js
 const fs = require('fs');
 const os = require('os');
@@ -54,11 +60,19 @@ const TT = {
   '1S50': { uid: 'G26997', headcode: '1S50', direction: 'down', estimatedCrossingMins: 1095.75, callsAtStation: false, origin: 'BRGHTN', destination: 'PSEA' },
   '1C14': { uid: 'G26161', headcode: '1C14', direction: 'down', estimatedCrossingMins: 597.25, callsAtStation: false, origin: 'VICTRIC', destination: 'PHBR' },
   '2N03': { uid: 'C09786', headcode: '2N03', direction: 'up', estimatedCrossingMins: 359.25, callsAtStation: true, origin: 'BOGNORR', destination: 'LTLHMPT', category: 'OO', stp: 'O', daysPattern: '1000000' },
-  '2Y76': { uid: 'W32833', headcode: '2Y76', direction: 'down', estimatedCrossingMins: 394.5, callsAtStation: true, origin: 'LTLHMPT', destination: 'CHCHSTR', category: 'OO', stp: 'O', daysPattern: '1000000' }
+  '2Y76': { uid: 'W32833', headcode: '2Y76', direction: 'down', estimatedCrossingMins: 394.5, callsAtStation: true, origin: 'LTLHMPT', destination: 'CHCHSTR', category: 'OO', stp: 'O', daysPattern: '1000000' },
+  // 22 Nov (Sunday)
+  '1S62': { uid: 'X24137', headcode: '1S62', direction: 'down', estimatedCrossingMins: 361.75, callsAtStation: true, origin: 'LTLHMPT', destination: 'BRHM', stp: 'N', daysPattern: '0000001' },
+  '2S81': { uid: 'W28930', headcode: '2S81', direction: 'up', estimatedCrossingMins: 370.25, callsAtStation: true, origin: 'BRHM', destination: 'BRGHTN', category: 'OO', daysPattern: '0000001' },
+  '1C62': { uid: 'G26259', headcode: '1C62', direction: 'down', estimatedCrossingMins: 1317.25, callsAtStation: false, origin: 'VICTRIC', destination: 'PHBR' },
+  '2S95': { uid: 'G27933', headcode: '2S95', direction: 'up', estimatedCrossingMins: 1414.5, callsAtStation: true, origin: 'PHBR', destination: 'BRGHTN', category: 'OO', daysPattern: '1111000' }
 };
 
-// Replay one fixture second by second from `from` to `to`; look(t, engine) at every second.
-function replay(file, entries, from, to, look) {
+// Replay one fixture second by second from `from` to `to`; look(t, engine) at every second. Before `fine` (if given),
+// every 15 s only: a long lead-in (the train's whole earlier journey) at a test's pace.
+function replay(file, entries, from, to, look, fine = from) {
+  const day = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'berth-first', file), 'utf8').split('\n')[1]).rx.slice(0, 10);
+  const at = s => RealDate.parse(`${day}T${s}Z`);
   const lines = fs.readFileSync(path.join(__dirname, 'fixtures', 'berth-first', file), 'utf8').split('\n').filter(Boolean).slice(1).map(JSON.parse);
   const frames = framesFromLines(lines);
   NOW = at(from) - 60e3;
@@ -70,6 +84,7 @@ function replay(file, entries, from, to, look) {
   let last = NOW, i = 0;
   try {
     for (let t = at(from); t <= at(to); t += 1000) {
+      if (t < at(fine) && (t - at(from)) % 15e3) continue;
       while (last + 30e3 <= t) { last += 30e3; NOW = last; for (const a of routes.areas) quiet(() => e.recordTdHeartbeat({ area: a, ts: new RealDate(last).toISOString(), event: 'CT' })); }
       NOW = t;
       while (i < frames.length && frames[i].ms <= t) quiet(() => td._processMessageForTest(frames[i++].body));
@@ -127,6 +142,41 @@ console.log('\nC. 2N03 crosses eastbound, turns round at Littlehampton as 2Y76 a
   check('...and as 2N03 it is never in a westbound closure', closeWrong.slice(0, 3), []);
   check('coming back it is a westbound train, timed in a closure, before it crosses (06:27:00, 06:33:00)', back, { '06:27:00': ['approaching', true], '06:33:00': ['approaching', true] });
   check('after crossing back westbound (06:36:09) it is never read as eastbound, nor in an eastbound closure', afterWrong.slice(0, 3), []);
+}
+
+// A train that has crossed westbound and come back eastbound is never again linked to the westbound timetable entry
+// it crossed as, nor timed or put in a closure as a westbound train, once it has crossed back (Yapton ticket 28, fix 4).
+function crossedBack(file, entries, from, to, fine, westName, backName, westBefore, backAt) {
+  const before = {}, wrong = [];
+  replay(file, entries, from, to, (t, e, api) => {
+    if (t === at22(file, westBefore)) {
+      const x = viewOf(e, [westName]).find(y => y.dir === 'down');
+      before[westBefore] = [x ? x.state : null, !!(x && x.linked), closuresWith(api, [westName]).some(c => c.trains.some(tr => tr.direction === 'down'))];
+    }
+    if (t <= at22(file, backAt)) return;
+    for (const x of viewOf(e, [westName, backName])) {
+      if (x.dir !== 'down') continue;
+      for (const [rec, l] of e.links) if (l.id === x.id && rec.headcode === westName) wrong.push(`${hms(t)} linked to ${westName}'s entry @${x.berth}`);
+      if (x.state === 'approaching') wrong.push(`${hms(t)} approaching westbound @${x.berth}`);
+    }
+    for (const c of closuresWith(api, [westName, backName])) if (c.trains.some(tr => tr.direction === 'down')) wrong.push(`${hms(t)} in a westbound closure ${hms(RealDate.parse(c.start))}`);
+  }, fine);
+  return { before, wrong };
+}
+const at22 = (file, s) => RealDate.parse(`${file.match(/(\d{4}-\d\d-\d\d)/)[1]}T${s}Z`);
+
+console.log('\nD. 1S62 crosses westbound, turns round at Barnham as 2S81, crosses back eastbound into Littlehampton');
+{
+  const r = crossedBack('crossed-back-1S62-2S81-2026-11-22.jsonl', [TT['1S62'], TT['2S81']], '05:42:00', '06:30:00', '05:42:00', '1S62', '2S81', '06:00:00', '06:12:19');
+  check('going west it is 1S62: linked to its timetable entry, timed, in a closure (06:00:00)', r.before, { '06:00:00': ['approaching', true, true] });
+  check('after crossing back eastbound (06:12:19) it is never linked to 1S62 again, timed westbound, or in a westbound closure', r.wrong.slice(0, 3), []);
+}
+
+console.log('\nE. 1C62 crosses westbound, turns round at Portsmouth Harbour as 2S95, crosses back eastbound into Littlehampton');
+{
+  const r = crossedBack('crossed-back-1C62-2S95-2026-11-23.jsonl', [TT['1C62'], TT['2S95']], '20:45:00', '23:52:00', '23:30:00', '1C62', '2S95', '21:59:00', '23:33:52');
+  check('going west it is 1C62: linked to its timetable entry, timed, in a closure (21:59:00)', r.before, { '21:59:00': ['approaching', true, true] });
+  check('after crossing back eastbound (23:33:52) it is never linked to 1C62 again, timed westbound, or in a westbound closure', r.wrong.slice(0, 3), []);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
