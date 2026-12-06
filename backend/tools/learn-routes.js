@@ -248,7 +248,8 @@ async function trackPass(spec, cat, dates, areas, sameBerths = []) {
       }
       seg.reverse();
       // A train that turned back (crossed, reversed at a terminus, and comes back re-described): its
-      // route starts where it became this train, not at its previous crossing.
+      // route starts where it became this train, not at its previous crossing. (One that comes back under the same
+      // description is cut once every run is in: cutTurnbacks.)
       if (start && (start.kind === 'previousCrossing' || start.kind === 'loop') && entry.relabelAt) {
         const cutAt = p.length - 1 - seg.length - 1;            // index of the berth we stopped before
         const rb = entry.relabelAt.filter(([i]) => i > cutAt && i <= p.length - 2).pop();
@@ -295,7 +296,42 @@ async function trackPass(spec, cat, dates, areas, sameBerths = []) {
   }
   tracker.flush(lastT);
   process.stderr.write('\n');
-  return { runs, ended, occupied, coverage, health, stats: tracker.stats, nationalFrom, arrivals: tracker.arrivals, sameBerths: tracker.equivalences() };
+  const stats = { ...tracker.stats, turnedRound: cutTurnbacks(runs) };
+  return { runs, ended, occupied, coverage, health, stats, nationalFrom, arrivals: tracker.arrivals, sameBerths: tracker.equivalences() };
+}
+
+// A train that crossed, turned round and comes back under the SAME description (test trains, empty stock): its walk-back
+// stops at its previous crossing or a loop, and with no re-description the turnback rule has nowhere to start it, so its
+// route keeps the outward leg: berths every train going the OTHER way enters after crossing (Yapton ticket 28: eastbound
+// routes from BH75 holding BH77, BH39, BH41). Its route starts where it turned round: the first berth from which every
+// berth to the crossing is one that MIN_ROUTE_RUNS other trains this way were seen in (trains whose walk-back did not
+// stop at a crossing or loop). The train's longest stand is no guide: it is often at a platform on the way back (Ford's
+// A009) or on the way out (AR12, L002). Yapton 23 Jun - 21 Nov: 91 trains, cut at the reversal (Barnham BH77/BH39,
+// Bognor FR12, Ford-Angmering A003) or, at Littlehampton, where the hourly trains reversing there join the branch (L062).
+// Returns how many runs were cut.
+function cutTurnbacks(runs) {
+  const stopped = r => r.start && (r.start.kind === 'previousCrossing' || r.start.kind === 'loop');
+  const used = new Map();       // dir → Map(berth → other trains seen in it)
+  for (const r of runs) {
+    if (!r.start || stopped(r)) continue;
+    if (!used.has(r.dir)) used.set(r.dir, new Map());
+    const m = used.get(r.dir);
+    for (const k of new Set(r.seg.map(s => s[0]))) m.set(k, (m.get(k) || 0) + 1);
+  }
+  let cut = 0;
+  for (const r of runs) {
+    if (!stopped(r)) continue;
+    const m = used.get(r.dir) || new Map();
+    let i = r.seg.length;
+    while (i > 0 && (m.get(r.seg[i - 1][0]) || 0) >= MIN_ROUTE_RUNS) i--;
+    if (i === 0 || i === r.seg.length) continue;       // every berth one others use (nothing to cut), or none (nothing to keep)
+    r.seg = r.seg.slice(i);
+    // Not a platform start (the first berth may be a running berth, Littlehampton's L062) and its time there is not a
+    // running time (it may hold the turn-round, Barnham's BH77).
+    r.start = { kind: 'turnedRound', stoppedAt: r.start.kind, key: r.seg[0][0], t: r.seg[0][1] };
+    cut++;
+  }
+  return cut;
 }
 
 // Neighbours that hand trains in close to the crossing.
@@ -436,7 +472,7 @@ function analyseDirection(spec, d, pass, cif, fringe, barrier) {
     const s = r.seg;
     for (let i = 0; i < s.length; i++) {
       if (i === 0 && r.start && isPlatformStart(r.start.kind) && !fringe.has(s[0][0])) continue;  // a start, not a running time
-      if (i === 0 && r.start && ['stepFromEmpty', 'horizonCap', 'loop', 'previousCrossing'].includes(r.start.kind)) continue;
+      if (i === 0 && r.start && ['stepFromEmpty', 'horizonCap', 'loop', 'previousCrossing', 'turnedRound'].includes(r.start.kind)) continue;
       const tOut = i + 1 < s.length ? s[i + 1][1] : r.t;
       const secs = (tOut - s[i][1]) / 1000;
       if (!times.has(s[i][0])) times.set(s[i][0], []);
@@ -980,4 +1016,4 @@ function summary(out) {
 
 if (require.main === module) main().catch(e => { console.error(e.stack || e.message); process.exit(1); });
 
-module.exports = { learn, keptAs, MIN_ROUTE_DAYS, platformsOf, loadSpec, trackPass, discover, analyseDirection, buildTrie, clearVsBarrier, unexplained, feedHealth, readBarrier, earlySignalFor };
+module.exports = { learn, keptAs, MIN_ROUTE_DAYS, MIN_ROUTE_RUNS, platformsOf, loadSpec, trackPass, cutTurnbacks, discover, analyseDirection, buildTrie, clearVsBarrier, unexplained, feedHealth, readBarrier, earlySignalFor };
