@@ -62,7 +62,7 @@ class RouteTracker {
     this.nationalFrom = null;
     this.stats = { steps: 0, stepFromEmpty: 0, echoes: 0, interposes: 0, relabels: 0, cancels: 0, handovers: 0,
       foreignHandovers: 0, foreignSameSteps: 0, duplicates: 0, stale: 0, areaGaps: 0 };
-    for (const [a, b] of sameBerths) this._union(a, b, 0);
+    for (const [a, ...others] of sameBerths) for (const b of others) this._union(a, b, 0);      // a berth may have several names
   }
 
   canon(k) { let x = k; while (this.canonMap.has(x)) x = this.canonMap.get(x); return x; }
@@ -378,27 +378,67 @@ function countSameSteps(events, votes = new Map()) {
   return votes;
 }
 
-// Two berths are one when each is the other's clear favourite: at least 5 votes, and a score at least
-// twice the runner-up's (a train's previous or next step, a second away, picks up votes too; a tie is
-// no evidence). Describers number shared berths alike (LA T682 = TB 0682, BM L041 = LA 0041, LA 0001 =
-// TB N001), so a matching last three characters doubles a candidate's score.
-// Returns [{ berths: [a, b], votes }].
+// Two berths are one when each is the other's clear favourite IN THE OTHER'S AREA: at least 5 votes, and a
+// score at least twice that of the runner-up from the same area (a train's previous or next step, a second
+// away, picks up votes too, and it is in the same area as the true partner; a tie is no evidence).
+// Describers number shared berths alike (LA T682 = TB 0682, BM L041 = LA 0041, LA 0001 = TB N001), so a
+// matching last three characters doubles a candidate's score.
+// Per area, not overall: a berth three areas describe has two true partners, and neither is twice the
+// other. Yapton ticket 29: BM, ZH and TB all name the berth before Arundel (BM:H987, ZH:H987, TB:0987;
+// 19-21 Nov BM:H987's votes TB:0987 80.5, ZH:H987 78.5), so an overall favourite never existed, BM:H987 was
+// never joined, and every westbound Arun Valley train was learned as starting there, 10 min out, though ZH
+// and TB see it from Horsham, 30 min out (the same at H989, at A001/AR01 and at Havant's H394/H392).
+// Pairs join into groups (a berth with three names is one berth). A group holding two berths of one area
+// is contradictory: it falls back to the pairs that are each other's favourite overall (the rule before).
+// Returns [{ berths: [a, b, ...], votes }] (votes: the weakest join in the group).
 const sameNumber = (a, b) => a.slice(-3) === b.slice(-3);
+const areaOf = k => k.slice(0, k.indexOf(':'));
 function chooseSameBerths(votes, { minVotes = 5 } = {}) {
-  const best = new Map();
+  const fav = new Map();          // a → Map(area → { b, v }) : a's clear favourite in each other area
+  const overall = new Map();      // a → { b, v } : a's clear favourite over all areas (the old rule)
   for (const [a, m] of votes) {
-    const ranked = [...m.entries()].map(([b, v]) => ({ b, v, score: v * (sameNumber(a, b) ? 2 : 1) })).sort((x, y) => y.score - x.score);
+    const ranked = [...m.entries()].map(([b, v]) => ({ b, v, score: v * (sameNumber(a, b) ? 2 : 1) })).sort((x, y) => y.score - x.score || x.b.localeCompare(y.b));
     const top = ranked[0], second = ranked[1] ? ranked[1].score : 0;
-    if (top.v >= minVotes && top.score >= 2 * second) best.set(a, { b: top.b, v: top.v });
+    if (top.v >= minVotes && top.score >= 2 * second) overall.set(a, { b: top.b, v: top.v });
+    const byArea = new Map();
+    for (const c of ranked) { const ar = areaOf(c.b); if (!byArea.has(ar)) byArea.set(ar, []); byArea.get(ar).push(c); }
+    const f = new Map();
+    for (const [ar, cs] of byArea) {
+      const s2 = cs[1] ? cs[1].score : 0;
+      if (cs[0].v >= minVotes && cs[0].score >= 2 * s2) f.set(ar, { b: cs[0].b, v: cs[0].v });
+    }
+    fav.set(a, f);
   }
-  const out = [], seen = new Set();
-  for (const [a, { b, v }] of best) {
-    const back = best.get(b);
-    if (!back || back.b !== a) continue;
-    const id = [a, b].sort().join('=');
-    if (seen.has(id)) continue;
-    seen.add(id);
-    out.push({ berths: [a, b], votes: v });
+  const mutual = (pick, a, b) => { const x = pick(a, b), y = pick(b, a); return x && y && x.b === b && y.b === a ? x.v : null; };
+  const pairs = (pick) => {
+    const out = [], seen = new Set();
+    for (const a of votes.keys()) for (const b of (votes.get(a) || new Map()).keys()) {
+      const id = [a, b].sort().join('=');
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const v = mutual(pick, a, b);
+      if (v !== null) out.push({ a, b, v });
+    }
+    return out;
+  };
+  const perArea = pairs((a, b) => (fav.get(a) || new Map()).get(areaOf(b)));
+  const old = pairs((a) => overall.get(a));
+  // Groups: union-find over the per-area pairs.
+  const parent = new Map();
+  const find = x => { while (parent.has(x) && parent.get(x) !== x) x = parent.get(x); return x; };
+  for (const { a, b } of perArea) { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(ra < rb ? rb : ra, ra < rb ? ra : rb); }
+  const groups = new Map();
+  for (const { a, b, v } of perArea) {
+    const r = find(a);
+    if (!groups.has(r)) groups.set(r, { names: new Set(), joins: [] });
+    const g = groups.get(r); g.names.add(a); g.names.add(b); g.joins.push({ a, b, v });
+  }
+  const out = [];
+  for (const g of groups.values()) {
+    const names = [...g.names].sort();
+    const areas = names.map(areaOf);
+    if (new Set(areas).size === areas.length) { out.push({ berths: names, votes: Math.min(...g.joins.map(j => j.v)) }); continue; }
+    for (const p of old) if (g.names.has(p.a)) out.push({ berths: [p.a, p.b].sort(), votes: p.v, note: 'two berths of one area in a group: pairs only' });
   }
   return out.sort((x, y) => x.berths[0].localeCompare(y.berths[0]));
 }
