@@ -92,13 +92,27 @@ function typeOf(descr, lk, station) {
   return FACTS.typeOf(descr, !!lk, lk ? lk.sched.category : null, !!(loc && loc.stop));
 }
 
+// A run's berths [[key, enteredAt], ...]: the tracked train's history, except that a run whose route-learning walk-back
+// stopped at an earlier crossing, a loop or a turn-round starts where that walk-back does. That history can hold the
+// earlier crossing the other way: a train that crossed eastbound and comes back westbound from Littlehampton would put
+// the eastbound approach (BH76, BH74, AR12) and the way out (A010, A035) among its westbound berths, and count as a
+// westbound train due while it was still approaching eastbound (Yapton ticket 28). After the clear step: wherever it went.
+const STARTS_AFTER = new Set(['previousCrossing', 'turnback', 'turnedRound']);
+function wayOf(pass, r) {
+  const full = (pass.ended.get(r.entryId) || {}).path || [];
+  let ci = -1; for (let q = full.length - 1; q >= 0; q--) if (full[q][0] === r.toKey && full[q][1] === r.t) { ci = q; break; }
+  const before = ci < 0 || (r.start && STARTS_AFTER.has(r.start.kind)) ? r.seg : full.slice(0, ci);
+  return [...before, [r.toKey, r.t], ...(ci >= 0 ? full.slice(ci + 1) : full.filter(([, t]) => t > r.t))];
+}
+
 // Other trains around each strike of each closure's first train (grouping rules: facts known by the trigger berth).
 // A train's expected seconds to cross from a berth = the median, over all tracked runs, of (its clear step - its strike
 // into that berth), minus the time it has already spent there. Opposite: the nearest train the other way expected to
 // cross within 15 min. Ahead: how many seconds behind the nearest same-direction train still to cross it is.
 // Returns one entry per closure (null where it had no train), aligned with the first train's kept strikes.
 function contextFor(firstRuns, pass, dirs, nClosures) {
-  const pathOf = r => ((pass.ended.get(r.entryId) || {}).path || [...r.seg, [r.toKey, r.t]]).filter(([, t]) => t <= r.t);
+  // Seconds to cross from a berth, and where another train is at a time, up to each run's clear step (wayOf).
+  const pathOf = r => wayOf(pass, r).filter(([, t]) => t <= r.t);
   const toClear = Object.fromEntries(dirs.map(d => [d, new Map()]));
   const runs = Object.fromEntries(dirs.map(d => [d, []]));
   for (const r of pass.runs) {
@@ -118,8 +132,7 @@ function contextFor(firstRuns, pass, dirs, nClosures) {
   for (const { i, run, c } of firstRuns) {
     const d = run.dir, other = dirs.find(x => x !== d), opp = [], ahead = [];
     const self = runs[d].find(x => x.id === run.entryId && x.t === run.t);
-    const full = (pass.ended.get(run.entryId) || {}).path || [...run.seg, [run.toKey, run.t]];
-    for (const [, t] of full) {
+    for (const [, t] of wayOf(pass, run)) {
       if (t < c.start - BEFORE_MS || t > c.end + AFTER_MS) continue;
       let best = null;
       if (other) for (let k = firstAfter(runs[other], t); k < runs[other].length && runs[other][k].t <= t + 30 * 60e3; k++) {
@@ -241,9 +254,9 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     const station = stationOf(seedOrDef, r.dir) || stationOf(def, r.dir);
     const type = typeOf(r.descr, lk, station);
     counts.byType[`${r.dir} ${type}`] = (counts.byType[`${r.dir} ${type}`] || 0) + 1;
-    const full = (pass.ended.get(r.entryId) || {}).path || [...r.seg, [r.toKey, r.t]];
+    const way = wayOf(pass, r);
     const strikes = [], keys = [];
-    for (const [key, t] of full) if (t >= c.start - BEFORE_MS && t <= c.end + AFTER_MS) { strikes.push(bi(key), Math.round((t - c.start) / 1000)); if (t <= r.t) keys.push(key); }
+    for (const [key, t] of way) if (t >= c.start - BEFORE_MS && t <= c.end + AFTER_MS) { strikes.push(bi(key), Math.round((t - c.start) / 1000)); if (t <= r.t) keys.push(key); }
     // Features a split could use, all known before the train reaches the crossing:
     //   [routeIdx (learned route its strikes match best, -1 none), booked dwell s at the station before the crossing,
     //    origin, destination (timing-point idx), power type, timing load (code idx), [calls within 30 min either side],
