@@ -211,6 +211,34 @@ fs.writeFileSync(path.join(dirs.sclassDir, 'cclass-AA-2026-11-21.jsonl.gz'), zli
     for (let k = 0; k < 6; k++) { ev4 = ev4.concat(two(t + k * 60e3, `1A0${k}`, k * 3, 'T682', 'T677')); ev4b = ev4b.concat(two(t + k * 60e3, `1A0${k}`, k * 3, 'Q100', 'Q200')); }
     check('a tie on votes, berth numbers alike (T682/0682): joined the right way', chooseSameBerths(countSameSteps(ev4)).map(x => x.berths.slice().sort().join('=')), ['AA:T677=XX:0677', 'AA:T682=XX:0682']);
     check('a tie on votes, no clue in the numbers: nothing joined', chooseSameBerths(countSameSteps(ev4b)), []);
+    // A berth THREE areas describe (Yapton ticket 29: BM:H987 = ZH:H987 = TB:0987). Each name has two true partners and
+    // neither is twice the other, so a rule asking for one favourite over all areas joined none of them; per area, each
+    // is the other's clear favourite and the three become one berth. BB reports a second late now and then.
+    const three = (t0, hc, s0, late) => [
+      { t: t0, area: 'AA', kind: 'step', from: 'Q100', to: 'Q200', descr: hc, seq: s0 },
+      { t: t0, area: 'CC', kind: 'step', from: 'C100', to: 'C200', descr: hc, seq: s0 + 1 },
+      { t: t0 + late, area: 'BB', kind: 'step', from: 'B100', to: 'B200', descr: hc, seq: s0 + 2 },
+      { t: t0 + 60e3, area: 'AA', kind: 'step', from: 'Q200', to: 'Q300', descr: hc, seq: s0 + 3 },
+      { t: t0 + 60e3, area: 'CC', kind: 'step', from: 'C200', to: 'C300', descr: hc, seq: s0 + 4 },
+      { t: t0 + 60e3, area: 'BB', kind: 'step', from: 'B200', to: 'B300', descr: hc, seq: s0 + 5 }
+    ];
+    let ev9 = [];
+    for (let k = 0; k < 8; k++) ev9 = ev9.concat(three(t + k * 600e3, `1T0${k}`, k * 6, k % 2 ? 1000 : 0));
+    ev9.sort((a, b) => a.t - b.t || a.seq - b.seq);
+    const same9 = chooseSameBerths(countSameSteps(ev9));
+    check('a berth three areas describe is one berth (three names), and so is the next', same9.map(x => x.berths.join('=')),
+      ['AA:Q100=BB:B100=CC:C100', 'AA:Q200=BB:B200=CC:C200', 'AA:Q300=BB:B300=CC:C300']);
+    const runs9 = [];
+    const tr9 = new RouteTracker({ clears: [{ dir: 'up', area: 'AA', from: 'Q200', to: 'Q300' }], preferArea: 'AA', sameBerths: same9.map(x => x.berths), onRun: r => runs9.push(r) });
+    tr9.processDay(ev9);
+    check('...one train per run, named by the crossing\'s area', [runs9.length, tr9.stats.stepFromEmpty, [...new Set(runs9.map(r => r.entry.path.map(p => p[0]).join(' ')))]], [8, 8, ['AA:Q100 AA:Q200 AA:Q300']]);
+    // Votes that would put two berths of one area into one group (AA:0001 via XX, AA:0002 via YY; no berth numbers alike): contradictory, so the
+    // group falls back to the pairs that are each other's favourite over all areas.
+    const v10 = new Map([
+      ['AA:0001', new Map([['XX:0501', 50]])], ['XX:0501', new Map([['AA:0001', 50], ['YY:0702', 20]])],
+      ['YY:0702', new Map([['XX:0501', 20], ['AA:0002', 50]])], ['AA:0002', new Map([['YY:0702', 50]])]
+    ]);
+    check('a group holding two berths of one area falls back to pairs', chooseSameBerths(v10).map(x => x.berths.join('=')), ['AA:0001=XX:0501', 'AA:0002=YY:0702']);
     // One area cancels a train from a berth and the other steps it out of that berth a second later: the train moving
     // on, not a new one (Yapton ticket 28: 2N03 23 Nov, BM cancels it from A010 06:03:22, LA steps A010>A035 06:03:23).
     // Before, the cancel ended it and the step started a new train at A010, so a train that went to Littlehampton,
