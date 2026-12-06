@@ -22,7 +22,8 @@
 //     routes (a berth off them means they were measured on other routes: write them again), as numbers; a group with
 //     trains on record and no timings is refused too (the writer gives every locked group its own).
 // A group's timings compile to look-ups: berth (in the routes' own names) -> [seconds to the trigger, usual seconds in
-// the berth]; board station (TIPLOC) -> seconds from leaving it to the trigger; the crossing's share between the timing
+// the berth, and { tiploc, yes, no } where the timetable says which way a train goes at a junction ahead, { down } the
+// seconds from the barrier starting down to the clear step for a train in the berth then (barrier up)]; board station (TIPLOC) -> seconds from leaving it to the trigger; the crossing's share between the timing
 // points either side.
 // Compiled: key lists become sets, berth ids are checked once, and for every berth a condition names, the berths a train
 // can still reach it from (so "can't reach it any more" is one look-up per train step).
@@ -95,7 +96,19 @@ function compileLogic(def, routesFile) {
       for (const [id, v] of Object.entries(tm.berths || {})) {
         if (!isId(id) || !Array.isArray(v) || !isNum(v[0]) || !isNum(v[1]) || v[1] < 0) { bad(`${where}: timing from ${JSON.stringify(id)} is not [seconds, seconds in the berth]`); continue; }
         if (!onRoute(id)) { bad(`${where}: timing from ${id}, which is not on the ${d} learned routes: measured on other routes, write them again`); continue; }
-        berths.set(R.canon(id), [v[0], v[1]]);
+        // a third item: each way's timing where the timetable says which way it goes at a junction ahead (ticket 17)
+        // a third item: each way's timing where the timetable says which way it goes at a junction ahead, and (barrier up)
+        // the seconds from the barrier starting down to the clear step for a train in this berth then (ticket 17)
+        let ex = null;
+        if (v.length > 2) {
+          const w = v[2] || {}, m = typeof w.fact === 'string' ? /^calls:([A-Z0-9]{3,7})$/.exec(w.fact) : null;
+          const pair = x => Array.isArray(x) && isNum(x[0]) && isNum(x[1]) && x[1] >= 0;
+          const okWay = w.fact === undefined || (m && pair(w.yes) && pair(w.no)), okDown = w.down === undefined || (isNum(w.down) && w.down >= 0 && mode === 'up');
+          if (typeof v[2] !== 'object' || !okWay || !okDown || (w.fact === undefined && w.down === undefined)) {
+            bad(`${where}: timing from ${id}: ${JSON.stringify(v[2])} is not { fact: "calls:<TIPLOC>", yes: [seconds, stay], no: [seconds, stay] } and/or (barrier up) { down: seconds }`); continue; }
+          ex = { ...(m ? { tiploc: m[1], yes: [w.yes[0], w.yes[1]], no: [w.no[0], w.no[1]] } : {}), ...(w.down !== undefined ? { down: w.down } : {}) };
+        }
+        berths.set(R.canon(id), ex ? [v[0], v[1], ex] : [v[0], v[1]]);
       }
       const out = { to: R.canon(to), berth: to.split(':')[1], berths, board: null, crossing: null };
       if (mode === 'down') {

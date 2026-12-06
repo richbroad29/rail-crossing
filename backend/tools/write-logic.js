@@ -32,7 +32,10 @@
  *   timings.berths   { berth id: [seconds straight from entering it to `to`, the usual seconds spent in it] } — every
  *                    berth the app can time a train in from which the group's trains (or, too few, the type's, then all
  *                    trains') reached `to`; no-timetable trains' berths before the last junction are left out (greyed
- *                    in the tool)
+ *                    in the tool); a third item where the timetable says which way a train goes at a junction
+ *                    ahead: { fact: "calls:<TIPLOC>", yes: [seconds, stay], no: [seconds, stay] } (the app takes the side
+ *                    its timetable entry says; no entry: the first two); barrier up, also { down: seconds from the
+ *                    barrier starting down to the clear step, for a train in this berth at that moment }
  *   timings.board    barrier down: { TIPLOC: seconds from leaving that station (its last call before the crossing) to
  *                    `to` } — the live departure board's step
  *   timings.crossing barrier down: { share, before, after } — where the train crosses between the timing points booked
@@ -140,9 +143,16 @@ function timingsFor(D, { di, ti, type, mode, inGroup, skip, set }) {
   const grey = type === 'none' && mode === 'close' ? beforeJunction : null;
   const L = TM.berthLadder(D, pops, { mode, target: T, add, canTime, grey });
   const berths = {}, sources = {};
+  let routes = 0;
   for (const r of L.rows) {
     if (r.secs == null || r.grey) continue;
     berths[D.berths[r.b]] = [r.secs, r.stay != null ? r.stay : 0];
+    // where the timetable says which way it goes at a junction ahead: each way's timing (ticket 17, Rich 5 Dec)
+    // and (barrier up) for a train in the berth when the barrier started down, the seconds from then to the clear step
+    const extra = {};
+    if (r.route) { Object.assign(extra, { fact: r.route.fact, yes: [r.route.yes.secs, r.route.yes.stay], no: [r.route.no.secs, r.route.no.stay] }); routes++; }
+    if (r.fromDown && r.fromDown.med != null) extra.down = r.fromDown.med;
+    if (Object.keys(extra).length) berths[D.berths[r.b]].push(extra);
     sources[r.source] = (sources[r.source] || 0) + 1;
   }
   const out = { to: tgt.berth, berths };
@@ -153,7 +163,7 @@ function timingsFor(D, { di, ti, type, mode, inGroup, skip, set }) {
     const X = TM.crossingPoint(D, pops, { lead: set.lead });
     out.crossing = X.source ? { share: Math.round(X.share * 1000) / 1000, before: D.tiplocs[X.tpBefore], after: D.tiplocs[X.tpAfter] } : null;
   }
-  out.from = { closures: pops.group.length, days: TM.WINDOW_DAYS, berths: sources, switched: L.switched };
+  out.from = { closures: pops.group.length, days: TM.WINDOW_DAYS, berths: sources, switched: L.switched, ...(routes ? { byRoute: routes } : {}) };
   return out;
 }
 

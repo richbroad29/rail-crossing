@@ -78,7 +78,10 @@ class TrainGroups {
     if (c.type !== type) { c.snaps = {}; c.type = type; }
     this.reads++;
     let until = Infinity;
-    const res = { dir: v.dir, type, down: null, up: null, close: T.close, lagSecs: T.lagSecs, timings: { down: T.timings.down, up: T.timings.up } };
+    // calls: the stations its timetable entry calls at near the crossing (null: no entry), which say which way it goes at
+    // a junction ahead (its berth timings, project())
+    const res = { dir: v.dir, type, down: null, up: null, close: T.close, lagSecs: T.lagSecs, timings: { down: T.timings.down, up: T.timings.up },
+      calls: cif && cif.tt ? (cif.tt.calls || []) : null };
     for (const mode of ['down', 'up']) {
       const S = T[mode]; if (!S) continue;
       const L = this._context(v, cif, ctx, S, c, mode);
@@ -193,17 +196,30 @@ function barrierAt(B, ms) {
 // step's berth for barrier up), from the berth it is in now (ticket 17; map standing decisions of 2 Dec). That berth's
 // timing straight to `to`, from the moment it entered; and while it stays longer than trains usually do there, "now +
 // the rest of the way" (the timing less the usual stay), so the time moves later and never into the past. One look-up.
+// Where the berth has a timing for each way trains go at a junction ahead (ticket 17, Rich 5 Dec), the way the train's
+// timetable says (does it call at that station); a train with no timetable entry (calls null) takes the berth's own
+// timing (the way most trains go) until it has turned and the berths it is in say which way it went.
 //   tm     the group's compiled timings (logic.js), measured to `to`
 //   entry  the tracker's entry: { key (berth now, in the routes' names), enteredAt (ms), path [[key, ms], ...] }
-// Returns { ts, overdue, from, secs } or null: no timings, a berth they don't cover, or the train already at or past `to`.
-function project(tm, entry, nowMs) {
+//   calls  the stations its timetable entry calls at near the crossing, or null (no entry)
+//   downMs barrier up only: when the crossing's real barrier started down, if it is down now (null otherwise). A train
+//          that was already in its berth then goes when the barrier is down, not when it has "stayed its usual time"
+//          (the signal before the crossing clears only once it is down): not before downMs + the berth's measured
+//          seconds from the barrier starting down to the clear step (Rich, 5 Dec; Yapton BH73 60 s, BH74 83 s).
+// Returns { ts, overdue, from, secs, way, afterDown } or null: no timings, a berth they don't cover, or the train already
+// at or past `to`. way: 'yes' / 'no' where a junction's timing was used; afterDown: the barrier's time set it.
+function project(tm, entry, nowMs, calls = null, downMs = null) {
   if (!tm || !entry) return null;
   if (entry.key === tm.to || entry.path.some(p => p[0] === tm.to)) return null;
   const row = tm.berths.get(entry.key);
   if (!row) return null;
-  const [secs, stay] = row;
+  const ex = row[2] || null;
+  const way = ex && ex.tiploc && Array.isArray(calls) ? (calls.includes(ex.tiploc) ? 'yes' : 'no') : null;
+  const [secs, stay] = way ? ex[way] : row;
   const byEntry = entry.enteredAt + secs * 1000, byNow = nowMs + Math.max(0, secs - stay) * 1000;
-  return { ts: Math.max(byEntry, byNow, nowMs), overdue: byNow > byEntry, from: entry.key, secs };
+  const byDown = ex && ex.down != null && downMs != null && entry.enteredAt <= downMs ? downMs + ex.down * 1000 : -Infinity;
+  const ts = Math.max(byEntry, byNow, byDown, nowMs);
+  return { ts, overdue: byNow > byEntry && byNow >= byDown, from: entry.key, secs, ...(way ? { way } : {}), ...(byDown >= ts ? { afterDown: true } : {}) };
 }
 
 module.exports = { TrainGroups, barrierAt, minsToMs, ownClosure, project };
