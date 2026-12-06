@@ -175,9 +175,10 @@ function loadCrossings(source = DEFAULT_DIR, opts = {}) {
     const routes = usesBerthFirst(out[id]) ? loadRoutes(id, source) : null;
     // Its groups (written from the logic tool; ticket 11), checked against its routes. Any problem refuses THIS crossing
     // only, with every reason in one log line: at 1000s of crossings one bad block must not take the others down.
-    const gp = groupsProblems(out[id], routes);
+    // Its real barrier's holds the same way (liveBarrierProblems).
+    const gp = [...groupsProblems(out[id], routes).map(p => `groups: ${p}`), ...liveBarrierProblems(out[id])];
     if (gp.length) {
-      (opts.log || console.error)(`crossing definition ${f}: REFUSED, not loaded: groups: ${gp.join('; ')}`);
+      (opts.log || console.error)(`crossing definition ${f}: REFUSED, not loaded: ${gp.join('; ')}`);
       if (opts.refused) opts.refused[id] = gp;
       delete out[id];
     }
@@ -192,8 +193,20 @@ function groupsProblems(def, routes) {
   return compileLogic(def, routes).problems;
 }
 
+// A definition's liveBarrier block (its real barrier, where the feed reports it): none = no problems. Its two holds decide
+// which trains share the closure the barrier is down for (berth-first/engine.js) and are measured for each crossing
+// (crossing-launch skill; Yapton 6 Dec): never a default, never another crossing's, so a block without them is refused.
+function liveBarrierProblems(def) {
+  const b = def && def.liveBarrier;
+  if (!b) return [];
+  const h = b.holdForNextSecs;
+  if (!h || typeof h !== 'object') return ['liveBarrier.holdForNextSecs { beforeUp, overdue } is missing: measured per crossing (crossing-launch skill)'];
+  return ['beforeUp', 'overdue'].filter(k => !(Number.isFinite(h[k]) && h[k] >= 0 && h[k] <= 600))
+    .map(k => `liveBarrier.holdForNextSecs.${k} must be seconds, 0-600, is ${JSON.stringify(h[k])}`);
+}
+
 module.exports = {
-  loadCrossings, definitionProblems, DEFAULT_DIR,
+  loadCrossings, definitionProblems, liveBarrierProblems, DEFAULT_DIR,
   ENGINES, SERVABLE_ENGINES, engineOf, shadowEngineOf, usesBerthFirst,
   loadRoutes, loadRoutesFor, routesProblems, groupsProblems
 };

@@ -4,11 +4,14 @@
 //   B. Rule 2: down with the close countdown far off -> Barriers down at once; under 10 s left -> the countdown finishes.
 //   C. Rule 3: the close countdown has run out and the barrier is still up -> the closure only awaits it.
 //   D. Rule 4: up with the open countdown far off -> clear at once; under 7 s left -> it finishes.
-//   E. Rule 5: past its barrier-up estimate, still down -> held for a train due within 2 min, else open time passed.
+//   E. Rule 5: its last train past the crossing, or past its barrier-up estimate still down -> held for a train due within
+//      the crossing's overdue hold, else open time passed; S2: before it, a later closure due within its beforeUp hold
+//      stays (the definition's holds).
 //   F. Rule 6: down with no train expected -> open time unknown, until a train is due.
 //   G. Rule 7: a gap in the barrier's area, or a train past the crossing with the up bit long on -> estimates only, until
 //      the barrier is next reported fully down; the other area's late second report of the step is not a train.
 //   H. Without a liveBarrier block nothing changes: no barrier, no flags, no bfId on served trains.
+//   I. A liveBarrier block without its two holds is refused: they are measured per crossing, never a default.
 // The estimates' closures are set by hand here (timing.closurePeriods); the replay (~/rc-data/yapton/yrep-live.js) runs
 // the whole engine against the real barrier.
 // usage: node test/live-barrier.test.js
@@ -77,11 +80,13 @@ console.log('A. LiveBarrier');
 const T = (hc, id, dir = 'up') => ({ direction: dir, headcode: hc, bfId: id, bestTime: iso(at('10:00:00')), trainType: 'passenger', source: 'cif', trains: undefined });
 const P = (start, end, trains, extra = {}) => ({ start: iso(at(start)), predictedStart: iso(at(start)), end: iso(at(end)), closeConfirmed: false,
   closePending: false, holdingOpen: false, trains, ...extra });
-function engine(periods, { live = true } = {}) {
+function engine(periods, { live = true, holds = null } = {}) {
   NOW = at('09:00:00');
   const def = JSON.parse(JSON.stringify(draft));
-  // The definition has the block (4 Dec); without `live`, the engine is built as at a crossing with no barrier feed.
-  if (live) def.liveBarrier = { area: 'BM', crossing: 'YN' }; else delete def.liveBarrier;
+  // The definition has the block (4 Dec; its holds 6 Dec); without `live`, the engine is built as at a crossing with no
+  // barrier feed; `holds` replaces the definition's, to show what another value would do.
+  if (!live) delete def.liveBarrier;
+  else if (holds) def.liveBarrier.holdForNextSecs = holds;
   const e = quiet(() => new BerthFirstEngine('yapton', def, routes));
   e.timing._recompute = () => {};
   e._recompute = () => {};
@@ -176,6 +181,101 @@ console.log('E. Rule 5: past its barrier-up estimate, still down');
   check('api: still CLOSED', api.state, 'CLOSED');
 }
 
+console.log('E2. A train the estimates move into a later closure is let go (ticket 17, 23 Nov 09:41-09:44)');
+{
+  // 2Y21 and 1B12 bring the barrier down; 2Y16 is timed into the same closure from A029, then turns into Littlehampton.
+  const e = engine([P('09:41:27', '09:47:05', [T('2Y21', 1), T('1B12', 2, 'down'), T('2Y16', 3, 'down')])]);
+  feed(e, UP, '09:00:00'); feed(e, MID, '09:30:00'); feed(e, DN, '09:30:18'); feed(e, MID, '09:31:00'); feed(e, UP, '09:31:06');
+  feed(e, MID, '09:41:36'); feed(e, DN, '09:41:54');
+  check('09:42: all three in the real closure, up at 09:47:05', (() => { const sv = served(e, '09:42:00'); return [sv[0].trains.map(t => t.headcode), hms(sv[0].end)]; })(),
+    [['2Y21', '1B12', '2Y16'], '09:47:05']);
+  e.timing.closurePeriods = [P('09:41:27', '09:44:33', [T('2Y21', 1), T('1B12', 2, 'down')]), P('09:49:40', '09:52:19', [T('1N18', 4, 'down')]),
+    P('10:00:22', '10:08:11', [T('2Y16', 3, 'down'), T('1H10', 5, 'down'), T('1S18', 6, 'down')])];
+  const sv = served(e, '09:43:24');
+  check('09:43:24: 2Y16 now due 10:00: let go, the real closure is up at 09:44:33', [sv[0].trains.map(t => t.headcode), hms(sv[0].end)], [['2Y21', '1B12'], '09:44:33']);
+  check('...and 2Y16\'s closure is served as one to come', sv.map(p => [p.barrier, p.trains.map(t => t.headcode).join(',')]),
+    [['down', '2Y21,1B12'], ['awaiting', '1N18'], ['awaiting', '2Y16,1H10,1S18']]);
+  e.timing.closurePeriods = [P('09:43:00', '09:45:30', [T('1B12', 2, 'down')]), P('09:45:10', '09:47:00', [T('2Y21', 1)])];
+  const sv2 = served(e, '09:43:30');
+  check('a closure of its own trains that overlaps (e.g. a held train) stays in it', [sv2[0].trains.map(t => t.headcode).sort(), hms(sv2[0].end)], [['1B12', '2Y21'], '09:47:00']);
+}
+
+console.log('E3. Before the barrier-up estimate, a closure due beyond the beforeUp hold is let go; rule 5 can take it back (ticket 17, 23 Nov 19:33)');
+{
+  // 23 Nov: down 19:32:07 for 1S59u; 1C52 and 1B61 crossed 19:35:55 and 19:37:48; up 19:38:07. At 19:33:30 the estimates
+  // put 1S59u's up at 19:34:06 and the next closure (1C52, 1B61, 1J93) at 19:35:19, 73 s later: beyond Yapton's 60 s, so
+  // the page shows up 19:34:06, four minutes early. One of the periods 60 s gets wrong, taken by Rich (6 Dec) for the
+  // closer barrier-up times in the last two minutes (the definition's comment). Once 19:34:06 has passed with the
+  // barrier still down, rule 5 holds it for that closure.
+  const e = engine([P('19:32:07', '19:39:38', [T('1S59', 1), T('1C52', 2, 'down'), T('1B61', 3), T('1J93', 4, 'down')])]);
+  feed(e, UP, '19:00:00'); feed(e, MID, '19:20:00'); feed(e, DN, '19:20:18'); feed(e, MID, '19:21:00'); feed(e, UP, '19:21:06');
+  feed(e, MID, '19:32:07'); feed(e, DN, '19:32:25');
+  e.timing.closurePeriods = [P('19:32:07', '19:34:06', [T('1S59', 1)]), P('19:35:19', '19:40:08', [T('1C52', 2, 'down'), T('1B61', 3), T('1J93', 4, 'down')])];
+  const sv = served(e, '19:33:30');
+  check('19:33:30: the closure due 73 s after 1S59u\'s up is let go, up 19:34:06', [sv[0].trains.map(t => t.headcode), hms(sv[0].end)], [['1S59'], '19:34:06']);
+  const sv2 = served(e, '19:34:20');
+  check('19:34:20, still down past 19:34:06: rule 5 holds it for that closure, up 19:40:08', [sv2[0].trains.map(t => t.headcode), hms(sv2[0].end), sv2.length],
+    [['1S59', '1C52', '1B61', '1J93'], '19:40:08', 1]);
+}
+
+console.log('E4. Either side of the crossing\'s two holds (the definition\'s liveBarrier.holdForNextSecs)');
+{
+  const { beforeUp, overdue } = draft.liveBarrier.holdForNextSecs;
+  check('Yapton\'s holds as chosen 6 Dec: 60 s before the barrier-up estimate, 90 s once its last train has passed or the estimate has', [beforeUp, overdue], [60, 90]);
+  const plus = (s, secs) => hms(at(s) + secs * 1e3);
+  for (const d of [-5, 5]) {
+    const e = engine([P('10:00:00', '10:08:00', [T('1N19', 7), T('1C16', 8, 'down')])]);
+    trustedUp(e);
+    feed(e, MID, '10:00:00'); feed(e, DN, '10:00:18');
+    served(e, '10:00:30');
+    e.timing.closurePeriods = [P('10:00:00', '10:02:30', [T('1N19', 7)]), P(plus('10:02:30', beforeUp + d), '10:08:00', [T('1C16', 8, 'down')])];
+    const sv = served(e, '10:01:00');
+    check(`10:01:00, barrier-up estimate 10:02:30: the next closure, due ${beforeUp + d} s after it, ${d < 0 ? 'stays' : 'is let go'}`,
+      [sv[0].trains.map(t => t.headcode), hms(sv[0].end)], d < 0 ? [['1N19', '1C16'], '10:08:00'] : [['1N19'], '10:02:30']);
+  }
+  for (const d of [-5, 5]) {
+    const e = engine([P('10:00:00', '10:02:30', [T('1N19', 7)])]);
+    trustedUp(e);
+    feed(e, MID, '10:00:00'); feed(e, DN, '10:00:18');
+    served(e, '10:01:00');
+    e.timing.closurePeriods = [P(plus('10:02:40', overdue + d), '10:09:00', [T('1C16', 8, 'down')])];
+    const sv = served(e, '10:02:40');
+    check(`10:02:40, estimate passed, still down: the next closure, due ${overdue + d} s later, ${d < 0 ? 'is held for' : 'is not'}`,
+      [sv[0].trains.map(t => t.headcode), hms(sv[0].end)], d < 0 ? [['1N19', '1C16'], '10:09:00'] : [['1N19'], '10:02:30']);
+  }
+}
+
+console.log('E5. Rule 5 acts when the last train has passed the crossing, before its barrier-up estimate (ticket 17, 21 Nov)');
+{
+  // 21 Nov 08:02: down for 2Y10d, its up estimated 08:03:02; 1B15u's closure 08:04:01-08:05:31. 2Y10d passes the crossing
+  // at about 08:02:37 and its closure leaves the estimates: 1B15u is due 84 s later, within Yapton's 90 s, so the page
+  // shows up 08:05:31 at once (the barrier went up 08:06:49). With 60 s it showed 08:03:02 for 24 s.
+  const e = engine([P('08:00:17', '08:03:02', [T('2Y10', 1, 'down')]), P('08:04:01', '08:05:31', [T('1B15', 2)])]);
+  feed(e, UP, '07:00:00'); feed(e, MID, '07:20:00'); feed(e, DN, '07:20:18'); feed(e, MID, '07:21:00'); feed(e, UP, '07:21:06');
+  feed(e, MID, '08:00:17'); feed(e, DN, '08:00:35');
+  const sv = served(e, '08:02:30');
+  check('08:02:30, 2Y10d still to pass: up 08:03:02, 1B15u a closure to come', [sv[0].trains.map(t => t.headcode), hms(sv[0].end), sv[1] && sv[1].barrier],
+    [['2Y10'], '08:03:02', 'awaiting']);
+  e.timing.closurePeriods = [P('08:04:01', '08:05:31', [T('1B15', 2)])];
+  const sv2 = served(e, '08:02:37');
+  check('08:02:37, 2Y10d passed, 1B15u due in 84 s: held for it at once, up 08:05:31', [sv2[0].trains.map(t => t.headcode), hms(sv2[0].end), sv2.length],
+    [['2Y10', '1B15'], '08:05:31', 1]);
+}
+for (const overdue of [90, 120]) {
+  // 21 Nov 05:57: down for 1N02d, its up estimated 05:58:00; 2S02d's closure 05:59:26-06:01:59. 1N02d passes at about
+  // 05:57:36: 2S02d is due 110 s later. Yapton's 90 s lets it go (up 05:58:00; the barrier went up 05:57:48); 120 s,
+  // the value before 6 Dec, held for it (up 06:01:59).
+  const e = engine([P('05:55:30', '05:58:00', [T('1N02', 1, 'down')]), P('05:59:26', '06:01:59', [T('2S02', 2, 'down')])],
+    overdue === 90 ? {} : { holds: { beforeUp: 60, overdue } });
+  feed(e, UP, '05:00:00'); feed(e, MID, '05:20:00'); feed(e, DN, '05:20:18'); feed(e, MID, '05:21:00'); feed(e, UP, '05:21:06');
+  feed(e, MID, '05:55:30'); feed(e, DN, '05:55:48');
+  served(e, '05:57:00');
+  e.timing.closurePeriods = [P('05:59:26', '06:01:59', [T('2S02', 2, 'down')])];
+  const sv = served(e, '05:57:36');
+  check(`05:57:36, 1N02d passed, 2S02d due in 110 s, overdue ${overdue} s${overdue === 90 ? ' (Yapton\'s)' : ''}: ${overdue === 90 ? 'let go, up 05:58:00' : 'held for it, up 06:01:59'}`,
+    [sv[0].trains.map(t => t.headcode), hms(sv[0].end), sv.length], overdue === 90 ? [['1N02'], '05:58:00', 2] : [['1N02', '2S02'], '06:01:59', 1]);
+}
+
 console.log('F. Rule 6: down with no train expected');
 {
   const e = engine([P('10:20:00', '10:22:00', [T('1N21', 11)])]);
@@ -231,6 +331,26 @@ console.log('H. No liveBarrier block: nothing changes');
   NOW = at('10:00:00');
   const api = e.getApiState();
   check('the api has no liveBarrier and no flags', [api.liveBarrier, (api.upcomingClosures || []).some(p => 'barrier' in p)], [undefined, false]);
+}
+
+console.log('I. A liveBarrier block without its two holds is refused');
+{
+  const { liveBarrierProblems } = require('../src/crossing-definitions');
+  const os = require('os');
+  const bare = { ...JSON.parse(JSON.stringify(draft)), liveBarrier: { area: 'BM', crossing: 'YN' } };
+  check('the engine will not start without them', (() => { try { quiet(() => new BerthFirstEngine('yapton', bare, routes)); return 'started'; } catch (e) { return /holdForNextSecs/.test(e.message); } })(), true);
+  check('the loader names what is missing or wrong', [liveBarrierProblems(bare).length, liveBarrierProblems({ liveBarrier: { holdForNextSecs: { beforeUp: 60, overdue: '2m' } } }),
+    liveBarrierProblems(draft), liveBarrierProblems({})],
+    [1, ['liveBarrier.holdForNextSecs.overdue must be seconds, 0-600, is "2m"'], [], []]);
+  const { loadCrossings } = require('../src/crossing-definitions');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-barrier-'));
+  for (const f of ['portslade.json', 'portslade.routes.json', 'yapton.routes.json']) fs.copyFileSync(path.join(cfgDir, f), path.join(dir, f));
+  const { groups, ...noGroups } = bare;
+  fs.writeFileSync(path.join(dir, 'yapton.json'), JSON.stringify({ ...noGroups, shadowEngine: 'berth-first' }));
+  const logged = [], refused = {};
+  const loaded = loadCrossings(dir, { log: m => logged.push(m), refused });
+  check('loading: that crossing alone refused, one log line; Portslade loads', [Object.keys(loaded), Object.keys(refused), logged.length, /yapton\.json: REFUSED, not loaded: liveBarrier/.test(logged[0])],
+    [['portslade'], ['yapton'], 1, true]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

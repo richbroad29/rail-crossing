@@ -60,7 +60,9 @@ const RECOVERY_SETTLE_MS = 120e3;
 const CLOSE_FINISH_MS = 10e3;          // rule 2: a close countdown with less than this left when the barrier comes down finishes
 const OPEN_FINISH_MS = 7e3;            // rule 4: an open countdown with less than this left when the barrier starts up finishes
 const LINK_MS = 5 * 60e3;              // rules 2, 6: the closure the barrier came down for is due within this (else: no train expected)
-const HOLD_FOR_NEXT_MS = 2 * 60e3;     // rule 5: past its barrier-up estimate, a closure still down is held for a train due within this
+// Rules 5 and S2's holds, which decide the trains the real closure is down for, are per crossing and measured: the
+// definition's liveBarrier.holdForNextSecs (this.holdBeforeUpMs, this.holdOverdueMs; Yapton's from 6 Dec, see its
+// definition). The loader refuses a crossing whose block lacks them (crossing-definitions.js liveBarrierProblems).
 const CROSSED_UP_HELD_MS = 2e3;
 const CLOSING_SOON_WINDOW_MS = 90e3;   // = timing.js and the page's own (shared/predict.js CLOSING_SOON_MS)        // rule 7: a train past the crossing with the up bit on at least this long = the signal missed something
 
@@ -107,8 +109,23 @@ class BerthFirstEngine {
       this.groups = new TrainGroups(logic, this.routes, this.routesFile);
       this.timing.groupTriggers = logic.triggers;
     }
-    // The real barrier, where the feed reports it (definition liveBarrier: { area, crossing }); null elsewhere.
+    // The real barrier, where the feed reports it (definition liveBarrier: { area, crossing, holdForNextSecs }); null
+    // elsewhere. Its two holds, never a default and never another crossing's (crossing-launch skill):
+    //   beforeUp  while the barrier is down and its barrier-up estimate is still ahead, a later closure of the estimates
+    //             due within this of that estimate stays in the real closure (_ownRun, S2); beyond it, it is let go
+    //   overdue   once the real closure has none of its own left to wait for -- its last train has passed the crossing
+    //             (its closure leaves the estimates at the clear step, about its open lag before that estimate), or
+    //             that estimate has passed with the barrier still down -- the next closure due within this of now is
+    //             the one the barrier is held for (_absorb, rule 5). Acting at the last train's pass, not waiting for
+    //             the estimate, measured better at Yapton (ticket 17, 6 Dec: waiting left the barrier down more than
+    //             10 s after the time shown more often 2-5 min out, where the barrier was held for the next train)
     this.barrier = config.liveBarrier ? new LiveBarrier(config.liveBarrier) : null;
+    if (this.barrier) {
+      const h = config.liveBarrier.holdForNextSecs || {};
+      if (!Number.isFinite(h.beforeUp) || !Number.isFinite(h.overdue)) throw new Error(`crossing ${id}: liveBarrier.holdForNextSecs { beforeUp, overdue } missing (measured per crossing)`);
+      this.holdBeforeUpMs = h.beforeUp * 1e3;
+      this.holdOverdueMs = h.overdue * 1e3;
+    }
     this.real = null;                 // the closure the real barrier is down for: { start, ids, end, trains, holdingOpen }
     this.ending = null;               // the one it has just come up from, while its open countdown finishes (rule 4)
     this.links = new Map();           // entry record → { id, expectedMs }
@@ -285,17 +302,19 @@ class BerthFirstEngine {
   }
 
   // Which of the estimates' closures the real one is: the one due within LINK_MS when it came down (rule 2), or, once
-  // its own barrier-up estimate has passed with the barrier still down, the next one if due within HOLD_FOR_NEXT_MS
-  // (rule 5). Kept by the trains in it (bfId), as the estimates' closures are rebuilt on every recompute.
+  // it has none of its own left -- its last train has passed the crossing (its closure is gone from the estimates) or
+  // its barrier-up estimate has passed with the barrier still down -- the next one if due within the crossing's
+  // overdue hold of now (rule 5). Kept by the trains in it (bfId), as the estimates' closures are rebuilt on every
+  // recompute.
   _absorb(R, all, now) {
     const has = p => p.trains.some(t => t.bfId != null && R.ids.has(t.bfId));
-    let mine = all.filter(has);
+    let mine = this._ownRun(R, all.filter(has), now);
     const held = mine.some(p => p.holdingOpen);
     const ownEnd = mine.length ? Math.max(...mine.map(p => Date.parse(p.end))) : null;
     if (!mine.length || (!held && ownEnd <= now)) {
-      const window = R.ids.size ? HOLD_FOR_NEXT_MS : LINK_MS;
+      const window = R.ids.size ? this.holdOverdueMs : LINK_MS;
       const next = all.find(p => !mine.includes(p) && Date.parse(p.predictedStart || p.start) <= now + window);
-      if (next) { for (const t of next.trains) if (t.bfId != null) R.ids.add(t.bfId); mine = all.filter(has); }
+      if (next) { for (const t of next.trains) if (t.bfId != null) R.ids.add(t.bfId); mine = this._ownRun(R, all.filter(has), now); }
     }
     if (mine.length) {
       R.end = Math.max(...mine.map(p => Date.parse(p.end)));
@@ -306,7 +325,7 @@ class BerthFirstEngine {
       const fresh = new Map();
       for (const p of mine) for (const t of p.trains) if (!fresh.has(key(t))) fresh.set(key(t), t);
       const seen = new Set();
-      const before = R.trains || [];
+      const before = (R.trains || []).filter(t => t.bfId == null || R.ids.has(t.bfId));   // not the trains let go (_ownRun)
       R.trains = [];
       for (const t of [...before.map(t => fresh.get(key(t)) || t), ...fresh.values()]) {
         const k = key(t);
@@ -314,6 +333,28 @@ class BerthFirstEngine {
       }
     } else R.holdingOpen = false;
     return mine;
+  }
+
+  // The real closure's own estimates' closures: the first of them and each later one the estimates expect while the
+  // barrier is still down (it starts within the crossing's beforeUp hold of the end of those before it; once that end
+  // has passed with the barrier down, within its overdue hold, as rule 5). One the estimates now put after that
+  // end (the barrier is expected up in between: 23 Nov, 2Y16d adopted at 09:41:36 timed ~3 min out at A029, turned
+  // into Littlehampton at 09:43:15, now due 10:00) is no longer this closure: its trains are let go, and it is served
+  // as a closure to come ('awaiting'). Without this the real closure held every train it ever adopted, so its end
+  // followed 2Y16d's to 10:08 while the barrier went up at 09:44:24. The estimates regroup trains on every recompute
+  // with no hysteresis (timing.js _coalesceOverlapping); the real closure now follows them. Rule 5 can still take a
+  // let-go train back, if the barrier is still down when it is due. A held train whose closure overlaps stays (06).
+  _ownRun(R, mine, now) {
+    if (mine.length < 2) return mine;
+    const ms = x => Date.parse(x);
+    const run = [mine[0]];
+    let end = ms(mine[0].end);
+    for (const p of mine.slice(1)) {
+      const hold = end <= now ? this.holdOverdueMs : this.holdBeforeUpMs;
+      if (ms(p.predictedStart || p.start) <= end + hold) { run.push(p); end = Math.max(end, ms(p.end)); continue; }
+      for (const t of p.trains) if (t.bfId != null) R.ids.delete(t.bfId);
+    }
+    return run;
   }
 
   _realPeriod(R, now) {
