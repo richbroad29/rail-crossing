@@ -94,7 +94,8 @@ class BerthFirstEngine {
       approachSteps: approachStepsOf(config),
       onEvent: ev => {
         if (ev.type === 'skip') this._inferredStep(ev);
-        else if (ev.type === 'merge' && ev.dropped) this.timing.reownBerthRecords(ev.dropped.id, ev.entry.id);
+        else if (ev.type === 'merge' && ev.dropped) { this.timing.reownBerthRecords(ev.dropped.id, ev.entry.id); this._keepCrossings(ev.entry, ev.dropped); }
+        else if (ev.type === 'move') this._noteCrossing(ev);
       }
     });
     this.timing = new ClosureTiming(id, config);
@@ -474,6 +475,35 @@ class BerthFirstEngine {
   }
 
   // Whether the path has made a step on one of direction d's learned routes after index i.
+  // The names a train coming to the crossing on d may be linked to a timetable entry by: after it has crossed on d, only
+  // the names it took since (Yapton ticket 28, fix 4). The names it carried then were that crossing's; an entry under
+  // one of them is a crossing it has made (2S81, 22 Nov: crossed west as 1S62 06:02:06, re-described at Barnham, back
+  // east 06:12:19, then into Littlehampton - linked to 1S62's entry again it was timed west, Closing soon from 06:16:59).
+  // Undefined: it hasn't crossed on d, every name it has had may link it (link.js).
+  _linkNames(e, d) {
+    let at = (e.crossedAt && e.crossedAt[d]) || null;
+    const p = e.path;
+    for (let i = p.length - 1; i > 0 && at === null; i--) {
+      if (this.routes.clears.some(c => c.dir === d && p[i][0] === c.to && p[i - 1][0] === c.from)) at = p[i][1];
+    }
+    if (at === null) return undefined;
+    if (!e.labelAt) return [];
+    return [...new Set(e.labels.filter((l, k) => e.labelAt[k] > at && isHeadcode(l)).reverse())];
+  }
+
+  // Each train's latest crossing each way, kept on it for as long as it is tracked: its path keeps only the last 90 min
+  // (tracker.js PATH_KEEP_MS), and a Portsmouth Harbour turn-round is back at Littlehampton later than that (1C62 crossed
+  // west 22:02:00 on 23 Nov; as 2S95, at Littlehampton from 23:39:19).
+  _noteCrossing(ev) {
+    if (!this.routes) return;
+    for (const c of this.routes.clears) if (ev.from === c.from && ev.to === c.to) (ev.entry.crossedAt = ev.entry.crossedAt || {})[c.dir] = ev.t;
+  }
+  _keepCrossings(e, dropped) {
+    if (!dropped.crossedAt) return;
+    e.crossedAt = e.crossedAt || {};
+    for (const [d, t] of Object.entries(dropped.crossedAt)) if (!(e.crossedAt[d] >= t)) e.crossedAt[d] = t;
+  }
+
   _movedAlong(d, p, i) {
     for (let j = i + 1; j < p.length; j++) if (this.routes.onStep(d, p[j - 1][0], p[j][0])) return true;
     return false;
@@ -519,7 +549,7 @@ class BerthFirstEngine {
         // while the train stays put, a minimum rather than a time (served as closeMin/openMin, which the page slides itself).
         const overdue = secs !== null && secs <= this.routes.secsToClear(pick.d, e.key, 1e9);
         out.push({ id: e.id, entry: e, headcode: e.headcode || null, headcodes: [...new Set(e.labels.filter(isHeadcode).reverse())], label: e.label, dir: pick.d, state,
-          berth: e.key, toCrossing: pick.n, inBerthSecs: Math.round(inBerth), expectedMs: secs === null ? null : t + secs * 1000, overdue,
+          linkNames: this._linkNames(e, pick.d), berth: e.key, toCrossing: pick.n, inBerthSecs: Math.round(inBerth), expectedMs: secs === null ? null : t + secs * 1000, overdue,
           ranThrough: this._ranThrough(pick.d, e.path) });
         continue;
       }
