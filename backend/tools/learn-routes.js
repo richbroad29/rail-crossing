@@ -54,6 +54,7 @@ const { loadCif, link, classOf } = require('./lib/cif-link');
 const { londonDateStamp } = require('../src/time-utils');
 
 const HORIZON_CAP_MS = 60 * 60e3;   // a route is walked back at most 60 min from the clear step
+const PARTIAL_DAY_MS = 60 * 60e3;   // a national log beginning this long after the per-area logs = that day not read whole
 const ADD_AREA_MINS = 30;           // a neighbour handing trains in closer than this is read too
 const TARGET_MINS = 25;             // design D2
 // A route is kept if it is busy (at least MIN_ROUTE_SHARE of the trains) or recurring: trains start on it on at least
@@ -226,6 +227,7 @@ function readBarrier(sclassDir, crossing, dates) {
 // ---------------------------------------------------------------- one tracking pass
 async function trackPass(spec, cat, dates, areas, sameBerths = []) {
   const runs = [], ended = new Map(), occupied = [], nationalFrom = new Map();
+  const partialNational = new Set();   // days an area read from the national log was not read all day (it began later)
   const coverage = {}, health = {};
   for (const a of areas) { coverage[a] = { days: 0, perArea: 0, tdAll: 0, missing: [] }; health[a] = { days: [] }; }
   const clearPairs = new Set(spec.clears.map(c => `${c.area}:${c.from}>${c.area}:${c.to}`));
@@ -290,6 +292,12 @@ async function trackPass(spec, cat, dates, areas, sameBerths = []) {
       health[a].days.push({ date, ct, maxSilence, maxSilenceAt: at && new Date(at).toISOString(), spanHours: r1((last - first) / 3600e3) });
     }
     if (day.tdAllFirst) nationalFrom.set(date, day.tdAllFirst);
+    // An area read from the national log that day is read only from when the national log begins: if that is over an hour
+    // after the per-area logs' first event, its trains were not seen all day (19 Nov 2026: national log from 21:52).
+    if (day.tdAllFirst && areas.some(a => (day.used.get(a) || {}).kind === 'tdAll')) {
+      const per = day.events.find(e => (day.used.get(e.area) || {}).kind === 'perArea');
+      if (per && day.tdAllFirst - per.t > PARTIAL_DAY_MS) partialNational.add(date);
+    }
     tracker.processDay(day.events, day.foreignMatches, day.tdAllFirst || null);
     if (day.events.length) lastT = day.events[day.events.length - 1].t;
     process.stderr.write(`  ${date}: ${day.events.length} events, ${runs.length} runs so far\r`);
@@ -297,7 +305,7 @@ async function trackPass(spec, cat, dates, areas, sameBerths = []) {
   tracker.flush(lastT);
   process.stderr.write('\n');
   const stats = { ...tracker.stats, turnedRound: cutTurnbacks(runs) };
-  return { runs, ended, occupied, coverage, health, stats, nationalFrom, arrivals: tracker.arrivals, sameBerths: tracker.equivalences() };
+  return { runs, ended, occupied, coverage, health, stats, nationalFrom, partialNational, arrivals: tracker.arrivals, sameBerths: tracker.equivalences() };
 }
 
 // A train that crossed, turned round and comes back under the SAME description (test trains, empty stock): its walk-back
@@ -863,16 +871,19 @@ function unexplained(allRuns, barrier) {
 //     days they were read; their trains look closer on the other days).
 const AIM_JOIN_MS = 10e3;           // the other area's train moving within this of the start
 const AIM_SEEN_BEFORE_MS = 60e3;    // ...and seen at least this long before it
+const areaOf = k => k.slice(0, k.indexOf(':'));
 function aimReport(spec, pass, dates) {
   const areas = Object.keys(pass.coverage);
   const ownDays = datesOf(pass, spec.area);
-  const allRead = new Set(ownDays.filter(d => areas.every(a => datesOf(pass, a).includes(d))));
+  const partial = pass.partialNational || new Set();
+  const allRead = new Set(ownDays.filter(d => !partial.has(d) && areas.every(a => datesOf(pass, a).includes(d))));
   const minsOut = r => (r.start && r.start.kind === 'horizonCap') ? HORIZON_CAP_MS / 60000 : r.seg.length ? (r.t - r.seg[0][1]) / 60000 : 0;
   // D3: seen in its first berth no later than a minute after its booked departure from its origin
   const startsHere = r => r.link && r.link.locs && r.link.locs.length && r.seg.length && r.seg[0][1] <= r.link.locs[0].ms + 60e3;
   const pct = (n, of) => (of ? r1(n / of * 100) : null);
   const out = { target: TARGET_MINS, rule: `design D2: trains seen at least ${TARGET_MINS} min before the crossing (walk-back from the clear step, at most ${HORIZON_CAP_MS / 60000} min); D3: those short of it but seen in their first berth no later than a minute after their booked departure from their origin (timed from the booked departure until they leave)`,
-    days: { allAreasRead: allRead.size, ofWindow: ownDays.length, from: [...allRead].sort()[0] || null, to: [...allRead].sort().pop() || null } };
+    days: { allAreasRead: allRead.size, ofWindow: ownDays.length, from: [...allRead].sort()[0] || null, to: [...allRead].sort().pop() || null,
+      notWhole: [...partial].sort(), note: 'notWhole: days an area was read only part of the day (its national log began over an hour after the per-area logs), left out' } };
   for (const d of spec.dirs) {
     const rs = pass.runs.filter(r => r.dir === d && allRead.has(r.day));
     const far = rs.filter(r => minsOut(r) >= TARGET_MINS), here = rs.filter(r => minsOut(r) < TARGET_MINS && startsHere(r));
@@ -901,7 +912,9 @@ function aimReport(spec, pass, dates) {
       const { id, e } = xs[i];
       if (id === r.entryId) continue;
       const at = e.path.find(([, t]) => Math.abs(t - t0) <= AIM_JOIN_MS) || (e.end && Math.abs(e.end.t - t0) <= AIM_JOIN_MS ? e.path[e.path.length - 1] : null);
-      if (!at) continue;
+      // in ANOTHER area: a berth of the start's own area is a platform neighbour or one of its signallers' labels (BM's
+      // TNEW/TTMP/ARAP carry each train's description beside its real berth), not a hand-over
+      if (!at || areaOf(at[0]) === areaOf(r.seg[0][0])) continue;
       const k = `${r.dir}|${at[0]}>${r.seg[0][0]}`;
       if (!pairs.has(k)) pairs.set(k, []);
       pairs.get(k).push({ r, earlierMins: (t0 - e.born.t) / 60000 });
@@ -919,7 +932,7 @@ function aimReport(spec, pass, dates) {
   const areasReadFewerDays = areas.filter(a => a !== spec.area && pass.coverage[a].days < ownDays.length)
     .map(a => ({ area: a, daysRead: pass.coverage[a].days, of: ownDays.length, from: pass.coverage[a].from || null, to: pass.coverage[a].to || null }));
   out.flags = { handedOverUnjoined, areasReadFewerDays,
-    rules: { handedOverUnjoined: `at least ${MIN_ROUTE_RUNS} walk-backs that start (interpose or step from an empty berth, not a D3 start) within ${AIM_JOIN_MS / 1000} s of a train with the same description moving in another berth, seen at least ${AIM_SEEN_BEFORE_MS / 1000} s earlier: a hand-over the learner does not join`,
+    rules: { handedOverUnjoined: `at least ${MIN_ROUTE_RUNS} walk-backs that start (interpose or step from an empty berth, not a D3 start) within ${AIM_JOIN_MS / 1000} s of a train with the same description moving in a berth of another area, seen at least ${AIM_SEEN_BEFORE_MS / 1000} s earlier: a hand-over the learner does not join`,
       areasReadFewerDays: 'read on fewer days than the crossing\'s own area: its routes are shared over the days it was read; on the other days its trains are first seen where it hands them in' } };
   return out;
 }
@@ -1091,7 +1104,7 @@ function summary(out) {
   if (out.truth) console.log(`\nbarrier closures with no clear step: ${out.truth.closuresWithNoClearStep.withNoClearStep} of ${out.truth.closuresWithNoClearStep.closures}`);
   const a = out.aim25;
   if (a) {
-    console.log(`\n25-minute aim (design D2/D3), on the ${a.days.allAreasRead} day(s) every area was read (${a.days.from}..${a.days.to}):`);
+    console.log(`\n25-minute aim (design D2/D3), on the ${a.days.allAreasRead} day(s) every area was read all day (${a.days.from}..${a.days.to}${a.days.notWhole.length ? `; left out, read part of the day: ${a.days.notWhole.join(', ')}` : ''}):`);
     for (const d of Object.keys(out.directions)) {
       const x = a[d]; if (!x) continue;
       console.log(`  ${d}: ${x.meets.pct}% of ${x.trains} trains meet it (${x.atLeast25.pct}% seen >= ${a.target} min out, ${x.startsHere.pct}% start their journey closer); short: ${x.short.trains}`
