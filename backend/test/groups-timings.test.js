@@ -73,5 +73,29 @@ const X = T.crossingPoint(D, PA, { lead: 50 });
 check('median share 0.6 (60 s late on a 600 s run), timing points T0 > T1', [Math.round(X.share * 100) / 100, X.tpBefore, X.tpAfter, X.runSecs, X.source], [0.6, 1, 2, 600, 'group']);
 check('...exact at the median with the 50 s lead; halfway 60 s off', [X.meas.gap, Math.round(X.halfway.gap)], [0, 60]);
 
+console.log('a junction ahead (ticket 17, Rich 5 Dec)');
+{
+  // Berths 0 J (before a junction), 1 S (the straight line), 2 L (a branch through a station LST), 3 TRIG, 4 X. From J:
+  // straight on 100 s to TRIG; round the branch 600 s (those trains' timetable calls at LST); trains that only stop at
+  // CPS on the straight line 160 s (a calling pattern, same berths: not a route). Old days 0-40, recent 75-100.
+  const R = { berths: ['BM:J', 'BM:S', 'BM:L', 'BM:TRIG', 'BM:X'], tiplocs: ['LST', 'CPS', 'ORG'], types: ['stopping'], headcodes: ['2Y00'],
+    dirs: [{ key: 'down', clear: { from: 'BM:TRIG', to: 'BM:X' }, onRoute: { 'BM:J': 3, 'BM:S': 2, 'BM:L': 2, 'BM:TRIG': 1 }, platforms: [] }], closures: [] };
+  const radd = (day, j, via, calls) => { const sT = -50;
+    const t = [0, 0, 0, sT + 100, 1, 0, sT - j, via ? 2 : 1, sT - j + (via ? 100 : 40), 3, sT, 4, sT + 100];
+    R.closures.push([T0 + day * DAY + R.closures.length * 60, 120, 1, t, 0, [0, 60, 2, 2, -1, -1, calls, -1, -1, null, null, -1], 0, 0, 0]); };
+  for (let i = 0; i < 15; i++) { radd(i, 600, true, [0]); radd(75 + i, 600, true, [0]); radd(20 + i, 100, false, []); radd(80 + i, 100, false, []); }
+  for (let i = 0; i < 12; i++) { radd(i, 160, false, [1]); radd(76 + i, 160, false, [1]); }
+  radd(100, 100, false, []);
+  const L = T.berthLadder(R, T.populations(R, { dirIdx: 0, typeIdx: 0, mode: 'close' }), { mode: 'close', target: 3, add: 50, canTime: b => b < 3 }), at = b => L.rows.find(r => r.b === b);
+  const j = at(0).route;
+  check('J: the timetable says which way (calls at LST: round the branch, 600 s; not: straight on, 100 s), checked on the recent days',
+    [j && j.fact, j && j.yes.secs, j && j.no.secs, !!(j && j.check && j.check.helps)], ['calls:LST', 600, 100, true]);
+  const line = JSON.parse(JSON.stringify(R)); line.closures = line.closures.filter(c => c[3][7] !== 2);   // no branch trains
+  check('no branch: trains that stop at CPS take 160 s from J, the others 100 s, through the same berths: a calling pattern, not a way at a junction, no split',
+    T.berthLadder(line, T.populations(line, { dirIdx: 0, typeIdx: 0, mode: 'close' }), { mode: 'close', target: 3, add: 50, canTime: b => b < 3 }).rows.find(r => r.b === 0).route, null);
+  const unl = JSON.parse(JSON.stringify(R)); for (const c of unl.closures) c[5][2] = -1;
+  check('no timetable entries: nothing to say which way, no split', T.berthLadder(unl, T.populations(unl, { dirIdx: 0, typeIdx: 0, mode: 'close' }), { mode: 'close', target: 3, add: 50, canTime: b => b < 3 }).rows.find(r => r.b === 0).route, null);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

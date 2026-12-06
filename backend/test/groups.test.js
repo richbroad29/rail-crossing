@@ -256,5 +256,65 @@ console.log('H. Timings (ticket 17): from every berth, straight to the trigger (
     [a.bestTime.getTime() === b.bestTime.getTime(), e.timing._closeTimeInfo(a, new Date()).at.getTime() === plain.timing._closeTimeInfo(b, new Date()).at.getTime(), !!a.bestFromBerths], [true, true, false]);
 }
 
+console.log('I. A junction ahead (ticket 17, Rich 5 Dec): the way the timetable says');
+{
+  // 23 Nov: 2Y16 (calls at Littlehampton) and a straight-on train both enter A029, where westbound stoppers' timings
+  // to Ford's platform BH71 are 1,071 s round via Littlehampton and 208 s straight on (the berth's own: 212 s).
+  const g = JSON.parse(JSON.stringify(GROUPS));
+  g.dirs.down.types.stopping = { close: close('BM:BH71', 78), lead: 100, open: { berth: 'BM:BH75', lag: 24 }, trains: 3000,
+    timings: { down: tm('BM:BH71', { 'BM:A029': [212, 45, { fact: 'calls:LTLHMPT', yes: [1071, 45], no: [208, 45] }] }), up: tm('BM:BH75') } };
+  const entry = (hc, calls) => ({ uid: `Y${hc}`, headcode: hc, direction: 'down', category: 'OO', trainType: 'passenger', callsAtStation: true, operator: 'SN', stp: 'P',
+    origin: 'Brighton', destination: 'Bognor Regis', estimatedCrossingMins: 10 * 60, estimatedCrossingTime: '10:00', serviceDate: '2026-11-11',
+    tt: { stationMins: 9 * 60 + 59, dwellSecs: 40, line: 'ARUNDLJ', platform: '1', origin: 'BRGHTN', dest: 'BOGNORR', calls, crossMins: 10 * 60 } });
+  const hhmmss = ms => new RealDate(ms).toISOString().slice(11, 19);
+  const downAt = (hc, calls, s) => { const e = engine(g); quiet(() => e.updateScheduleTrains([entry(hc, calls)])); stepper(e)('A027', 'A029', s, hc);
+    return [groupOf(e, hc).type, hhmmss(e.timing._closeTimeInfo(rowOf(e, hc), new Date()).at.getTime())]; };
+  check('2Y16 in A029 at 09:39:39, its timetable calls at Littlehampton: down 09:39:39 + 1,071 + 78 = 09:58:48', downAt('2Y16', ['ANGMRNG', 'LTLHMPT'], '09:39:39'), ['stopping', '09:58:48']);
+  check('1N18 in A029 at 09:39:40, it doesn\'t: straight on, 09:39:40 + 208 + 78 = 09:44:26', downAt('1N18', ['ANGMRNG'], '09:39:40'), ['stopping', '09:44:26']);
+  const { project } = require('../src/berth-first/groups');
+  const T = { to: 'BM:BH71', berths: new Map([['BM:A029', [212, 45, { tiploc: 'LTLHMPT', yes: [1071, 45], no: [208, 45] }]]]) };
+  const en = { key: 'BM:A029', enteredAt: at('09:39:39'), path: [['BM:A029', at('09:39:39')]] };
+  check('no timetable entry: the berth\'s own timing (the way most go), until the berths show which way it went',
+    [project(T, en, at('09:39:40'), null).secs, project(T, en, at('09:39:40'), ['LTLHMPT']).way, project(T, en, at('09:39:40'), []).way], [212, 'yes', 'no']);
+  const bad = JSON.parse(JSON.stringify(g)); bad.dirs.down.types.stopping.timings.down.berths['BM:A029'][2] = { fact: 'passes:BM:A033', yes: [1071, 45] };
+  const r = compileLogic(withGroups(bad), routes);
+  check('a third item that is not { fact: "calls:<TIPLOC>", yes, no } refuses the crossing, saying why',
+    !!(r.problems || []).find(x => /A029.*calls:<TIPLOC>/.test(x)), true);
+}
+
+console.log('J. Waiting at the last signal for the barrier (ticket 17, Rich 5 Dec)');
+{
+  // 23 Nov, 2Y10 westbound: BH73 08:32:05, barrier starts down 08:33:12, crosses 08:33:56, up 08:34:21. From BH73 trains
+  // usually reach BH75 in 55 s and spend 55 s there; a train that was in BH73 when the barrier started down crosses a
+  // median 60 s later. Lag 24 s.
+  const g = JSON.parse(JSON.stringify(GROUPS));
+  g.dirs.down.types.stopping = { close: close('BM:BH71', 78), lead: 100, open: { berth: 'BM:BH75', lag: 24 }, trains: 3000,
+    timings: { down: tm('BM:BH71'), up: tm('BM:BH75', { 'BM:BH73': [55, 55, { down: 60 }] }) } };
+  const entry = hc => ({ uid: `Y${hc}`, headcode: hc, direction: 'down', category: 'OO', trainType: 'passenger', callsAtStation: true, operator: 'SN', stp: 'P',
+    origin: 'Brighton', destination: 'Portsmouth', estimatedCrossingMins: 8 * 60 + 34, estimatedCrossingTime: '08:34', serviceDate: '2026-11-11',
+    tt: { stationMins: 8 * 60 + 32, dwellSecs: 40, line: 'ARUNDLJ', platform: '1', origin: 'BRGHTN', dest: 'PMTH', calls: [], crossMins: 8 * 60 + 34 } });
+  const B = (raised, lowered) => ({ crossing: 'YN', area: 'BM', raised, lowered });
+  const hhmmss = ms => new RealDate(ms).toISOString().slice(11, 19);
+  const e = engine(g), step = stepper(e);
+  const bar = (ev, s) => { NOW = at(s); quiet(() => e.recordBarrierEvent(ev)); };
+  bar(B(true, false), '08:00:00'); bar(B(false, false), '08:10:00'); bar(B(false, true), '08:10:18'); bar(B(false, false), '08:12:00'); bar(B(true, false), '08:12:06');
+  quiet(() => e.updateScheduleTrains([entry('2Y10')]));
+  step('BH71', 'BH73', '08:32:05', '2Y10');
+  const up = s => { NOW = at(s); quiet(() => e.timing._recompute()); const r = rowOf(e, '2Y10'); return hhmmss(e.timing._openPred(r, new Date()).getTime()); };
+  check('08:33:10, waiting, barrier still up: "now + the rest" as before (it could go any moment): 08:33:10 + 0 + 24', up('08:33:10'), '08:33:34');
+  bar(B(false, false), '08:33:12');
+  check('08:33:22, barrier down since 08:33:12: 08:33:12 + 60 + 24 (it was in BH73 when it came down)', up('08:33:22'), '08:34:36');
+  check('...the same a few seconds later: a time, not a slide', up('08:33:40'), '08:34:36');
+  check('08:34:20, still in BH73 past that: "now + the rest" again, never in the past', up('08:34:20'), '08:34:44');
+  const e2 = engine(g), step2 = stepper(e2);
+  const bar2 = (ev, s) => { NOW = at(s); quiet(() => e2.recordBarrierEvent(ev)); };
+  bar2(B(true, false), '08:00:00'); bar2(B(false, false), '08:10:00'); bar2(B(false, true), '08:10:18'); bar2(B(false, false), '08:12:00'); bar2(B(true, false), '08:12:06');
+  quiet(() => e2.updateScheduleTrains([entry('2Y10')]));
+  bar2(B(false, false), '08:33:12');
+  step2('BH71', 'BH73', '08:33:20', '2Y10');
+  NOW = at('08:33:30'); quiet(() => e2.timing._recompute());
+  check('entering BH73 after the barrier is down: its berth timing, 08:33:20 + 55 + 24', hhmmss(e2.timing._openPred(rowOf(e2, '2Y10'), new Date()).getTime()), '08:34:39');
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

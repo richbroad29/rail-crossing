@@ -535,7 +535,9 @@ class BerthFirstEngine {
     if (!g || !g.timings || !v || v.state !== 'approaching') return null;
     const tm = berth === 'XING' ? g.timings.up : g.timings.down;
     if (!tm || (berth !== 'XING' && tm.berth !== berth)) return null;
-    const p = project(tm, v.entry, nowMs);
+    // its timetable's calls pick the way at a junction ahead; barrier up, the real barrier's down moment (if it is down)
+    const B = berth === 'XING' && this.barrier && this.barrier.trusted && this.barrier.state === 'down' ? this.barrier.since : null;
+    const p = project(tm, v.entry, nowMs, g.calls, B);
     return p ? { ts: p.ts, projected: true, expired: false, from: p.from, overdue: p.overdue, timings: true } : null;
   }
 

@@ -27,6 +27,7 @@
   'use strict';
   const MIN_TRAINS = 10;        // rule 7's judging minimum
   const WINDOW_DAYS = 30;       // rule 3: the last 30 days
+  const ROUTE_SHARE = 0.9;      // a route choice: one side nearly all (>= 90%) through a berth the other nearly never (<= 10%) uses
   const HARMS_SECS = 10;        // rule 12: no more than 10 s further off on average than one setting
   const DAY = 86400;
 
@@ -81,19 +82,84 @@
   function berthLadder(D, pops, o) {
     const T = o.target, mode = o.mode;
     const reached = (c, st) => { const t = trainOf(c, mode), sT = st.get(T); return sT != null && !(mode === 'close' && sT > t[3]) ? sT : null; };
-    // per berth, the seconds straight to the target; alongside (stays), the same trains' seconds in the berth
-    const collect = list => { const by = new Map(); by.stays = new Map();
+    // per berth, the seconds straight to the target; alongside (stays), the same trains' seconds in the berth, and (cis)
+    // which closure each came from
+    const collect = list => { const by = new Map(); by.stays = new Map(); by.cis = new Map();
       for (const ci of list) { const c = D.closures[ci], t = trainOf(c, mode), st = strikesOf(t), sT = reached(c, st); if (sT == null) continue;
         const sy = staysOf(t);
-        for (const [b, s] of st) if (b !== T && s < sT) { let a = by.get(b); if (!a) { by.set(b, a = []); by.stays.set(b, []); } a.push(sT - s); by.stays.get(b).push(sy.has(b) ? sy.get(b) : sT - s); } }
+        for (const [b, s] of st) if (b !== T && s < sT) { let a = by.get(b); if (!a) { by.set(b, a = []); by.stays.set(b, []); by.cis.set(b, []); } a.push(sT - s); by.stays.get(b).push(sy.has(b) ? sy.get(b) : sT - s); by.cis.get(b).push(ci); } }
       return by; };
     const chain = SOURCES.filter(([k]) => pops[k]).map(([k, name]) => [name, collect(pops[k])]), G = chain[0][1];
+    // Barrier up only: per berth, for trains that were IN it when the barrier started down (closure start = 0), the
+    // seconds from then to the strike past the crossing (ticket 17, Rich 5 Dec, "happy with 3"). Where the signal before
+    // the crossing clears only once it is down, a train waiting in that berth goes when the barrier is down, not when it
+    // has "stayed its usual time": Yapton westbound BH73 median 60 s (44-79), eastbound BH74 83 s (70-100).
+    const collectDown = list => { const by = new Map();
+      for (const ci of list) { const c = D.closures[ci], t = trainOf(c, mode), st = strikesOf(t), sT = reached(c, st); if (sT == null || sT <= 0) continue;
+        let at = null; for (let j = 5; j < t.length; j += 2) { if (t[j + 1] > 0) break; at = t[j]; }
+        if (at == null || at === T) continue; let a = by.get(at); if (!a) by.set(at, a = []); a.push(sT); }
+      return by; };
+    const downChain = mode === 'open' ? SOURCES.filter(([k]) => pops[k]).map(([k, name]) => [name, collectDown(pops[k])]) : null;
     // the check: group and type medians on the days before the last WINDOW_DAYS, judged on this group's recent closures
     const fitG = collect(before(D, pops.groupAll || [], pops.cut)), fitT = collect(before(D, pops.typeAll || [], pops.cut));
     const judge = new Map();     // berth -> [[x, sT - s]] for this group's recent closures
     for (const ci of pops.group) { const c = D.closures[ci], st = strikesOf(trainOf(c, mode)), sT = reached(c, st); if (sT == null) continue;
       for (const [b, s] of st) { if (s >= sT) continue; const x = toEvent(c, mode, s); if (x <= 0) continue; let a = judge.get(b); if (!a) judge.set(b, a = []); a.push([x, sT - s]); } }
     const gapOf = (pairs, secs) => pairs.reduce((sum, [x, v]) => sum + Math.abs(x - (secs + o.add)), 0) / pairs.length;
+    // The way a train goes at a junction ahead, where its timetable says it (ticket 17; Rich, 5 Dec). Of the trains a
+    // berth's timing came from, those whose timetable calls at a station (within 30 min of the crossing: facts.js
+    // calls:<TIPLOC>) and those whose doesn't, where that splits them into two clearly different timings (Yapton:
+    // westbound from A027-A031, straight on to Ford ~155 s from A031, round via Littlehampton ~1,050 s). The app takes the
+    // side its timetable says; a train with no timetable entry keeps the berth's own timing, as before, and once it has
+    // turned, the berths it is in say which way it went. Kept only where it cuts the average gap by more than HARMS_SECS
+    // on those trains and, the check in place of a person, still does on the last WINDOW_DAYS when fitted on the days
+    // before (where there are enough of both).
+    const featOf = c => (mode === 'close' ? c[5] : (c[6] || c[5]));
+    const callsOf = ci => { const f = featOf(D.closures[ci]); return f && f[2] >= 0 ? (f[6] || []) : null; };   // null: no timetable entry
+    const entriesOf = (m, b) => { const v = m && m.get(b); if (!v) return []; const s = m.stays.get(b), cs = m.cis.get(b), out = [];
+      for (let i = 0; i < v.length; i++) { const calls = callsOf(cs[i]); if (calls) out.push({ v: v[i], s: s[i], calls, ci: cs[i], recent: D.closures[cs[i]][0] >= pops.cut }); }
+      return out; };
+    // the berths a train struck after leaving b, on its way to the target
+    const onwardOf = (x, b) => { if (x.on) return x.on; const c = D.closures[x.ci], st = strikesOf(trainOf(c, mode)), sb = st.get(b), sT = reached(c, st), on = new Set();
+      for (const [k, t] of st) if (t > sb && t < sT) on.add(k); return (x.on = on); };
+    // a ROUTE choice, not a calling pattern: the two sides go on through different berths (one side nearly all through a
+    // berth the other nearly never uses: Littlehampton's A033); trains that only stop more on the same line don't count
+    const diverges = (b, yes, no) => {
+      const share = xs => { const m = new Map(); for (const x of xs) for (const k of onwardOf(x, b)) m.set(k, (m.get(k) || 0) + 1); return m; };
+      const sy = share(yes), sn = share(no);
+      for (const k of new Set([...sy.keys(), ...sn.keys()])) { const py = (sy.get(k) || 0) / yes.length, pn = (sn.get(k) || 0) / no.length;
+        if ((py >= ROUTE_SHARE && pn <= 1 - ROUTE_SHARE) || (pn >= ROUTE_SHARE && py <= 1 - ROUTE_SHARE)) return true; }
+      return false; };
+    const medOf = xs => quart(xs.map(x => x.v)).med;
+    const sideGap = (xs, p, yes, no) => xs.reduce((sum, x) => sum + Math.abs(x.v - (x.calls.includes(p) ? yes : no)), 0) / xs.length;
+    const routeSplit = (b, source) => {
+      const L = entriesOf((chain.find(([n]) => n === source) || [])[1], b);
+      if (L.length < 2 * MIN_TRAINS) return null;
+      const cnt = new Map(); for (const x of L) for (const p of new Set(x.calls)) cnt.set(p, (cnt.get(p) || 0) + 1);
+      const one = medOf(L), base = L.reduce((sum, x) => sum + Math.abs(x.v - one), 0) / L.length;
+      const cands = [];
+      for (const [p, n] of cnt) {
+        if (n < MIN_TRAINS || L.length - n < MIN_TRAINS) continue;
+        const yes = L.filter(x => x.calls.includes(p)), no = L.filter(x => !x.calls.includes(p)), my = medOf(yes), mn = medOf(no);
+        const g = sideGap(L, p, my, mn); if (base - g > HARMS_SECS) cands.push({ p, g, yes, no, my, mn });
+      }
+      cands.sort((x, y) => x.g - y.g || (D.tiplocs[x.p] < D.tiplocs[y.p] ? -1 : 1));
+      const best = cands.find(x => diverges(b, x.yes, x.no));
+      if (!best) return null;
+      // the check: fitted on the same population's days before the last WINDOW_DAYS, judged on its last WINDOW_DAYS
+      const allName = source.includes('all days') ? source : `${source}, all days`;
+      const fit = entriesOf((chain.find(([n]) => n === allName) || [])[1], b).filter(x => !x.recent), judge = L.filter(x => x.recent);
+      const fy = fit.filter(x => x.calls.includes(best.p)), fnn = fit.filter(x => !x.calls.includes(best.p));
+      let check = null;
+      if (fy.length >= MIN_TRAINS && fnn.length >= MIN_TRAINS && judge.length >= MIN_TRAINS) {
+        const fo = medOf(fit);
+        check = { split: sideGap(judge, best.p, medOf(fy), medOf(fnn)), one: judge.reduce((sum, x) => sum + Math.abs(x.v - fo), 0) / judge.length, n: judge.length };
+        check.helps = check.one - check.split > HARMS_SECS;
+        if (!check.helps) return null;
+      }
+      const side = xs => ({ secs: medOf(xs), stay: quart(xs.map(x => x.s)).med, n: xs.length });
+      return { fact: `calls:${D.tiplocs[best.p]}`, tiploc: best.p, yes: side(best.yes), no: side(best.no), gain: base - best.g, check };
+    };
     const rows = [];
     for (const b of new Set(chain.flatMap(([, m]) => [...m.keys()]))) {
       if (o.canTime && !o.canTime(b)) continue;
@@ -110,15 +176,20 @@
       }
       // the usual time in the berth: the median stay of the same trains the timing came from
       const sy = source ? stays(source) : null, stay = sy && sy.length ? quart(sy).med : null;
-      rows.push({ b, nGroup: (G.get(b) || []).length, source, n: st ? st.n : 0, secs: st ? st.med : null, p25: st ? st.p25 : null, p75: st ? st.p75 : null, stay, check, grey: !!(o.grey && o.grey(b)) });
+      const route = source && o.routes !== false ? routeSplit(b, source) : null;
+      let fromDown = null;
+      if (downChain) { const [ds, dx] = pickSource(MIN_TRAINS, downChain.map(([name, m]) => [name, m.get(b)])); if (ds) fromDown = { ...quart(dx), source: ds }; }
+      rows.push({ b, nGroup: (G.get(b) || []).length, source, n: st ? st.n : 0, secs: st ? st.med : null, p25: st ? st.p25 : null, p75: st ? st.p75 : null, stay, check, grey: !!(o.grey && o.grey(b)), route, fromDown });
     }
-    const timing = new Map(rows.filter(r => r.secs != null).map(r => [r.b, r.secs])), errs = new Map(), trig = [];
+    const timing = new Map(rows.filter(r => r.secs != null).map(r => [r.b, r])), errs = new Map(), trig = [];
+    // the timing a train is given from berth b: its route's, where the berth has one and its timetable says which
+    const secsFor = (r, ci) => { if (!r.route) return r.secs; const calls = callsOf(ci); return calls ? (calls.includes(r.route.tiploc) ? r.route.yes.secs : r.route.no.secs) : r.secs; };
     let nReached = 0;
     for (const ci of pops.group) {
       const c = D.closures[ci], st = strikesOf(trainOf(c, mode)), sT = reached(c, st); if (sT == null) continue;
       nReached++;
       for (const [b, s] of st) { if (s >= sT || !timing.has(b)) continue; const x = toEvent(c, mode, s); if (x <= 0) continue;
-        let a = errs.get(b); if (!a) errs.set(b, a = []); a.push([x, x - (timing.get(b) + o.add)]); }
+        let a = errs.get(b); if (!a) errs.set(b, a = []); a.push([x, x - (secsFor(timing.get(b), ci) + o.add)]); }
       const xT = toEvent(c, mode, sT); if (xT > 0) trig.push([xT, xT - o.add]);
     }
     for (const r of rows) r.meas = measure(errs.get(r.b) || [], mode);
