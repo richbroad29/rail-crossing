@@ -36,6 +36,16 @@
 //      berth (BM CC L041 with LA's step into 0041, which is the same berth). Whichever arrives first,
 //      the train and the label end up as one entry: the same label arriving in one berth within
 //      PAIR_MS of another is one train (a "twin"), and the copy with more history is kept.
+//   6. DESCRIBED AHEAD OF THE TRAIN (Yapton ticket 29 (a), agreed 7 Dec): a label is often put into a berth minutes
+//      before a train gets there: the train itself (1E04 into TB 0108 at 06:32:03, 26 Nov, while it was at 0150), or
+//      its next working where it reverses (9J38 into Horsham's ZH H840 at 12:52:53, 24 Nov; 9J23 stepped in at
+//      13:01:41, was described 9J38 again at 13:01:50 and left H840>H896 at 13:13:43). A berth shows one description,
+//      so a train stepping in overwrites the label, and the next message out of the berth carrying that label (a step,
+//      or a cancel) is about the train: the train goes, renamed if need be, and the waiting label is merged into it.
+//      Taking the label alone left the train standing there: the engine counted it as the train ahead of every
+//      westbound train for 6 h. National log 20 Nov - 5 Dec, Yapton's six areas: 71 times, about 4 a day (68 steps, 3
+//      cancels); what the label-only rule left behind never once left later under its own name (41 cleared as stale
+//      after 6 h, 3 cancelled, 25 picked up by a later train's name, which so took over its path; 2 merged at once).
 // A step out of a berth with nothing in it is accepted and starts a train there (lost interposes,
 // skipped steps: D5). A cancel of nothing is ignored.
 //
@@ -95,7 +105,7 @@ class BerthTracker {
     this.lastSweep = 0;
     this.now = 0;                  // feed time of the latest event
     this.stats = { steps: 0, interposes: 0, cancels: 0, handovers: 0, echoes: 0, fromEmpty: 0, relabels: 0,
-      renames: 0, twins: 0, cancelOfNothing: 0, stale: 0, gone: 0 };
+      renames: 0, twins: 0, advance: 0, cancelOfNothing: 0, stale: 0, gone: 0 };
   }
 
   _same(a, b) {
@@ -176,10 +186,25 @@ class BerthTracker {
     this.onEvent({ type: 'relabel', entry: e, label, t: this.now });
   }
 
+  // The entry a step out of `key`, or a cancel from it, carrying `label` is about: the one with that label, else the
+  // oldest (the newest for a cancel). A label described into the berth AHEAD of a train (6 in the header) is the
+  // exception: once anything has stepped in after it, the message is about what stepped in.
   _take(key, label, newest = false) {
     const list = this.occ.get(key);
     if (!list || !list.length) return null;
     let i = list.findIndex(e => e.label === label);
+    if (i >= 0) {
+      const ahead = list[i];
+      const since = !ahead.isTrain && ahead.path.length === 1
+        ? list.filter(x => x !== ahead && x.path.length > 1 && x.enteredAt >= ahead.born.t) : [];
+      if (since.length) {
+        const e = since.find(x => x.label === label) || since[since.length - 1];
+        list.splice(i, 1);
+        this.stats.advance++;
+        this.onEvent({ type: 'merge', entry: e, dropped: ahead, t: this.now });
+        i = list.indexOf(e);
+      }
+    }
     if (i < 0) i = newest ? list.length - 1 : 0;
     const [e] = list.splice(i, 1);
     if (!list.length) this.occ.delete(key);
