@@ -1,7 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const { pollCrossing } = require('./ldb-poller');
-const { parseScheduleFile, applyUpdateExtract } = require('./schedule-parser');
+const { parseScheduleFile, applyUpdateExtract, applyScheduleRecords, PARSE_DAY } = require('./schedule-parser');
+const { VstpStore, readVstpLogs } = require('./vstp');
 const { CrossingEngines } = require('./engines');
 const { readRecentBerthEvents } = require('./berth-first/restart-log');
 const { createApi } = require('./api');
@@ -22,7 +23,7 @@ const { parseLondonWallClock, londonDateStamp } = require('./time-utils');
 
 // Load config
 // One definition file per crossing, config/crossings/<id>.json (src/crossing-definitions.js).
-const { loadCrossings, loadRoutesFor, engineOf, shadowEngineOf } = require('./crossing-definitions');
+const { loadCrossings, loadRoutesFor, engineOf, shadowEngineOf, usesBerthFirst } = require('./crossing-definitions');
 const crossingsConfig = loadCrossings();
 // The berth-first routes of each crossing that uses berth-first (serving or shadow); none otherwise.
 const routesById = loadRoutesFor(crossingsConfig);
@@ -51,6 +52,43 @@ async function fullSequence(file) {
     console.error(`CIF: could not read the full timetable's header (${e.message}) — no update will be applied over it`);
     return null;
   }
+}
+
+// Short-notice timetables (VSTP; src/vstp.js, Yapton ticket 26 part 2): read only where a crossing runs berth-first
+// (serving or shadow). The store holds the schedules in force; the timetable the berth-first engines get is the CIF's
+// with them laid over it. The classic engine gets the CIF's alone, as before.
+const READS_VSTP = Object.values(crossingsConfig).some(usesBerthFirst);
+const vstp = new VstpStore();
+const VSTP_SETTLE_MS = 15 * 1000;   // VSTPs come in bursts (a schedule and its replacement): one re-publish per burst
+let vstpTimer = null;
+// What the engines were last given from the CIF (the full, with any newer update over it); null until the first parse.
+let cifByCrossing = null;
+
+// Hand each crossing's timetable to its engines: the CIF's (classic) and, for berth-first engines, the same with VSTP
+// laid over it, every entry dated with the day it counts from (an undated one is the parse's own day: a re-publish
+// after midnight, for a VSTP, must not move the day's trains to the next).
+function publishSchedules(cif) {
+  cifByCrossing = cif;
+  const day = cif[PARSE_DAY] || londonDateStamp();
+  let over = cif;
+  if (READS_VSTP && vstp.size) {
+    try {
+      const r = applyScheduleRecords(vstp.list(), crossingsConfig, cif, { vstp: true, day });
+      over = r.trains;
+      const n = Object.values(over).reduce((k, list) => k + list.filter(t => t.vstp).length, 0);
+      console.log(`VSTP: ${vstp.size} schedule(s) in force, ${n} crossing entr${n === 1 ? 'y' : 'ies'} from them` +
+        (r.stats.withdrawnText ? `; withdrew ${r.stats.withdrawnText}` : ''));
+    } catch (e) { console.error(`VSTP overlay failed (the CIF alone this time): ${e.message}`); over = cif; }
+  }
+  for (const id of Object.keys(cif)) {
+    const bf = (over[id] || []).map(t => (t && !t.serviceDate ? { ...t, serviceDate: day } : t));
+    engines.schedule(id, cif[id], bf);
+  }
+}
+
+function onVstp(msg) {
+  if (!vstp.add(msg) || !cifByCrossing || vstpTimer) return;
+  vstpTimer = setTimeout(() => { vstpTimer = null; if (cifByCrossing) publishSchedules(cifByCrossing); }, VSTP_SETTLE_MS);
 }
 
 // Build auth config — RDM takes priority
@@ -180,7 +218,7 @@ async function loadSchedule() {
     baseScheduleByCrossing = scheduleTrains;
     loadedFullSeq = await fullSequence(file);
     console.log(`Schedule loaded: full timetable sequence ${loadedFullSeq == null ? 'unknown' : loadedFullSeq}`);
-    for (const [id, trains] of Object.entries(scheduleTrains)) engines.schedule(id, trains);
+    publishSchedules(scheduleTrains);
   } catch (err) {
     console.error('Failed to load schedule:', err.message);
   }
@@ -207,7 +245,7 @@ async function refreshScheduleUpdate() {
         const { trains } = await applyUpdateExtract(file, crossingsConfig, base);
         if (baseScheduleByCrossing !== base) return; // a newer full arrived meanwhile: it wins
         annotateRunRates(trains);
-        for (const [id, t] of Object.entries(trains)) engines.schedule(id, t);
+        publishSchedules(trains);
       }
     });
   } catch (err) {
@@ -240,7 +278,8 @@ function scheduleDailyCifRefresh() {
       annotateRunRates(trains);
       baseScheduleByCrossing = trains;
       loadedFullSeq = await fullSequence(cifFetcher.latestFilePath());
-      for (const [id, t] of Object.entries(trains)) engines.schedule(id, t);
+      if (READS_VSTP) { const n = vstp.prune(); if (n) console.log(`VSTP: ${n} schedule(s) ended, forgotten`); }
+      publishSchedules(trains);
       console.log(`CIF refresh: in-memory schedules updated (full timetable sequence ${loadedFullSeq == null ? 'unknown' : loadedFullSeq})`);
     } catch (err) {
       console.error('CIF refresh failed (keeping previous data):', err.message);
@@ -327,6 +366,16 @@ async function main() {
 
   logger.logStartup(Object.keys(crossingsConfig), crossingsConfig);
 
+  // VSTP in force (the last few days' logs), before the first timetable is handed to the engines.
+  if (READS_VSTP) {
+    try {
+      const msgs = readVstpLogs(feedLogger.logDir('vstp'));
+      for (const m of msgs) vstp.add(m);
+      vstp.prune();
+      console.log(`VSTP: ${vstp.size} schedule(s) in force from ${msgs.length} logged message(s)`);
+    } catch (e) { console.error(`VSTP: restart read failed (${e.message}) — from the feed only`); }
+  }
+
   // Load CORPUS before schedule so CIF parsing can resolve TIPLOC names.
   // Awaiting keeps the order correct; ~770KB gzipped → typically sub-second.
   await loadCorpus();
@@ -382,8 +431,9 @@ async function main() {
   }
   tdRotation.start();
   sclassRotation.start(); // bound + rotate the new S-Class logs alongside the TD logs
-  // VSTP + TRUST, logged for berth-first replay (docs/berth-first-design.md §7). Log only.
-  feedLogger.start();
+  // VSTP + TRUST, logged for berth-first replay (docs/berth-first-design.md §7). VSTP is also read by berth-first
+  // engines (ticket 26 part 2); TRUST is log only.
+  feedLogger.start({ on: READS_VSTP ? { vstp: onVstp } : {} });
 
   // Initial LDB poll
   await pollAll();
