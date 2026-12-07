@@ -1310,7 +1310,7 @@ class CrossingState {
         recentRunApplicable: t.recentRunApplicable || 0,
         tdSeen: sightedToday || !!bfx,
         tdSeenAt: tdSighting ? tdSighting.toISOString() : null,
-        dedupKey: `cif|${t.uid || t.headcode || ''}|${t.estimatedCrossingMins}`,
+        dedupKey: `cif|${t.uid || t.headcode || ''}|${t.estimatedCrossingMins}${t.serviceDate ? `|${t.serviceDate}` : ''}`,
         ...(bfx ? { bfId: bfx.id } : {}),
         // bestTime moves on with the clock ("not before now + X", worked out again every pass): floored above, or off a
         // berth estimate whose train has outstayed its typical time in the berth ("now + the rest of the route"). Its

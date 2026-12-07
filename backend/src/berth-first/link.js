@@ -43,8 +43,10 @@ const entryTime = (rec, kind) => {
  * @returns Map(entry record → { id, expectedMs }) — what timing.js's adapter answers for each entry
  */
 // An entry's identity across board polls (the board's records are new objects every poll).
+// A timetable entry's minutes count from its own date (serviceDate): the same train on two service days (tonight's
+// 5S72 and tomorrow night's, both loaded since ticket 26 part 1) is two entries.
 const entryKey = (rec, kind) => `${kind}|${rec.uid || ''}|${rec.headcode}|${rec.direction || ''}|` +
-  (kind === 'ldb' ? String(rec.scheduledTime instanceof Date ? rec.scheduledTime.toISOString() : rec.scheduledTime) : rec.estimatedCrossingMins);
+  (kind === 'ldb' ? String(rec.scheduledTime instanceof Date ? rec.scheduledTime.toISOString() : rec.scheduledTime) : `${rec.estimatedCrossingMins}|${rec.serviceDate || ''}`);
 
 // opts.had: Map(train id → Set of entryKey) — the entries each train was linked to before. A train whose state is
 // 'crossed' is linked only to one of those.
