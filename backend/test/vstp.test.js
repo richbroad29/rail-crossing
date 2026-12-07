@@ -82,7 +82,7 @@ console.log('\nC. Only a berth-first engine is given the VSTP entries');
   const E = new CrossingEngines({ x: { name: 'x', engine: 'classic', shadowEngine: 'berth-first' } }, {},
     { factories: { classic: fake('classic'), 'berth-first': fake('bf') }, log: () => {} });
   const cifOnly = [{ headcode: '1A01', direction: 'up', estimatedCrossingMins: 600 }];
-  E.schedule('x', cifOnly, cifOnly.concat([{ headcode: '5N17', direction: 'down', estimatedCrossingMins: 606.25, vstp: true }]));
+  E.schedule('x', cifOnly, { trains: cifOnly.concat([{ headcode: '5N17', direction: 'down', estimatedCrossingMins: 606.25, vstp: true }]) });
   check('classic: the CIF entries', got.classic, ['1A01u@600']);
   check('berth-first: with VSTP', got.bf, ['1A01u@600', '5N17d@606.25/vstp']);
 }

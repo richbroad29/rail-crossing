@@ -66,6 +66,98 @@ const nextDayOf = day => shiftDateStamp(day, 1);
 // A uid's key for STP ranks and the schedule map: the uid alone for the parse day, uid|day for the next day's.
 const dayKey = (uid, serviceDate) => (serviceDate ? `${uid}|${serviceDate}` : uid);
 
+// STEP 1 FACTS (Yapton ticket 26, part 3; Rich's step 1, ticket 06): an unlinked train whose timetable ON THE DAY has
+// an entry for its headcode that visits the crossing's area and doesn't cross here, and none crossing here its way, is
+// taken off (berth-first/unlinked.js). The parse keeps, per crossing and for the day before, the day and the next day:
+//   cross  headcode -> the directions it crosses here that day (any time; CIF, and VSTP laid over it)
+//   else   headcode -> how many of its entries that day visit the area and cross here neither way
+// "The area" = the places the crossing's own trains visit in the STEP1_PLACE_MINS before it, from the side they come
+// from, plus its stations (measured 21 Nov-5 Dec at Yapton, t26/elsewhere.js: taken off 4,230 trains that never crossed,
+// none that did; the stations alone 567, + the routes' platforms 1,609). Each day by its own STP winners; a cancelled
+// train or a bus is no entry. One summary per train and day ({ uid, stp, hc, tips, cross }), kept after the parse only
+// where it bears on some crossing, so the update extract and VSTP can be laid over them (overlayOn).
+const STEP1_PLACE_MINS = 20;
+const STEP1_DAYS = day => [shiftDateStamp(day, -1), day, nextDayOf(day)];
+// Compact, because a summary is kept for EVERY train in the country running on those days until the parse has seen
+// all the crossing trains that make each crossing's area (~96,000 over the three days on the 19 Nov full; ~5,000 kept).
+// A summary's TIPLOCs are one short string of numbers (a table for the process); its other strings are copied out of
+// the parsed line; a rank is kept only for a version with no summary (a cancellation). Measured (t26/p3/parsecost.js,
+// 19 Nov full, Mac): see ticket 26's build log. A first pass to learn the areas first, so only those trains are
+// summarised, cost MORE (peak RSS 245 MB, +7 s).
+const tipId = new Map(), tipName = [];
+const tidOf = t => { let i = tipId.get(t); if (i === undefined) { i = tipName.length; tipName.push(own(t)); tipId.set(tipName[i], i); } return i; };
+const hcIntern = new Map();
+const own = x => (x == null ? '' : (' ' + x).slice(1));   // a copy of a short string, holding nothing of the line it came from
+const hcOf = h => { let v = hcIntern.get(h); if (v === undefined) { v = own(h); hcIntern.set(v, v); } return v; };
+
+// One record's summary for the step 1 facts, or null (no locations: a cancellation is ranked, never summarised).
+function stepOneSummary(fields, locations, crossDirs) {
+  if (!locations || locations.length < 2 || fields.stp === 'C') return null;
+  const ids = new Set();
+  for (const l of locations) if (l.tiploc_code) ids.add(tidOf(l.tiploc_code));
+  return { stp: fields.stp, hc: hcOf(fields.headcode || ''), nonRail: !!fields.nonRail, tips: String.fromCharCode(...ids),
+    cross: Object.keys(crossDirs).length ? crossDirs : null };
+}
+
+// Higher STP replaces lower; equal replaces too (as mergeByStp). `map`: uid -> summary, one map per day.
+function mergeSummary(map, uid, sum) {
+  if (!sum) return;
+  const cur = map.get(uid);
+  if (!cur || stpRank(sum.stp) >= stpRank(cur.stp)) map.set(cur ? uid : own(uid), sum);
+}
+const visitsAny = (sum, idSet) => { const t = sum.tips; for (let j = 0; j < t.length; j++) if (idSet.has(t.charCodeAt(j))) return true; return false; };
+
+// The TIPLOCs a crossing record visits in the STEP1_PLACE_MINS before each of its traversals, from the side it comes
+// from (minutes unwrapped past midnight as analyseSides does), added to `into`.
+function addPlaces(locations, schedCfg, into) {
+  const route = analyseRoute(locations, schedCfg);
+  if (!route.traverses) return;
+  let prev = null, off = 0;
+  for (const L of locations) {
+    const raw = cifTimeToMins(L.departure || L.pass || L.arrival);
+    if (raw === null) continue;
+    if (prev !== null && raw + off < prev - MIDNIGHT_WRAP_THRESHOLD_MINS) off += 1440;
+    const t = raw + off; prev = t;
+    if (route.legs.some(leg => t <= leg.from.time && t >= leg.from.time - STEP1_PLACE_MINS)) into.add(tidOf(L.tiploc_code));
+  }
+}
+
+// A crossing's stations (the timing points either side, tiplocsBefore): part of its area whatever its trains do.
+const stationsOf = cfg => Object.values((cfg.schedule && cfg.schedule.tiplocsBefore) || {}).flat();
+
+// From the summaries, the step 1 facts of every crossing: { [crossingId]: { places, days: { [day]: { cross, else } } } }.
+function stepOneFacts(dr, crossingIds) {
+  const out = {};
+  for (const id of crossingIds) {
+    const days = {};
+    for (const d of dr.days) days[d] = { cross: {}, else: {} };
+    out[id] = { places: [...(dr.placeSets[id] || [])].map(i => tipName[i]).sort(), days };
+  }
+  dr.days.forEach((d, k) => {
+    const ranks = dr.ranks[k];
+    for (const [uid, sum] of dr.sums[k]) {
+      const best = ranks.get(uid);
+      if (best !== undefined && stpRank(sum.stp) < best) continue;   // outranked that day (a cancellation, an overlay)
+      if (sum.nonRail || !sum.hc) continue;
+      for (const id of crossingIds) {
+        const f = out[id].days[d];
+        const dirs = sum.cross && sum.cross[id];
+        if (dirs && dirs.length) { const c = f.cross[sum.hc] || (f.cross[sum.hc] = []); for (const x of dirs) if (!c.includes(x)) c.push(x); continue; }
+        const P = dr.placeSets[id];
+        if (P && visitsAny(sum, P)) f.else[sum.hc] = (f.else[sum.hc] || 0) + 1;
+      }
+    }
+  });
+  for (const id of crossingIds) for (const f of Object.values(out[id].days)) for (const c of Object.values(f.cross)) c.sort();
+  return out;
+}
+
+// The step 1 facts of a parse or an overlay's result (one per crossing), or {} for a result without them.
+function timetableDays(results) {
+  const dr = results && results[DAY_RECORDS];
+  return dr ? stepOneFacts(dr, Object.keys(results)) : {};
+}
+
 // A backward jump in the wall clock larger than this (minutes) means the
 // service crossed midnight, not that timing points are out of order.
 const MIDNIGHT_WRAP_THRESHOLD_MINS = 720;
@@ -268,6 +360,11 @@ function noteRank(rankByUid, uid, stp) {
   const r = stpRank(stp);
   if (!rankByUid.has(uid) || r > rankByUid.get(uid)) rankByUid.set(uid, r);
 }
+// The same, keeping its own copy of a new key (step 1's maps outlive the parsed line the uid came from).
+function noteRankOwn(map, uid, stp) {
+  const r = stpRank(stp), cur = map.get(uid);
+  if (cur === undefined) map.set(own(uid), r); else if (r > cur) map.set(uid, r);
+}
 
 // The rank map travels with a full parse's results so the update extract (applyUpdateExtract)
 // starts from the same winners — a lower-ranked update record must not resurrect a train the
@@ -275,16 +372,20 @@ function noteRank(rankByUid, uid, stp) {
 const STP_RANKS = Symbol('stpRankByUid');
 // The London date a parse (and any overlay laid over it) is for: its undated entries count from it. A Symbol key too.
 const PARSE_DAY = Symbol('parseDay');
+// The step 1 summaries a parse (and any overlay laid over it) carries: { days, sums, ranks, places, placeSets }.
+const DAY_RECORDS = Symbol('dayRecords');
+// The next day's STP ranks (uid -> rank), for its early entries (part 1). A Symbol key too.
+const NEXT_RANKS = Symbol('nextRanks');
 
 // Collect a uid-keyed map into per-crossing results, keeping only each train's winning version.
 // `withdrawn` receives one item per dropped traversal. Cancellations and buses/ships are dropped
 // here too, after the merge, so a bus overlay still suppresses the train it replaces.
-function collectWinners(schedulesByUid, rankByUid, results, withdrawn) {
+function collectWinners(schedulesByUid, rankByUid, results, withdrawn, nextRanks) {
   let nonRail = 0;
   for (const [key, entries] of schedulesByUid) {
     const crossingId = key.split('|')[0];
     if (!results[crossingId]) continue;
-    const best = rankByUid.get(dayKey(entries[0].uid, entries[0].serviceDate));
+    const best = entries[0].serviceDate ? (nextRanks ? nextRanks.get(entries[0].uid) : undefined) : rankByUid.get(entries[0].uid);
     if (best !== undefined && stpRank(entries[0].stp) < best) {
       for (const e of entries) {
         withdrawn.push({
@@ -532,12 +633,18 @@ async function parseScheduleFile(filePath, crossingsConfig) {
 
   // STP overlay tracking: crossingId|uid → highest-priority schedule
   const schedulesByUid = new Map();
-  // uid → rank of the version that runs today, over every record whatever its route.
-  const stpRankByUid = new Map();
+  // uid → rank of the version that runs today, over every record whatever its route; the next day's, the same.
+  const stpRankByUid = new Map(), nextRanks = new Map();
 
   let scheduleCount = 0;
   // The day this parse is for, and the next day, whose trains booked before NEXT_DAY_BEFORE_MINS it keeps too.
   const day = londonDateStamp(), next = nextDayOf(day);
+  // Step 1 facts (part 3): every train's summary on the day before, the day and the next day, and each crossing's places.
+  const sDays = STEP1_DAYS(day);
+  // Per day: uid -> its highest-ranked summary; uid -> the rank of a version with none (a cancellation) where it outranks.
+  const sums = sDays.map(() => new Map()), sRanks = sDays.map(() => new Map());
+  const placeSets = {};
+  for (const [id, cfg] of Object.entries(crossingsConfig)) placeSets[id] = new Set(stationsOf(cfg).map(tidOf));
 
   // FINDING (Fix 4) — CR / TI / TA records are counted, not applied.
   //
@@ -586,11 +693,18 @@ async function parseScheduleFile(filePath, crossingsConfig) {
     // records with a non-P stp; a cancellation has a segment but no locations.
     if (sched.transaction_type !== 'Create') return;
     const onDay = isActiveOn(sched, day), onNext = isActiveOn(sched, next);
-    if (!onDay && !onNext) return;
+    const sOn = [];
+    for (let k = 0; k < sDays.length; k++) if (isActiveOn(sched, sDays[k])) sOn.push(k);
+    if (!onDay && !onNext && !sOn.length) return;
 
     // Before the location checks below, which a cancellation never passes (see noteRank). Each day its own winners.
     if (onDay) noteRank(stpRankByUid, sched.CIF_train_uid, sched.CIF_stp_indicator || 'P');
-    if (onNext) noteRank(stpRankByUid, dayKey(sched.CIF_train_uid, next), sched.CIF_stp_indicator || 'P');
+    if (onNext) noteRankOwn(nextRanks, sched.CIF_train_uid, sched.CIF_stp_indicator || 'P');
+    // A version with no summary (a cancellation, no locations) still outranks the others that day (step 1).
+    const stpHere = sched.CIF_stp_indicator || 'P';
+    if (sOn.length && (stpHere === 'C' || !sched.schedule_segment || ((sched.schedule_segment.schedule_location || []).length < 2))) {
+      for (const k of sOn) noteRankOwn(sRanks[k], sched.CIF_train_uid, stpHere);
+    }
 
     const segment = sched.schedule_segment;
     if (!segment) return;
@@ -607,18 +721,23 @@ async function parseScheduleFile(filePath, crossingsConfig) {
 
     // Check each crossing
     let traversed = false;
+    const crossDirs = {};
     for (const [crossingId, crossingCfg] of Object.entries(crossingsConfig)) {
       const entries = buildCrossingEntries(fields, locations, crossingCfg, onDay ? ambiguous : null);
       if (!entries.length) continue;
+      crossDirs[crossingId] = [...new Set(entries.map(e => e.direction))];
+      if (sOn.length) addPlaces(locations, crossingCfg.schedule, placeSets[crossingId]);
       if (onDay) { traversed = true; mergeByStp(schedulesByUid, `${crossingId}|${fields.uid}`, entries); }
       if (onNext) mergeByStp(schedulesByUid, `${crossingId}|${dayKey(fields.uid, next)}`, earlyOf(entries, next));
     }
     if (traversed && crHere) skipped.crOnTraversing += crHere;
+    const sum = sOn.length ? stepOneSummary(fields, locations, crossDirs) : null;
+    for (const k of sOn) mergeSummary(sums[k], fields.uid, sum);
   });
 
   // Collect final results: only each train's winning version, no cancellations, no buses.
   const withdrawn = [];
-  skipped.nonRail += collectWinners(schedulesByUid, stpRankByUid, results, withdrawn).nonRail;
+  skipped.nonRail += collectWinners(schedulesByUid, stpRankByUid, results, withdrawn, nextRanks).nonRail;
 
   // Multi-leg groups are tallied HERE, off the surviving entries, not where they were
   // built: a uid can appear as several schedule versions and only the STP winner reaches
@@ -704,7 +823,25 @@ async function parseScheduleFile(filePath, crossingsConfig) {
     withdrawnCount: withdrawn.length, withdrawn
   };
   Object.defineProperty(results, STP_RANKS, { value: stpRankByUid });
+  // The next day's ranks kept with the result (an overlay reads them): only for its early trains, and cancellations.
+  const early = new Set(); for (const list of Object.values(results)) for (const t of list) if (t.serviceDate) early.add(t.uid);
+  for (const [uid, r] of nextRanks) if (r !== STP_PRIORITY.C && !early.has(uid)) nextRanks.delete(uid);
+  Object.defineProperty(results, NEXT_RANKS, { value: nextRanks });
   Object.defineProperty(results, PARSE_DAY, { value: day });
+  // Now the areas are known: keep only the summaries that bear on some crossing (crossing it, or visiting its area).
+  const anyPlace = new Set(); for (const P of Object.values(placeSets)) for (const i of P) anyPlace.add(i);
+  // A version dropped here that outranks a timetabled one (an overlay, a new train) keeps its rank, so a lower one laid
+  // over later can't stand in for it (1P19, 22 Nov: its permanent path reaches Havant, that day's overlay ends at
+  // Petersfield).
+  sums.forEach((m, k) => {
+    for (const [uid, sm] of m) if (!sm.cross && !visitsAny(sm, anyPlace)) { m.delete(uid); if (sm.stp !== 'P') noteRank(sRanks[k], uid, sm.stp); }
+  });
+  // The ranks kept: a version's with no summary (a cancellation, an overlay outside every area), and any that outranks
+  // a summary; not one a kept summary already carries.
+  sDays.forEach((d, k) => {
+    for (const [uid, r] of sRanks[k]) if (sums[k].has(uid) && r <= stpRank(sums[k].get(uid).stp)) sRanks[k].delete(uid);
+  });
+  Object.defineProperty(results, DAY_RECORDS, { value: { days: sDays, sums, ranks: sRanks, placeSets } });
   return results;
 }
 
@@ -772,6 +909,7 @@ function overlayOn(crossingsConfig, baseByCrossing, opts = {}) {
   // bring back a train the base withdrew. A base without them (a hand-built one) falls back
   // to the ranks of the entries it holds.
   const rankByUid = new Map((baseByCrossing && baseByCrossing[STP_RANKS]) || []);
+  const nextRanks = new Map((baseByCrossing && baseByCrossing[NEXT_RANKS]) || []);
   // Each service day apart (part 1 of ticket 26: the next day's early entries carry their serviceDate).
   for (const [crossingId, trains] of Object.entries(baseByCrossing || {})) {
     for (const t of trains) {
@@ -779,12 +917,15 @@ function overlayOn(crossingsConfig, baseByCrossing, opts = {}) {
       const key = `${crossingId}|${dayKey(t.uid, t.serviceDate)}`;
       if (!schedulesByUid.has(key)) schedulesByUid.set(key, []);
       schedulesByUid.get(key).push({ ...t });
-      noteRank(rankByUid, dayKey(t.uid, t.serviceDate), t.stp || 'P');
+      noteRank(t.serviceDate ? nextRanks : rankByUid, t.uid, t.stp || 'P');
     }
   }
   // The day the records are judged for: today (the update extract, as before), or the base's own day (opts.day: VSTP,
   // laid over the day's timetable at any hour, after midnight too, judged for the day that timetable is for).
   const day = opts.day || londonDateStamp(), next = nextDayOf(day);
+  // The step 1 summaries, carried over and laid over the same way (part 3). The base's places stay: they are the day's.
+  const dr0 = baseByCrossing && baseByCrossing[DAY_RECORDS];
+  const dr = dr0 ? { days: dr0.days, sums: dr0.sums.map(m => new Map(m)), ranks: dr0.ranks.map(m => new Map(m)), placeSets: dr0.placeSets } : null;
 
   function add(sched) {
     if (!sched || !sched.CIF_train_uid) return;
@@ -795,7 +936,9 @@ function overlayOn(crossingsConfig, baseByCrossing, opts = {}) {
 
     // Only records effective today (or on the next day, for its early entries) affect the predictions.
     const onDay = isActiveOn(sched, day), onNext = isActiveOn(sched, next);
-    if (!onDay && !onNext) return;
+    const sOn = [];
+    if (dr && tt !== 'Delete') for (let k = 0; k < dr.days.length; k++) if (isActiveOn(sched, dr.days[k])) sOn.push(k);
+    if (!onDay && !onNext && !sOn.length) return;
 
     if (tt === 'Delete') {
       stats.deletes++;
@@ -806,7 +949,9 @@ function overlayOn(crossingsConfig, baseByCrossing, opts = {}) {
     // Every active record competes for "the version that runs", whatever its route, on each day it runs.
     // A cancellation has nothing more to contribute: collectWinners does the removal.
     if (onDay) noteRank(rankByUid, uid, stp);
-    if (onNext) noteRank(rankByUid, dayKey(uid, next), stp);
+    if (onNext) noteRank(nextRanks, uid, stp);
+    const segment0 = sched.schedule_segment, n0 = ((segment0 && segment0.schedule_location) || []).length;
+    if (stp === 'C' || n0 < 2) for (const k of sOn) noteRankOwn(dr.ranks[k], uid, stp);
     if (stp === 'C') return;
 
     // N/O/P overlay carrying locations → add or replace under STP priority.
@@ -815,15 +960,19 @@ function overlayOn(crossingsConfig, baseByCrossing, opts = {}) {
     if (locations.length < 2) return;
     const fields = extractTrainFields(sched);
     let didOverlay = false;
+    const crossDirs = {};
     for (const crossingId of crossingIds) {
       const entries = buildCrossingEntries(fields, locations, crossingsConfig[crossingId]);
       if (!entries.length) continue;
+      crossDirs[crossingId] = [...new Set(entries.map(e => e.direction))];
       if (opts.vstp) for (const e of entries) e.vstp = true;
       if (onDay) { mergeByStp(schedulesByUid, `${crossingId}|${uid}`, entries); didOverlay = true; }
       const early = onNext ? earlyOf(entries, next) : [];
       if (early.length) { mergeByStp(schedulesByUid, `${crossingId}|${dayKey(uid, next)}`, early); didOverlay = true; }
     }
     if (didOverlay) stats.overlays++;
+    // Every version (not only those visiting an area): a higher-ranked one that goes elsewhere must replace one that visits.
+    if (sOn.length) { const sum = stepOneSummary(fields, locations, crossDirs); for (const k of sOn) mergeSummary(dr.sums[k], uid, sum); }
   }
 
   function finish() {
@@ -831,7 +980,7 @@ function overlayOn(crossingsConfig, baseByCrossing, opts = {}) {
     const results = {};
     for (const id of crossingIds) results[id] = [];
     const withdrawn = [];
-    collectWinners(schedulesByUid, rankByUid, results, withdrawn);
+    collectWinners(schedulesByUid, rankByUid, results, withdrawn, nextRanks);
     for (const id of crossingIds) {
       results[id].sort((a, b) => a.estimatedCrossingMins - b.estimatedCrossingMins);
     }
@@ -863,7 +1012,9 @@ function overlayOn(crossingsConfig, baseByCrossing, opts = {}) {
       console.log(`${label} applied: ${stats.cancelled} cancellation(s), ${stats.replaced} replaced by a non-crossing version, ${stats.overlays} overlay(s), ${stats.deletes} delete(s) over ${stats.records} update record(s)`);
     }
     Object.defineProperty(results, STP_RANKS, { value: rankByUid });
+    Object.defineProperty(results, NEXT_RANKS, { value: nextRanks });
     Object.defineProperty(results, PARSE_DAY, { value: day });
+    if (dr) Object.defineProperty(results, DAY_RECORDS, { value: dr });
     return { trains: results, stats };
   }
 
@@ -873,5 +1024,6 @@ function overlayOn(crossingsConfig, baseByCrossing, opts = {}) {
 module.exports = {
   parseScheduleFile, applyUpdateExtract, applyScheduleRecords, getLastParseStats,
   cifTimeToMins, minsToTimeStr,
-  analyseRoute, estimateCrossingTime, STP_RANKS, PARSE_DAY, stationFor, timetableFacts, isActiveOn, NEXT_DAY_BEFORE_MINS
+  analyseRoute, estimateCrossingTime, STP_RANKS, PARSE_DAY, DAY_RECORDS, stationFor, timetableFacts, isActiveOn, NEXT_DAY_BEFORE_MINS,
+  timetableDays, STEP1_PLACE_MINS
 };

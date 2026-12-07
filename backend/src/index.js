@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { pollCrossing } = require('./ldb-poller');
-const { parseScheduleFile, applyUpdateExtract, applyScheduleRecords, PARSE_DAY } = require('./schedule-parser');
+const { parseScheduleFile, applyUpdateExtract, applyScheduleRecords, PARSE_DAY, timetableDays } = require('./schedule-parser');
 const { VstpStore, readVstpLogs } = require('./vstp');
 const { CrossingEngines } = require('./engines');
 const { readRecentBerthEvents } = require('./berth-first/restart-log');
@@ -80,9 +80,12 @@ function publishSchedules(cif) {
         (r.stats.withdrawnText ? `; withdrew ${r.stats.withdrawnText}` : ''));
     } catch (e) { console.error(`VSTP overlay failed (the CIF alone this time): ${e.message}`); over = cif; }
   }
+  // The step 1 facts (ticket 26 part 3): which headcodes cross here, and which go elsewhere in the area, each day.
+  let days = {};
+  try { days = timetableDays(over); } catch (e) { console.error(`Step 1 facts failed (unlinked trains not taken off): ${e.message}`); }
   for (const id of Object.keys(cif)) {
     const bf = (over[id] || []).map(t => (t && !t.serviceDate ? { ...t, serviceDate: day } : t));
-    engines.schedule(id, cif[id], bf);
+    engines.schedule(id, cif[id], { trains: bf, days: days[id] || null });
   }
 }
 

@@ -1,0 +1,16 @@
+{"note":"National log 22 Nov 04:00-04:48, every message for 6U88 in Yapton's areas (engineering train, category DH). Its timetable that day (U08235 Horsham - Angmering, U08236 Angmering - Ford - Arundel Jn - Horsham, STP N) never crosses Yapton; it ran ~2 h early. A029 04:17:55, A031 04:40:35, A007 04:42:10 (the last junction), Ford's westbound platform BH71 04:43:20, stands, reverses BH71>A008 04:46:52 and goes up the Arun Valley. Before ticket 26: Closing soon from 04:42:10, no barrier."}
+{"rx":"2026-11-22T04:31:45.551Z","type":"CC_MSG","msg_type":"CC","area_id":"BM","time":"1795321902000","to":"A029","descr":"6U88"}
+{"rx":"2026-11-22T04:31:45.551Z","type":"CC_MSG","msg_type":"CC","area_id":"LA","time":"1795321903000","to":"A029","descr":"6U88"}
+{"rx":"2026-11-22T04:40:30.774Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795322429000","from":"A029","to":"A031","descr":"6U88"}
+{"rx":"2026-11-22T04:40:30.774Z","type":"CC_MSG","msg_type":"CC","area_id":"BM","time":"1795322429000","to":"TNEW","descr":"6U88"}
+{"rx":"2026-11-22T04:40:30.774Z","type":"CC_MSG","msg_type":"CC","area_id":"BM","time":"1795322429000","to":"TTMP","descr":"6U88"}
+{"rx":"2026-11-22T04:40:30.774Z","type":"CA_MSG","msg_type":"CA","area_id":"LA","time":"1795322429000","from":"A029","to":"A031","descr":"6U88"}
+{"rx":"2026-11-22T04:40:30.774Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795322429000","from":"TTMP","to":"ARAP","descr":"6U88"}
+{"rx":"2026-11-22T04:42:09.028Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795322528000","from":"A031","to":"A007","descr":"6U88"}
+{"rx":"2026-11-22T04:42:11.136Z","type":"CA_MSG","msg_type":"CA","area_id":"LA","time":"1795322529000","from":"A031","to":"A007","descr":"6U88"}
+{"rx":"2026-11-22T04:43:15.902Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795322593000","from":"A007","to":"BH71","descr":"6U88"}
+{"rx":"2026-11-22T04:43:15.902Z","type":"CB_MSG","msg_type":"CB","area_id":"BM","time":"1795322593000","from":"TNEW","descr":"6U88"}
+{"rx":"2026-11-22T04:43:15.902Z","type":"CB_MSG","msg_type":"CB","area_id":"BM","time":"1795322593000","from":"ARAP","descr":"6U88"}
+{"rx":"2026-11-22T04:43:15.902Z","type":"CA_MSG","msg_type":"CA","area_id":"LA","time":"1795322593000","from":"A007","to":"BH71","descr":"6U88"}
+{"rx":"2026-11-22T04:46:52.183Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795322809000","from":"BH71","to":"A008","descr":"6U88"}
+{"rx":"2026-11-22T04:46:52.183Z","type":"CA_MSG","msg_type":"CA","area_id":"LA","time":"1795322809000","from":"BH71","to":"A008","descr":"6U88"}
