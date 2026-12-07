@@ -24,6 +24,8 @@ const FACTORIES = {
 // A deep copy that keeps Dates and Maps (unlike JSON), on every Node version we run.
 const copy = x => v8.deserialize(v8.serialize(x));
 
+const forEngine = (e, trains) => (e && e.readsServiceDate ? trains : (trains || []).filter(t => !(t && t.serviceDate)));
+
 const FAULT_LOG_LIMIT = 20;   // per crossing, so a shadow failing on every event cannot flood the journal
 
 // One closure list in the shape both engines publish, reduced to what the comparison needs. The page
@@ -121,9 +123,14 @@ class CrossingEngines {
     });
   }
 
+  // The parser also keeps the next day's trains booked to cross before 04:30, dated with `serviceDate` (Yapton ticket
+  // 26, part 1). Only an engine that reads each entry on its own date (readsServiceDate: berth-first) is given them; the
+  // classic engine maps every entry's minutes to today's date, so after midnight it reads the day before's list as
+  // today's already, and would count those trains twice. It gets exactly the entries it had before.
   schedule(id, trains) {
-    this.serving[id].updateScheduleTrains(trains);
-    this._toShadow(id, 'schedule', sh => sh.updateScheduleTrains(copy(trains)));
+    const st = this.serving[id];
+    st.updateScheduleTrains(forEngine(st, trains));
+    this._toShadow(id, 'schedule', sh => sh.updateScheduleTrains(copy(forEngine(sh, trains))));
   }
 
   // One berth event to the engines that own its area (_route); each keeps only its own areas (ownsTdArea).

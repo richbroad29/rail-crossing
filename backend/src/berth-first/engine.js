@@ -84,6 +84,7 @@ class BerthFirstEngine {
     this.id = id;
     this.config = config;
     this.engine = 'berth-first';
+    this.readsServiceDate = true;     // reads each timetable entry on its own date: takes the next day's early ones (engines.js)
     this.routesFile = routesFile || { areas: [] };
     this.areas = new Set(this.routesFile.areas || []);
     this.routes = this.routesFile.directions ? compileRoutes(this.routesFile) : null;
