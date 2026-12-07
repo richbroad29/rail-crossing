@@ -43,13 +43,15 @@ const { stationFor } = require('../schedule-parser');
 const { LiveBarrier } = require('./live-barrier');
 const { compileLogic } = require('../groups/logic');
 const { TrainGroups, project } = require('./groups');
-const { goesElsewhere } = require('./unlinked');
+const { goesElsewhere, RunHistory } = require('./unlinked');
 
 const CROSSED_KEEP_MS = 10 * 60e3;     // a train is kept this long after its clear step (barrier-up lags are < 1 min)
 const STALL_DEFAULT_SECS = 300;        // a berth with too few trains for a measured stall threshold
 const HELD_MAX_MS = 10 * 60e3;         // a train past its trigger berth longer than this (and 3x the threshold) is a left-over label
 const DEADLINE_BUFFER_MS = 2 * 60e3;   // allowance past the latest a forecast train should have appeared
 const BEST_TIME_FLOOR_MS = 30e3;       // as the classic timing: never a crossing time in the past
+const RUN_IDLE_MS = 30 * 60e3;         // a train out of view this long (or gone from the tracker) has ended its run (run records)
+const RUN_STATES = new Set(['approaching', 'possible', 'stalled', 'off', 'crossed']);
 // After a gap in the feed, how long predictions wait for the trains that entered unseen to make a step and show
 // themselves (an entry placed before the gap counts only once it moves). Measured 24 Nov (fixab/why/s5sweep.sh cut,
 // s5score.js): 84 ten-minute cuts of LA+TB, 6 a day over 10-23 Nov, scored on the 1 s page against the same engine
@@ -96,7 +98,7 @@ class BerthFirstEngine {
       approachSteps: approachStepsOf(config),
       onEvent: ev => {
         if (ev.type === 'skip') this._inferredStep(ev);
-        else if (ev.type === 'merge' && ev.dropped) { this.timing.reownBerthRecords(ev.dropped.id, ev.entry.id); this._keepCrossings(ev.entry, ev.dropped); }
+        else if (ev.type === 'merge' && ev.dropped) { this.timing.reownBerthRecords(ev.dropped.id, ev.entry.id); this._keepCrossings(ev.entry, ev.dropped); this._mergeRuns(ev.entry.id, ev.dropped.id); }
         else if (ev.type === 'move') this._noteCrossing(ev);
       }
     });
@@ -131,6 +133,13 @@ class BerthFirstEngine {
     }
     this.real = null;                 // the closure the real barrier is down for: { start, ids, end, trains, holdingOpen }
     this.ending = null;               // the one it has just come up from, while its open countdown finishes (rule 4)
+    // Unlinked trains, steps 2 and 3 (unlinked.js, ticket 26 part 4): the history of this crossing's runs (loadRunHistory,
+    // at startup, from the run log), the runs open now (one per train and direction), and where each ended run goes
+    // (runLog: a function, set by index.js; null = kept in the history only). One decision per train per berth.
+    this.history = new RunHistory();
+    this.runs = new Map();            // `${id}|${dir}` -> the run record being built
+    this.runLog = null;
+    this.decided = new Map();         // `${id}|${dir}|${berth}|${label}` -> steps 2-3 decision
     this.links = new Map();           // entry record → { id, expectedMs }
     this.linkedKeys = new Map();      // tracked train id → Set of the entries (link.js entryKey) it has been linked to
     this.forecast = [];               // the timing's trains the berths have not seen, as last selected
@@ -446,6 +455,9 @@ class BerthFirstEngine {
     // The old process heard the feed at least until its last logged event, whatever its national log says.
     const from = Number.isFinite(lastRxMs) ? (last !== null ? Math.max(lastRxMs, last) : lastRxMs) : last;
     if (from !== null) this.health.markRestart(from);
+    // The trains rebuilt here were the previous process's: their runs began (and may have ended) there, which wrote them
+    // or lost them at its stop. Not written again (it would count the same run twice; ticket 26 part 4).
+    this.restoredIds = new Set(this.tracker.entries().map(e => e.id));
     this.rebuilt = { events: list.length, sources, from: fromMs, to: toMs, lastRx: from };
     return this.rebuilt;
   }
@@ -630,11 +642,89 @@ class BerthFirstEngine {
       // Step 1 (unlinked.js; Rich, ticket 06): its timetable on the day says it goes elsewhere, and none that it crosses
       // here its way -> OFF, at every berth, inside the last junction too: not timed, not listed, not a train ahead.
       if (goesElsewhere(this.ttDays, v.headcodes || (v.headcode ? [v.headcode] : []), v.dir, v.entry.dirSince && v.entry.dirSince[v.dir])) { v.state = 'off'; continue; }
-      // Outside the last junction a train is only POSSIBLE unless its timetable or board says it crosses
-      // (design §5.1, D13): TB's main line carries every train for Brighton, few of which come to Portslade.
-      if (v.state === 'approaching' && !this.routes.isCertain(v.dir, v.berth)) v.state = 'possible';
+      // Outside the last junction a train with no timetable or board entry saying it crosses (design §5.1, D13) is timed
+      // only if its own past runs from this berth, else its type's share, say it more likely than not crosses (steps 2-3);
+      // else it is only POSSIBLE (step 4): TB's main line carries every train for Brighton, few of which come to Portslade.
+      if (v.state === 'approaching' && !this.routes.isCertain(v.dir, v.berth)) {
+        const d = this._decideUnlinked(v, now);
+        if (d.timed) v.timedBy = d.by; else v.state = 'possible';
+      }
     }
+    this._noteRuns(now.getTime());
     if (this.groups) this._readGroups(now);
+  }
+
+  // Steps 2 and 3 for an unlinked approaching train outside the last junction: decided once per berth it enters, with
+  // the headcode it carries there (RunHistory.decide).
+  _decideUnlinked(v, now) {
+    const label = v.headcode || v.label;
+    const k = `${v.id}|${v.dir}|${v.berth}|${label}`;
+    let d = this.decided.get(k);
+    if (!d) { d = this.history.decide(v.dir, v.berth, label, now.getTime()); this.decided.set(k, d); }
+    return d;
+  }
+
+  // ---- run records (ticket 26 part 4): the evidence steps 2 and 3 read ----
+  // One per train and direction: every berth outside the last junction it entered (the first time, with the label it
+  // carried there and what the engine made of it there: o off by step 1, p possible, t timed by steps 2-3, l linked,
+  // s stalled), whether and as what it crossed, whether it was ever linked, ever taken off by step 1. Ended once
+  // the train has been out of view RUN_IDLE_MS (or the tracker has let it go): then written (runLog) and added to the
+  // history, where it counts from the next day on (decide reads earlier days only).
+  _noteRuns(nowMs) {
+    const inView = new Set();
+    for (const v of this.view) {
+      if (!v.dir || !RUN_STATES.has(v.state)) continue;
+      const key = `${v.id}|${v.dir}`;
+      inView.add(key);
+      let r = this.runs.get(key);
+      if (!r) { r = { crossing: this.id, day: londonDateStamp(new Date(nowMs)), dir: v.dir, id: v.id, berths: [], crossedAt: null, crossedAs: null, linked: false, off: false, lastSeen: nowMs }; this.runs.set(key, r); }
+      r.lastSeen = nowMs;
+      if (v.linked) r.linked = true;
+      if (v.state === 'off') r.off = true;
+      if (v.state === 'crossed') {
+        if (r.crossedAt == null && Number.isFinite(v.expectedMs)) { r.crossedAt = v.expectedMs; r.crossedAs = v.headcode || v.label; }
+      } else if (!this.routes.isCertain(v.dir, v.berth) && !r.berths.some(b => b[0] === v.berth)) {
+        r.berths.push([v.berth, v.entry.enteredAt, v.headcode || v.label, v.state === 'off' ? 'o' : v.state === 'possible' ? 'p' : v.timedBy ? 't' : v.linked ? 'l' : 's']);
+      }
+    }
+    for (const [key, r] of this.runs) {
+      if (inView.has(key)) continue;
+      if (this.tracker.has(r.id) && nowMs - r.lastSeen < RUN_IDLE_MS) continue;
+      this._endRun(key, r);
+    }
+    for (const k of [...this.decided.keys()]) if (!inView.has(k.split('|').slice(0, 2).join('|'))) this.decided.delete(k);
+  }
+
+  _endRun(key, r) {
+    this.runs.delete(key);
+    if (!r.berths.length) return;            // nothing outside the last junction: no evidence for steps 2-3
+    if (this.restoredIds && this.restoredIds.has(r.id)) { this.runsNotWritten = (this.runsNotWritten || 0) + 1; return; }
+    const { lastSeen, ...rec } = r;          // eslint-disable-line no-unused-vars
+    this.history.add(rec);
+    if (this.runLog) { try { this.runLog(rec); } catch (e) { console.error(`[${this.id}] run log failed: ${e && e.message}`); } }
+  }
+
+  // End every open run now (a test, or a replay at its end); `all` = even those still in view.
+  flushRuns(nowMs = Date.now(), all = false) {
+    for (const [key, r] of [...this.runs]) if (all || !this.tracker.has(r.id) || nowMs - r.lastSeen >= RUN_IDLE_MS) this._endRun(key, r);
+  }
+
+  // The run records of earlier days (index.js: the run log's last KEEP_DAYS, at startup).
+  loadRunHistory(records) { this.history = new RunHistory().addAll(records); this.decided.clear(); return this.history.records; }
+
+  // A tracker merge: the dropped train's open runs are the kept one's.
+  _mergeRuns(keepId, dropId) {
+    for (const [key, r] of [...this.runs]) {
+      if (r.id !== dropId) continue;
+      this.runs.delete(key);
+      const k2 = `${keepId}|${r.dir}`, into = this.runs.get(k2);
+      if (this.restoredIds && this.restoredIds.has(dropId)) this.restoredIds.add(keepId);
+      if (!into) { r.id = keepId; this.runs.set(k2, r); continue; }
+      for (const b of r.berths) if (!into.berths.some(x => x[0] === b[0])) into.berths.push(b);
+      into.berths.sort((a, b) => a[1] - b[1]);
+      if (into.crossedAt == null && r.crossedAt != null) { into.crossedAt = r.crossedAt; into.crossedAs = r.crossedAs; }
+      into.linked = into.linked || r.linked; into.off = into.off || r.off; into.lastSeen = Math.max(into.lastSeen, r.lastSeen);
+    }
   }
 
   // Where an approaching train's group timings put it (ticket 17; groups.js project): its strike into `berth`, the trigger
@@ -819,7 +909,7 @@ class BerthFirstEngine {
       forecast: this.forecast.filter(f => Date.parse(f.expectedCrossing) > now - 10 * 60e3),
       trains: this.view.filter(v => v.state !== 'crossed' && v.state !== 'unconfirmed' && v.state !== 'off').map(v => ({
         id: v.id, label: v.label, headcode: v.headcode, direction: v.dir, state: v.state, berth: v.berth,
-        expected: v.expectedMs ? new Date(v.expectedMs).toISOString() : null, linked: !!v.linked,
+        expected: v.expectedMs ? new Date(v.expectedMs).toISOString() : null, linked: !!v.linked, ...(v.timedBy ? { timedBy: v.timedBy } : {}),
         unidentified: !!v.entry.unidentified, ...(v.ranThrough && v.ranThrough.size ? { ranThrough: [...v.ranThrough] } : {})
       }))
     };
@@ -846,6 +936,7 @@ class BerthFirstEngine {
     for (const v of this.view) counts[v.state] = (counts[v.state] || 0) + 1;
     const un = this.availability(Date.now());
     return { trains: counts, unlinkedApproaching: this.view.filter(v => v.state === 'approaching' && !v.linked).length, tracker: this.tracker.stats,
+      unlinkedTimed: this.view.filter(v => v.timedBy).length, runsOpen: this.runs.size, history: { records: this.history.records, visits: this.history.visits },
       ...(un ? { unavailable: un.reason } : {}) };
   }
 

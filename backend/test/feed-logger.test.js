@@ -49,7 +49,7 @@ F._setLogRootForTest(dir);
   check('rotation also gzips the national C-Class log', fs.readdirSync(path.join(dir, 'td-all')), ['td-all-2026-11-18.jsonl.gz']);
 
   // One policy: every feed kept 120 days (retention.js).
-  check('every feed kept 120 days', JSON.stringify(F.KEEP_DAYS), JSON.stringify({ vstp: 120, trust: 120, 'td-all': 120 }));
+  check('every feed kept 120 days (and the berth-first run log, ticket 26)', JSON.stringify(F.KEEP_DAYS), JSON.stringify({ vstp: 120, trust: 120, 'td-all': 120, runs: 120 }));
 
   // The daily app log (<date>.jsonl in the log root): gzipped once its day is over, pruned past 120 days.
   fs.writeFileSync(path.join(dir, '2026-07-22.jsonl'), '{}\n');      // 120 days before 19 Nov: kept (gzipped)
