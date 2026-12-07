@@ -152,6 +152,50 @@ console.log('\n-- 1P75 19/20 Nov: one headcode, two trains (TB and B3) at the sa
   check('one in each area, both moving at the same time', [spans.map(s => s.area).sort(), Math.max(...spans.map(s => s.from)) < Math.min(...spans.map(s => s.to))], [['B3', 'TB'], true]);
 }
 
+// Yapton ticket 29 (a), agreed 7 Dec: a label described into a berth AHEAD of a train (its next working, or itself) is
+// overwritten when a train steps in (a berth shows one description). The next message out of that berth carrying the
+// label is about the train: the train goes, renamed if need be, and the waiting label is merged into it. National log
+// 20 Nov - 5 Dec, Yapton's six areas: 71 times (68 steps, 3 cancels); the entry the old rule left behind never once left
+// later under its own name (41 sat until cleared as stale after 6 h; 25 were picked up by a later train's name).
+const moveOf = (tr, test) => tr.events.find(ev => ev.type === 'move' && test(ev));
+
+console.log('\n-- 9J23 24 Nov: Horsham H840, 9J38 described ahead; 9J23 arrives, is renamed 9J38 and leaves (ticket 29 (a))');
+{
+  const tr = replay('advance-ahead-9J23-9J38-2026-11-24.jsonl', { areas: ['ZH'], routes: yapton });
+  const H840 = tr.canon('ZH:H840');
+  const into = moveOf(tr, ev => ev.to === H840), out = moveOf(tr, ev => ev.from === H840);
+  check('the train that stepped in at 13:01:41 is the one that steps out at 13:13:43, now 9J38',
+    [into && iso(into.t), out && iso(out.t), !!into && !!out && out.entry.id === into.entry.id, out && out.entry.label, out && out.entry.labels],
+    ['13:01:41', '13:13:43', true, '9J38', ['9J23', '9J38']]);
+  check('nothing is left standing in H840 (the old rule left 9J23 there: "the train ahead" of every westbound train till 19:01)',
+    tr.at('ZH:H840').map(e => e.label), []);
+  const m = tr.events.find(ev => ev.type === 'merge' && ev.dropped && ev.dropped.born.kind === 'interpose');
+  check('the label described at 12:52:53 is merged into the train as it leaves', [m && m.dropped.label, m && iso(m.dropped.born.t), m && iso(m.t), tr.stats.advance], ['9J38', '12:52:53', '13:13:43', 1]);
+}
+
+console.log('\n-- 1E04 26 Nov: described into TB 0108 ahead of itself; 2J06 starts there after it (ticket 29 (a))');
+{
+  const tr = replay('advance-ahead-1E04-2026-11-26.jsonl', { areas: ['TB'], routes: yapton });
+  const B = tr.canon('TB:0108');
+  const into = moveOf(tr, ev => ev.to === B && ev.entry.label === '1E04'), out = moveOf(tr, ev => ev.from === B && iso(ev.t) === '06:38:49');
+  check('1E04 leaves 0108 at 06:38:49 with its whole path (from before 0150), not as a new train born at 0108',
+    [!!into && !!out && out.entry.id === into.entry.id, out && out.entry.born.key !== B, out && keys(out.entry).includes(tr.canon('TB:0150'))], [true, true, true]);
+  const j = tr.events.find(ev => ev.type === 'train' && ev.entry.label === '2J06');
+  check('2J06 is a new train: described at 0108 at 06:44:39, a train from its step at 06:51:19, none of 1E04\'s path',
+    [j && j.entry.born.kind, j && j.entry.born.key === B, j && iso(j.entry.born.t), j && iso(j.t), j && j.entry.labels, j && keys(j.entry).includes(tr.canon('TB:0120'))],
+    ['interpose', true, '06:44:39', '06:51:19', ['2J06'], false]);
+}
+
+console.log('\n-- 5W01 28 Nov: described into TB 0273 ahead; steps in 02:39:00, cancelled 02:47:43 (ticket 29 (a), a cancel)');
+{
+  const tr = replay('advance-ahead-cancel-5W01-2026-11-28.jsonl', { areas: ['TB'], routes: yapton });
+  const into = moveOf(tr, ev => ev.to === tr.canon('TB:0273'));
+  tr.tick(Date.parse('2026-11-28T02:48:00Z'));           // the cancel's wait for a hand-over runs out
+  const g = tr.events.find(ev => ev.type === 'gone' && ev.reason === 'cancelled');
+  check('the cancel takes the train away, and nothing is left in 0273 (the old rule left it standing 6 h)',
+    [!!into && !!g && g.entry.id === into.entry.id, tr.at('TB:0273').map(e => e.label)], [true, []]);
+}
+
 fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });   // macOS: rm -r can race its own deletes (ENOTEMPTY, 24 Nov)
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
