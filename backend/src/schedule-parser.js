@@ -273,6 +273,8 @@ function noteRank(rankByUid, uid, stp) {
 // starts from the same winners — a lower-ranked update record must not resurrect a train the
 // base already withdrew. A Symbol key, so it is invisible to Object.keys/entries over results.
 const STP_RANKS = Symbol('stpRankByUid');
+// The London date a parse (and any overlay laid over it) is for: its undated entries count from it. A Symbol key too.
+const PARSE_DAY = Symbol('parseDay');
 
 // Collect a uid-keyed map into per-crossing results, keeping only each train's winning version.
 // `withdrawn` receives one item per dropped traversal. Cancellations and buses/ships are dropped
@@ -702,6 +704,7 @@ async function parseScheduleFile(filePath, crossingsConfig) {
     withdrawnCount: withdrawn.length, withdrawn
   };
   Object.defineProperty(results, STP_RANKS, { value: stpRankByUid });
+  Object.defineProperty(results, PARSE_DAY, { value: day });
   return results;
 }
 
@@ -735,11 +738,29 @@ function getLastParseStats() {
 // The base is never mutated and a fresh result is returned, so re-applying the
 // (latest) update each hour is idempotent from a clean baseline.
 async function applyUpdateExtract(updateFilePath, crossingsConfig, baseByCrossing) {
+  const ov = overlayOn(crossingsConfig, baseByCrossing);
+  await streamScheduleRecords(updateFilePath, sched => ov.add(sched));
+  return ov.finish();
+}
+
+// The same overlay from records already in memory (JsonScheduleV1 shape): short-notice timetables (VSTP, src/vstp.js;
+// Yapton ticket 26, part 2), laid over the day's CIF by the same STP rules. opts.vstp marks the entries they make
+// (`vstp: true`) and keeps the summary lines out of the journal (the caller logs one); opts.label names them.
+function applyScheduleRecords(records, crossingsConfig, baseByCrossing, opts = {}) {
+  const ov = overlayOn(crossingsConfig, baseByCrossing, opts);
+  for (const sched of records || []) ov.add(sched);
+  return ov.finish();
+}
+
+// The overlay itself: add(record) for each record, then finish() -> { trains, stats }. The result carries the ranks it
+// decided by (STP_RANKS), so another overlay can be laid over it (VSTP over the update over the full).
+function overlayOn(crossingsConfig, baseByCrossing, opts = {}) {
   const stats = {
     records: 0, cancelled: 0, overlays: 0, deletes: 0, deleteUids: [], cancelledIds: [],
     replaced: 0, replacedIds: []
   };
   const crossingIds = Object.keys(crossingsConfig);
+  const label = opts.label || (opts.vstp ? 'VSTP' : 'CIF update');
 
   // Rebuild the uid-keyed map from the base predictions (these are already only
   // each train's winning version). Clone so the caller's base array is never mutated.
@@ -761,9 +782,11 @@ async function applyUpdateExtract(updateFilePath, crossingsConfig, baseByCrossin
       noteRank(rankByUid, dayKey(t.uid, t.serviceDate), t.stp || 'P');
     }
   }
-  const day = londonDateStamp(), next = nextDayOf(day);
+  // The day the records are judged for: today (the update extract, as before), or the base's own day (opts.day: VSTP,
+  // laid over the day's timetable at any hour, after midnight too, judged for the day that timetable is for).
+  const day = opts.day || londonDateStamp(), next = nextDayOf(day);
 
-  await streamScheduleRecords(updateFilePath, (sched) => {
+  function add(sched) {
     if (!sched || !sched.CIF_train_uid) return;
     stats.records++;
     const uid = sched.CIF_train_uid;
@@ -795,50 +818,60 @@ async function applyUpdateExtract(updateFilePath, crossingsConfig, baseByCrossin
     for (const crossingId of crossingIds) {
       const entries = buildCrossingEntries(fields, locations, crossingsConfig[crossingId]);
       if (!entries.length) continue;
+      if (opts.vstp) for (const e of entries) e.vstp = true;
       if (onDay) { mergeByStp(schedulesByUid, `${crossingId}|${uid}`, entries); didOverlay = true; }
       const early = onNext ? earlyOf(entries, next) : [];
       if (early.length) { mergeByStp(schedulesByUid, `${crossingId}|${dayKey(uid, next)}`, early); didOverlay = true; }
     }
     if (didOverlay) stats.overlays++;
-  });
-
-  // Rebuild per-crossing results by the full parse's rule, sorted by time.
-  const results = {};
-  for (const id of crossingIds) results[id] = [];
-  const withdrawn = [];
-  collectWinners(schedulesByUid, rankByUid, results, withdrawn);
-  for (const id of crossingIds) {
-    results[id].sort((a, b) => a.estimatedCrossingMins - b.estimatedCrossingMins);
   }
 
-  // Report only what the BASE predicted and the update took away. A lower-ranked update record
-  // that lost to the base's winner was never shown, so dropping it again withdraws nothing.
-  // `cancelled` / `replaced` count trains (uids); the *Ids lists have one item per traversal.
-  const inBase = new Set();
-  for (const [crossingId, trains] of Object.entries(baseByCrossing || {})) {
-    for (const t of trains) if (t && t.uid) inBase.add(`${crossingId}|${dayKey(t.uid, t.serviceDate)}`);
-  }
-  withdrawn.splice(0, withdrawn.length, ...withdrawn.filter(w => inBase.has(`${w.crossingId}|${dayKey(w.uid, w.serviceDate)}`)));
-  const cancelledUids = new Set(), replacedUids = new Set();
-  for (const w of withdrawn) {
-    const item = { uid: w.uid, crossingId: w.crossingId, headcode: w.headcode, estimatedCrossingTime: w.estimatedCrossingTime };
-    if (w.by === 'cancelled') { stats.cancelledIds.push(item); cancelledUids.add(w.uid); }
-    else { stats.replacedIds.push(item); replacedUids.add(w.uid); }
-  }
-  stats.cancelled = cancelledUids.size;
-  stats.replaced = replacedUids.size;
+  function finish() {
+    // Rebuild per-crossing results by the full parse's rule, sorted by time.
+    const results = {};
+    for (const id of crossingIds) results[id] = [];
+    const withdrawn = [];
+    collectWinners(schedulesByUid, rankByUid, results, withdrawn);
+    for (const id of crossingIds) {
+      results[id].sort((a, b) => a.estimatedCrossingMins - b.estimatedCrossingMins);
+    }
 
-  // Passive confirmation: one greppable line whenever the update withdraws a train,
-  // naming them so the live behaviour can be eyeballed in the logs.
-  if (withdrawn.length) {
-    console.log(`CIF update: withdrew ${withdrawn.length} traversal(s) from update extract — ${describeWithdrawn(withdrawn)}`);
+    // Report only what the BASE predicted and the update took away. A lower-ranked update record
+    // that lost to the base's winner was never shown, so dropping it again withdraws nothing.
+    // `cancelled` / `replaced` count trains (uids); the *Ids lists have one item per traversal.
+    const inBase = new Set();
+    for (const [crossingId, trains] of Object.entries(baseByCrossing || {})) {
+      for (const t of trains) if (t && t.uid) inBase.add(`${crossingId}|${dayKey(t.uid, t.serviceDate)}`);
+    }
+    withdrawn.splice(0, withdrawn.length, ...withdrawn.filter(w => inBase.has(`${w.crossingId}|${dayKey(w.uid, w.serviceDate)}`)));
+    const cancelledUids = new Set(), replacedUids = new Set();
+    for (const w of withdrawn) {
+      const item = { uid: w.uid, crossingId: w.crossingId, headcode: w.headcode, estimatedCrossingTime: w.estimatedCrossingTime };
+      if (w.by === 'cancelled') { stats.cancelledIds.push(item); cancelledUids.add(w.uid); }
+      else { stats.replacedIds.push(item); replacedUids.add(w.uid); }
+    }
+    stats.cancelled = cancelledUids.size;
+    stats.replaced = replacedUids.size;
+    stats.withdrawnText = withdrawn.length ? describeWithdrawn(withdrawn) : '';
+
+    // Passive confirmation: one greppable line whenever the update withdraws a train,
+    // naming them so the live behaviour can be eyeballed in the logs.
+    if (!opts.vstp) {
+      if (withdrawn.length) {
+        console.log(`${label}: withdrew ${withdrawn.length} traversal(s) from update extract — ${stats.withdrawnText}`);
+      }
+      console.log(`${label} applied: ${stats.cancelled} cancellation(s), ${stats.replaced} replaced by a non-crossing version, ${stats.overlays} overlay(s), ${stats.deletes} delete(s) over ${stats.records} update record(s)`);
+    }
+    Object.defineProperty(results, STP_RANKS, { value: rankByUid });
+    Object.defineProperty(results, PARSE_DAY, { value: day });
+    return { trains: results, stats };
   }
-  console.log(`CIF update applied: ${stats.cancelled} cancellation(s), ${stats.replaced} replaced by a non-crossing version, ${stats.overlays} overlay(s), ${stats.deletes} delete(s) over ${stats.records} update record(s)`);
-  return { trains: results, stats };
+
+  return { add, finish };
 }
 
 module.exports = {
-  parseScheduleFile, applyUpdateExtract, getLastParseStats,
+  parseScheduleFile, applyUpdateExtract, applyScheduleRecords, getLastParseStats,
   cifTimeToMins, minsToTimeStr,
-  analyseRoute, estimateCrossingTime, STP_RANKS, stationFor, timetableFacts, isActiveOn, NEXT_DAY_BEFORE_MINS
+  analyseRoute, estimateCrossingTime, STP_RANKS, PARSE_DAY, stationFor, timetableFacts, isActiveOn, NEXT_DAY_BEFORE_MINS
 };

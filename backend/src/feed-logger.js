@@ -53,6 +53,9 @@ const FEEDS = {
 
 let stompit = null;
 let logRoot = LOG_ROOT;
+// Readers of a feed's messages (start({ on: { vstp: fn } })): VSTP is read by berth-first engines since Yapton ticket 26
+// part 2 (src/vstp.js). Called after the message is logged; a reader's fault is caught and costs nothing else.
+let readers = {};
 // key -> { client, retry: { timer, dueAt } | null, attempt: { startedAt } | null, attempts, lastMessageAt, startedAt,
 //         received, written, forced }. While disconnected: one retry waiting OR one attempt in flight, never more.
 const state = {};
@@ -83,6 +86,12 @@ function record(key, body, now = new Date()) {
     fs.appendFileSync(fileFor(key, londonDateStamp(now)), lines.join('\n') + '\n');
     st.written += lines.length;
   } catch (e) { console.error(`${key} feed: write failed: ${e.message}`); }
+  const read = readers[key];
+  if (read) {
+    for (const l of lines) {
+      try { const r = JSON.parse(l); if (r.msg) read(r.msg); } catch (e) { console.error(`${key} feed: reader failed: ${e.message}`); }
+    }
+  }
 }
 
 function dropClient(key) {
@@ -258,7 +267,8 @@ function msUntilNext0320Local() {
   return target - now;
 }
 
-function start() {
+function start({ on = {} } = {}) {
+  readers = on || {};
   const now = Date.now();
   for (const key of Object.keys(FEEDS)) {
     state[key] = freshState(now);
@@ -291,9 +301,10 @@ function feedHealth(now = Date.now()) {
 }
 
 module.exports = {
-  start, rotate, feedHealth, FEEDS, KEEP_DAYS,
+  start, rotate, feedHealth, FEEDS, KEEP_DAYS, logDir: dirFor,
   _linesFor: linesFor,
   _setLogRootForTest(dir) { logRoot = dir; },
+  _setReadersForTest(on) { readers = on || {}; },
   _initStateForTest(key) { state[key] = freshState(Date.now()); },
   _recordForTest: record,
   // The 9-11 Dec retry test (test/feed-retry.test.js) drives connect() and the watchdog against a fake broker.
