@@ -14,6 +14,7 @@
 //      Angmering 08:08½ and Ford 08:16: the area is made from the day's crossing trains, and it puts Angmering in it.) It ran ~2 h early: A029, A031, past the last junction into A007
 //      04:42:10 and Ford's westbound platform BH71 04:43:20, reversed 04:46:52. Before: Closing soon from 04:42:10, no
 //      barrier (one of the two false warnings left after ticket 28).
+//   C. 6U88 with the night before (added 7 Dec, after the full replay still warned for it): see the case below.
 //   B. 1C13, Sun 29 Nov: Sunday's 1C13 (C82523) terminates at Barnham; Saturday's (C82522) and Monday's (C82521) cross
 //      Yapton eastbound. First seen 07:16: Sunday's entry alone speaks for it -> off. Had it first appeared before 04:00,
 //      Saturday's would count too -> not off.
@@ -62,7 +63,7 @@ async function run(cif, parseAt, fixture, from, to, look) {
   quiet(() => e.updateScheduleTrains(JSON.parse(JSON.stringify(parsed.yapton)), JSON.parse(JSON.stringify(days))));
   const frames = framesFromLines(fs.readFileSync(path.join(FIX, fixture), 'utf8').split('\n').filter(Boolean).slice(1).map(JSON.parse));
   current = e;
-  const day = parseAt.slice(0, 10), at = s => RealDate.parse(`${day}T${s}Z`);
+  const day = parseAt.slice(0, 10), at = s => RealDate.parse(s.includes('T') ? s : `${day}T${s}Z`);
   let last = at(from) - 30e3, i = 0;
   for (let t = at(from); t <= at(to); t += 1000) {
     while (last + 30e3 <= t) { last += 30e3; NOW = last; for (const a of routes.areas) quiet(() => e.recordTdHeartbeat({ area: a, ts: new RealDate(last).toISOString(), event: 'CT' })); }
@@ -103,6 +104,28 @@ async function run(cif, parseAt, fixture, from, to, look) {
     check('first seen 07:16 on Sunday: off (never possible, never timed)', [...states], ['off']);
     const first = ms => goesElsewhere(days, ['1C13'], 'up', RealDate.parse(ms));
     check('...had it first appeared at 03:30, Saturday\'s crossing entry would count: not off', [first('2026-11-29T07:16:15Z'), first('2026-11-29T03:30:00Z')], [true, false]);
+  }
+
+  console.log('\nC. 6U88 again, with the night before (the full replay, 7 Dec, still warned for it at 04:42): 2S93 crosses east\n' +
+    '   21 Nov 23:20 and stands in Littlehampton\'s platform; 6U88 runs into it 00:57 and the tracker takes them for one train,\n' +
+    '   first seen 21 Nov 23:25 going west. "On the day" = every day it has been running on, first seen to now: 21 Nov (no\n' +
+    '   6U88 entry) AND 22 Nov (two, elsewhere) -> off. (Here only the two trains\' messages: 6U88 is lost after 01:29.)');
+  {
+    const before = new Set(), after = new Set(), since = new Set();
+    await run('cif-step1-2026-11-22.json', '2026-11-22T04:00:00Z', 'td-step1-6U88-2S93-2026-11-21-22.jsonl', '2026-11-21T23:00:00Z', '2026-11-22T01:29:30Z', (hms, e) => {
+      for (const v of (e.view || []).filter(x => x.label === '6U88' && x.dir === 'down')) {
+        const merged = v.entry && v.entry.dirSince && v.entry.dirSince.down < RealDate.parse('2026-11-22T00:00:00Z');
+        (merged ? after : before).add(v.state);
+        if (merged) since.add(new RealDate(v.entry.dirSince.down).toISOString().slice(0, 19));
+      }
+    });
+    check('first seen 00:23 (22 Nov): off (reversing at A033 00:52 aside); after the 00:57 merge, first seen = 2S93\'s, 21 Nov 23:25:50',
+      [[...before].sort(), [...since]], [['off', 'reversing'], ['2026-11-21T23:25:50']]);
+    check('...and still off after it (FL32, A036, A034, LA 0025-0039)', [...after], ['off']);
+    const facts = { days: { '2026-11-21': { cross: {}, else: {} }, '2026-11-22': { cross: {}, else: { '6U88': 2 } } } };
+    const first = RealDate.parse('2026-11-21T23:26:35Z');
+    check('goesElsewhere: at 04:42 on 22 Nov both days count -> true; asked on 21 Nov itself only that day -> false',
+      [goesElsewhere(facts, ['6U88'], 'down', first, RealDate.parse('2026-11-22T04:42:10Z')), goesElsewhere(facts, ['6U88'], 'down', first, first + 60e3)], [true, false]);
   }
 
   console.log(`\n${pass} passed, ${fail} failed`);
