@@ -74,7 +74,7 @@
   const before = (D, list, cut) => list.filter(ci => D.closures[ci][0] < cut);
 
   // The berth ladder. o: { mode, target (berth position: trigger or barrier-up berth), add (offset or lag),
-  // canTime(pos), grey(pos) (optional: shown, not used) }. Rows (`stay`: the usual seconds in the berth, from the same
+  // canTime(pos) }. Rows (`stay`: the usual seconds in the berth, from the same
   // trains as its timing): every berth the app can time trains in from which a
   // population reached the target; each with its timing (seconds to the target), where it came from, the check, and how
   // this group's closures on the last WINDOW_DAYS would have been predicted from it. A train counts from its first strike
@@ -179,7 +179,7 @@
       const route = source && o.routes !== false ? routeSplit(b, source) : null;
       let fromDown = null;
       if (downChain) { const [ds, dx] = pickSource(MIN_TRAINS, downChain.map(([name, m]) => [name, m.get(b)])); if (ds) fromDown = { ...quart(dx), source: ds }; }
-      rows.push({ b, nGroup: (G.get(b) || []).length, source, n: st ? st.n : 0, secs: st ? st.med : null, p25: st ? st.p25 : null, p75: st ? st.p75 : null, stay, check, grey: !!(o.grey && o.grey(b)), route, fromDown });
+      rows.push({ b, nGroup: (G.get(b) || []).length, source, n: st ? st.n : 0, secs: st ? st.med : null, p25: st ? st.p25 : null, p75: st ? st.p75 : null, stay, check, route, fromDown });
     }
     const timing = new Map(rows.filter(r => r.secs != null).map(r => [r.b, r])), errs = new Map(), trig = [];
     // the timing a train is given from berth b: its route's, where the berth has one and its timetable says which
