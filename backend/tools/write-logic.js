@@ -31,8 +31,8 @@
  *   timings.to       the berth they are measured to: the group's trigger (barrier down) or barrier-up berth
  *   timings.berths   { berth id: [seconds straight from entering it to `to`, the usual seconds spent in it] } — every
  *                    berth the app can time a train in from which the group's trains (or, too few, the type's, then all
- *                    trains') reached `to`; no-timetable trains' berths before the last junction are left out (greyed
- *                    in the tool); a third item where the timetable says which way a train goes at a junction
+ *                    trains') reached `to`, worked out the same for every type (no-timetable trains' too, before the last
+ *                    junction as anywhere: ticket 26 times them there); a third item where the timetable says which way a train goes at a junction
  *                    ahead: { fact: "calls:<TIPLOC>", yes: [seconds, stay], no: [seconds, stay] } (the app takes the side
  *                    its timetable entry says; no entry: the first two); barrier up, also { down: seconds from the
  *                    barrier starting down to the clear step, for a train in this berth at that moment }
@@ -122,30 +122,27 @@ function membership(D, CX, sp, all) {
 }
 
 // Berths the app can time trains in on direction di (on its learned routes, or the clear step's), as the tool reads them
-// (rules.js canTime: the data file's onRoute); and, for trains with no timetable entry, the berths before every route's
-// last junction (the tool greys them: the app does not time such trains there, ticket 06).
+// (rules.js canTime: the data file's onRoute). The same for every type: trains with no timetable entry are timed from
+// any berth outside the last junction where their past runs or their type's share say they cross (ticket 26), so their
+// berths before it are no longer left out (the tool's grey, retired 7 Dec).
 function berthTests(D, di) {
   const d = D.dirs[di], on = d.onRoute || null, ct = D.berths.indexOf(d.clear.to);
   const canTime = b => !on || Object.prototype.hasOwnProperty.call(on, D.berths[b]) || b === ct;
-  const beforeJunction = b => { const key = D.berths[b]; let n = 0, before = 0;
-    for (const r of d.routes || []) { const i = r.berths.indexOf(key); if (i < 0 || !r.lastJunction) continue; n++; if (i < r.berths.indexOf(r.lastJunction)) before++; }
-    return n > 0 && before === n; };
-  return { canTime, beforeJunction };
+  return { canTime };
 }
 
 // One group's timings (see the header), or null when its settings aren't locked or name a berth the data doesn't have.
-function timingsFor(D, { di, ti, type, mode, inGroup, skip, set }) {
+function timingsFor(D, { di, ti, mode, inGroup, skip, set }) {
   const lk = set.locked || {}, tgt = mode === 'close' ? set.close : set.open;
   if (!(mode === 'close' ? lk.close && lk.lead && tgt && set.lead != null : lk.open && tgt && tgt.lag != null)) return null;
   const T = D.berths.indexOf(tgt.berth); if (T < 0) return null;
-  const add = mode === 'close' ? tgt.offset : tgt.lag, { canTime, beforeJunction } = berthTests(D, di);
+  const add = mode === 'close' ? tgt.offset : tgt.lag, { canTime } = berthTests(D, di);
   const pops = TM.populations(D, { dirIdx: di, typeIdx: ti, mode, inGroup, skip });
-  const grey = type === 'none' && mode === 'close' ? beforeJunction : null;
-  const L = TM.berthLadder(D, pops, { mode, target: T, add, canTime, grey });
+  const L = TM.berthLadder(D, pops, { mode, target: T, add, canTime });
   const berths = {}, sources = {};
   let routes = 0;
   for (const r of L.rows) {
-    if (r.secs == null || r.grey) continue;
+    if (r.secs == null) continue;
     berths[D.berths[r.b]] = [r.secs, r.stay != null ? r.stay : 0];
     // where the timetable says which way it goes at a junction ahead: each way's timing (ticket 17, Rich 5 Dec)
     // and (barrier up) for a train in the berth when the barrier started down, the seconds from then to the clear step
@@ -201,7 +198,7 @@ function buildBlock({ saved, D, CX, holidays }) {
       for (const [mode, sk, gk, name] of [['close', 'split', 'groups', 'down'], ['open', 'openSplit', 'openGroups', 'up']]) {
         const sp = n[sk], gs = n[gk];
         if (!sp || !gs) {
-          const tm = timingsFor(D, { di, ti, type, mode, inGroup: null, skip, set: n });
+          const tm = timingsFor(D, { di, ti, mode, inGroup: null, skip, set: n });
           if (tm) (T.timings || (T.timings = {}))[name] = tm;
           continue;
         }
@@ -212,7 +209,7 @@ function buildBlock({ saved, D, CX, holidays }) {
           if (!v) { problems.push(`${where} ${name}: group ${g} has no settings`); continue; }
           if (mode === 'close' ? !(glk.close && glk.lead) : !glk.open) problems.push(`${where} ${name}: group ${g} is not locked`);
           groups[g] = mode === 'close' ? { close: v.close, lead: v.lead, trains: sizes[g] || 0 } : { open: v.open, trains: sizes[g] || 0 };
-          const tm = timingsFor(D, { di, ti, type, mode, inGroup: (c, ci) => of.get(ci) === g, skip, set: v });
+          const tm = timingsFor(D, { di, ti, mode, inGroup: (c, ci) => of.get(ci) === g, skip, set: v });
           if (tm) groups[g].timings = tm;
         }
         if (F.berthPos(D, sp.atBerth) == null) problems.push(`${where} ${name}: the split's berth ${sp.atBerth} is not in the data file`);
