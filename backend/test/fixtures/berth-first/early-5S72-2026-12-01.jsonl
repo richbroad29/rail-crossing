@@ -1,0 +1,17 @@
+{"note":"National log 1 Dec 00:25-00:43, every message for 5S72 in Yapton's areas. ECS Littlehampton 00:33 - Barnham (timetable C12812, STP O 1-4 Dec, Tue-Fri: Ford 00:37½, Barnham 00:41), booked across Yapton westbound ~00:39 on the 1 Dec service day, so it is in the 1 Dec timetable, which the app loads only at 04:00 on 1 Dec. A036 00:34:31, A034 00:36:39, A009 00:37:51, BH71 00:38:32, BH73 00:39:22, crosses BH73>BH75 00:40:16."}
+{"rx":"2026-12-01T00:34:31.302Z","type":"CA_MSG","msg_type":"CA","area_id":"LA","time":"1796085270000","from":"FL30","to":"A036","descr":"5S72"}
+{"rx":"2026-12-01T00:34:31.816Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1796085271000","from":"FL30","to":"A036","descr":"5S72"}
+{"rx":"2026-12-01T00:36:39.252Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1796085398000","from":"A036","to":"A034","descr":"5S72"}
+{"rx":"2026-12-01T00:36:39.252Z","type":"CA_MSG","msg_type":"CA","area_id":"LA","time":"1796085399000","from":"A036","to":"A034","descr":"5S72"}
+{"rx":"2026-12-01T00:37:13.352Z","type":"CC_MSG","msg_type":"CC","area_id":"BM","time":"1796085433000","to":"TNEW","descr":"5S72"}
+{"rx":"2026-12-01T00:37:13.837Z","type":"CC_MSG","msg_type":"CC","area_id":"BM","time":"1796085433000","to":"TTMP","descr":"5S72"}
+{"rx":"2026-12-01T00:37:13.837Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1796085433000","from":"TTMP","to":"ARAP","descr":"5S72"}
+{"rx":"2026-12-01T00:37:51.894Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1796085471000","from":"A034","to":"A009","descr":"5S72"}
+{"rx":"2026-12-01T00:37:52.603Z","type":"CA_MSG","msg_type":"CA","area_id":"LA","time":"1796085471000","from":"A034","to":"A009","descr":"5S72"}
+{"rx":"2026-12-01T00:38:32.728Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1796085512000","from":"A009","to":"BH71","descr":"5S72"}
+{"rx":"2026-12-01T00:38:32.728Z","type":"CB_MSG","msg_type":"CB","area_id":"BM","time":"1796085512000","from":"TNEW","descr":"5S72"}
+{"rx":"2026-12-01T00:38:32.728Z","type":"CA_MSG","msg_type":"CA","area_id":"LA","time":"1796085512000","from":"A009","to":"BH71","descr":"5S72"}
+{"rx":"2026-12-01T00:38:32.728Z","type":"CB_MSG","msg_type":"CB","area_id":"BM","time":"1796085512000","from":"ARAP","descr":"5S72"}
+{"rx":"2026-12-01T00:39:22.820Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1796085562000","from":"BH71","to":"BH73","descr":"5S72"}
+{"rx":"2026-12-01T00:40:16.947Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1796085616000","from":"BH73","to":"BH75","descr":"5S72"}
+{"rx":"2026-12-01T00:41:32.791Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1796085692000","from":"BH75","to":"BH39","descr":"5S72"}

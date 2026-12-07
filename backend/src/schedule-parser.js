@@ -4,7 +4,7 @@ const zlib = require('zlib');
 const readline = require('readline');
 const path = require('path');
 const logger = require('./logger');
-const { londonMinsToDate, londonDateStamp } = require('./time-utils');
+const { londonMinsToDate, londonDateStamp, shiftDateStamp } = require('./time-utils');
 const { trainTypeOf } = require('./train-type');
 const { resolveTiploc } = require('./corpus-fetcher');
 
@@ -39,18 +39,32 @@ function runsOnDay(daysStr, dayOfWeek) {
   return daysStr[dayOfWeek] === '1';
 }
 
-// Check if today is within the schedule's date range
-function isActiveToday(schedule) {
-  const today = londonDateStamp();
+// Check if a London date ("YYYY-MM-DD", default today) is within the schedule's date range and days
+function isActiveOn(schedule, day) {
   const start = schedule.schedule_start_date?.slice(0, 10);
   const end = schedule.schedule_end_date?.slice(0, 10);
-  if (start && today < start) return false;
-  if (end && today > end) return false;
-  // Day of week from London's today date — avoids wrong day during BST 00:00–01:00
-  const jsDay = new Date(today + 'T00:00:00Z').getUTCDay(); // 0=Sun
+  if (start && day < start) return false;
+  if (end && day > end) return false;
+  // Day of week from the London date — avoids wrong day during BST 00:00–01:00
+  const jsDay = new Date(day + 'T00:00:00Z').getUTCDay(); // 0=Sun
   const cifDay = jsDay === 0 ? 6 : jsDay - 1; // Convert to CIF Mon=0
   return runsOnDay(schedule.schedule_days_runs, cifDay);
 }
+function isActiveToday(schedule) { return isActiveOn(schedule, londonDateStamp()); }
+
+// THE NEXT DAY'S EARLY TRAINS (Yapton ticket 26, part 1). The app parses a day's timetable at its 04:00 refresh, so a
+// day's trains booked to cross between 00:00 and 04:00 were in no timetable it held: the day before's parse has only
+// the day before's trains (22 crossed Yapton unlinked in 15 days; ~7 a night at Portslade). So each parse also keeps
+// the NEXT day's entries booked to cross before NEXT_DAY_BEFORE_MINS, by that day's own STP winners (a train running
+// tonight can be cancelled tomorrow: 5C01, Mon 30 Nov / 1 Dec), each stamped with `serviceDate` = that day. They are
+// the only entries the parser dates; a day's own entries are dated by the engine that loads them. Until 04:30 rather
+// than 04:00: the next load is parsed from 04:00 and takes a few minutes, and must not leave a gap.
+// Only berth-first engines read them (engines.js): the classic engine maps every entry's minutes to today's date, so
+// after midnight it already reads the day before's list as today's and would count them twice.
+const NEXT_DAY_BEFORE_MINS = 4 * 60 + 30;
+const nextDayOf = day => shiftDateStamp(day, 1);
+// A uid's key for STP ranks and the schedule map: the uid alone for the parse day, uid|day for the next day's.
+const dayKey = (uid, serviceDate) => (serviceDate ? `${uid}|${serviceDate}` : uid);
 
 // A backward jump in the wall clock larger than this (minutes) means the
 // service crossed midnight, not that timing points are out of order.
@@ -268,11 +282,11 @@ function collectWinners(schedulesByUid, rankByUid, results, withdrawn) {
   for (const [key, entries] of schedulesByUid) {
     const crossingId = key.split('|')[0];
     if (!results[crossingId]) continue;
-    const best = rankByUid.get(entries[0].uid);
+    const best = rankByUid.get(dayKey(entries[0].uid, entries[0].serviceDate));
     if (best !== undefined && stpRank(entries[0].stp) < best) {
       for (const e of entries) {
         withdrawn.push({
-          crossingId, uid: e.uid, headcode: e.headcode || null,
+          crossingId, uid: e.uid, headcode: e.headcode || null, ...(e.serviceDate ? { serviceDate: e.serviceDate } : {}),
           direction: e.direction, estimatedCrossingTime: e.estimatedCrossingTime || null,
           by: best === STP_PRIORITY.C ? 'cancelled' : 'replaced'
         });
@@ -290,7 +304,7 @@ function collectWinners(schedulesByUid, rankByUid, results, withdrawn) {
 function describeWithdrawn(withdrawn) {
   const CAP = 40;
   const parts = withdrawn.slice(0, CAP).map(w =>
-    `${w.headcode || w.uid} (${w.crossingId} ${w.direction || '?'} ~${w.estimatedCrossingTime || '?'}, ${w.by})`);
+    `${w.headcode || w.uid} (${w.crossingId} ${w.direction || '?'} ~${w.estimatedCrossingTime || '?'}${w.serviceDate ? ` on ${w.serviceDate}` : ''}, ${w.by})`);
   if (withdrawn.length > CAP) parts.push(`+${withdrawn.length - CAP} more`);
   return parts.join(', ');
 }
@@ -479,6 +493,11 @@ function mergeByStp(schedulesByUid, key, entries) {
   }
 }
 
+// The next day's entries of a schedule that cross before NEXT_DAY_BEFORE_MINS, dated that day (copies).
+function earlyOf(entries, serviceDate) {
+  return entries.filter(e => e.estimatedCrossingMins < NEXT_DAY_BEFORE_MINS).map(e => ({ ...e, serviceDate }));
+}
+
 // Stream a CIF JSON file line-by-line (gzip-aware) and invoke onRecord(sched,
 // obj) for each line: `sched` is obj.JsonScheduleV1 when present, else null
 // (so callers can also see TIPLOC/association records). Returns the line count.
@@ -515,6 +534,8 @@ async function parseScheduleFile(filePath, crossingsConfig) {
   const stpRankByUid = new Map();
 
   let scheduleCount = 0;
+  // The day this parse is for, and the next day, whose trains booked before NEXT_DAY_BEFORE_MINS it keeps too.
+  const day = londonDateStamp(), next = nextDayOf(day);
 
   // FINDING (Fix 4) — CR / TI / TA records are counted, not applied.
   //
@@ -562,10 +583,12 @@ async function parseScheduleFile(filePath, crossingsConfig) {
     // The full snapshot carries Create records only. Overlays AND cancellations are Create
     // records with a non-P stp; a cancellation has a segment but no locations.
     if (sched.transaction_type !== 'Create') return;
-    if (!isActiveToday(sched)) return;
+    const onDay = isActiveOn(sched, day), onNext = isActiveOn(sched, next);
+    if (!onDay && !onNext) return;
 
-    // Before the location checks below, which a cancellation never passes (see noteRank).
-    noteRank(stpRankByUid, sched.CIF_train_uid, sched.CIF_stp_indicator || 'P');
+    // Before the location checks below, which a cancellation never passes (see noteRank). Each day its own winners.
+    if (onDay) noteRank(stpRankByUid, sched.CIF_train_uid, sched.CIF_stp_indicator || 'P');
+    if (onNext) noteRank(stpRankByUid, dayKey(sched.CIF_train_uid, next), sched.CIF_stp_indicator || 'P');
 
     const segment = sched.schedule_segment;
     if (!segment) return;
@@ -576,17 +599,17 @@ async function parseScheduleFile(filePath, crossingsConfig) {
     // Count Change-en-Route locations (visibility only — see FINDING above).
     let crHere = 0;
     for (const loc of locations) if (loc.location_type === 'CR') crHere++;
-    skipped.crLocations += crHere;
+    if (onDay) skipped.crLocations += crHere;
 
     const fields = extractTrainFields(sched);
 
     // Check each crossing
     let traversed = false;
     for (const [crossingId, crossingCfg] of Object.entries(crossingsConfig)) {
-      const entries = buildCrossingEntries(fields, locations, crossingCfg, ambiguous);
+      const entries = buildCrossingEntries(fields, locations, crossingCfg, onDay ? ambiguous : null);
       if (!entries.length) continue;
-      traversed = true;
-      mergeByStp(schedulesByUid, `${crossingId}|${fields.uid}`, entries);
+      if (onDay) { traversed = true; mergeByStp(schedulesByUid, `${crossingId}|${fields.uid}`, entries); }
+      if (onNext) mergeByStp(schedulesByUid, `${crossingId}|${dayKey(fields.uid, next)}`, earlyOf(entries, next));
     }
     if (traversed && crHere) skipped.crOnTraversing += crHere;
   });
@@ -601,8 +624,9 @@ async function parseScheduleFile(filePath, crossingsConfig) {
   for (const [crossingId, trains] of Object.entries(results)) {
     const byUid = new Map();
     for (const t of trains) {
-      if (!byUid.has(t.uid)) byUid.set(t.uid, []);
-      byUid.get(t.uid).push(t);
+      const k = dayKey(t.uid, t.serviceDate);
+      if (!byUid.has(k)) byUid.set(k, []);
+      byUid.get(k).push(t);
     }
     for (const kept of byUid.values()) {
       if (kept.length < 2) continue;
@@ -620,11 +644,12 @@ async function parseScheduleFile(filePath, crossingsConfig) {
     logger.logSchedule(id, results[id]);
   }
 
-  console.log(`Schedule: parsed ${scheduleCount} schedules from ${lineCount} lines`);
+  console.log(`Schedule: parsed ${scheduleCount} schedules from ${lineCount} lines (for ${day}, and ${next} before ${minsToTimeStr(NEXT_DAY_BEFORE_MINS)})`);
   for (const [id, trains] of Object.entries(results)) {
     const types = {};
-    for (const t of trains) types[t.trainType] = (types[t.trainType] || 0) + 1;
-    console.log(`  ${id}: ${trains.length} trains (${JSON.stringify(types)})`);
+    let early = 0;
+    for (const t of trains) { if (t.serviceDate) { early++; continue; } types[t.trainType] = (types[t.trainType] || 0) + 1; }
+    console.log(`  ${id}: ${trains.length - early} trains (${JSON.stringify(types)}), + ${early} on ${next} before ${minsToTimeStr(NEXT_DAY_BEFORE_MINS)}`);
   }
 
   // Buses and ships that crossed a crossing's timing points and were dropped (service-kind.js).
@@ -726,15 +751,17 @@ async function applyUpdateExtract(updateFilePath, crossingsConfig, baseByCrossin
   // bring back a train the base withdrew. A base without them (a hand-built one) falls back
   // to the ranks of the entries it holds.
   const rankByUid = new Map((baseByCrossing && baseByCrossing[STP_RANKS]) || []);
+  // Each service day apart (part 1 of ticket 26: the next day's early entries carry their serviceDate).
   for (const [crossingId, trains] of Object.entries(baseByCrossing || {})) {
     for (const t of trains) {
       if (!t || !t.uid) continue;
-      const key = `${crossingId}|${t.uid}`;
+      const key = `${crossingId}|${dayKey(t.uid, t.serviceDate)}`;
       if (!schedulesByUid.has(key)) schedulesByUid.set(key, []);
       schedulesByUid.get(key).push({ ...t });
-      noteRank(rankByUid, t.uid, t.stp || 'P');
+      noteRank(rankByUid, dayKey(t.uid, t.serviceDate), t.stp || 'P');
     }
   }
+  const day = londonDateStamp(), next = nextDayOf(day);
 
   await streamScheduleRecords(updateFilePath, (sched) => {
     if (!sched || !sched.CIF_train_uid) return;
@@ -743,8 +770,9 @@ async function applyUpdateExtract(updateFilePath, crossingsConfig, baseByCrossin
     const tt = sched.transaction_type || 'Create';
     const stp = sched.CIF_stp_indicator || 'P';
 
-    // Only records effective today affect today's predictions.
-    if (!isActiveToday(sched)) return;
+    // Only records effective today (or on the next day, for its early entries) affect the predictions.
+    const onDay = isActiveOn(sched, day), onNext = isActiveOn(sched, next);
+    if (!onDay && !onNext) return;
 
     if (tt === 'Delete') {
       stats.deletes++;
@@ -752,9 +780,10 @@ async function applyUpdateExtract(updateFilePath, crossingsConfig, baseByCrossin
       return; // conservative: never remove a train on a bare Delete
     }
 
-    // Every active record competes for "the version that runs", whatever its route.
+    // Every active record competes for "the version that runs", whatever its route, on each day it runs.
     // A cancellation has nothing more to contribute: collectWinners does the removal.
-    noteRank(rankByUid, uid, stp);
+    if (onDay) noteRank(rankByUid, uid, stp);
+    if (onNext) noteRank(rankByUid, dayKey(uid, next), stp);
     if (stp === 'C') return;
 
     // N/O/P overlay carrying locations → add or replace under STP priority.
@@ -766,8 +795,9 @@ async function applyUpdateExtract(updateFilePath, crossingsConfig, baseByCrossin
     for (const crossingId of crossingIds) {
       const entries = buildCrossingEntries(fields, locations, crossingsConfig[crossingId]);
       if (!entries.length) continue;
-      mergeByStp(schedulesByUid, `${crossingId}|${uid}`, entries);
-      didOverlay = true;
+      if (onDay) { mergeByStp(schedulesByUid, `${crossingId}|${uid}`, entries); didOverlay = true; }
+      const early = onNext ? earlyOf(entries, next) : [];
+      if (early.length) { mergeByStp(schedulesByUid, `${crossingId}|${dayKey(uid, next)}`, early); didOverlay = true; }
     }
     if (didOverlay) stats.overlays++;
   });
@@ -786,9 +816,9 @@ async function applyUpdateExtract(updateFilePath, crossingsConfig, baseByCrossin
   // `cancelled` / `replaced` count trains (uids); the *Ids lists have one item per traversal.
   const inBase = new Set();
   for (const [crossingId, trains] of Object.entries(baseByCrossing || {})) {
-    for (const t of trains) if (t && t.uid) inBase.add(`${crossingId}|${t.uid}`);
+    for (const t of trains) if (t && t.uid) inBase.add(`${crossingId}|${dayKey(t.uid, t.serviceDate)}`);
   }
-  withdrawn.splice(0, withdrawn.length, ...withdrawn.filter(w => inBase.has(`${w.crossingId}|${w.uid}`)));
+  withdrawn.splice(0, withdrawn.length, ...withdrawn.filter(w => inBase.has(`${w.crossingId}|${dayKey(w.uid, w.serviceDate)}`)));
   const cancelledUids = new Set(), replacedUids = new Set();
   for (const w of withdrawn) {
     const item = { uid: w.uid, crossingId: w.crossingId, headcode: w.headcode, estimatedCrossingTime: w.estimatedCrossingTime };
@@ -810,5 +840,5 @@ async function applyUpdateExtract(updateFilePath, crossingsConfig, baseByCrossin
 module.exports = {
   parseScheduleFile, applyUpdateExtract, getLastParseStats,
   cifTimeToMins, minsToTimeStr,
-  analyseRoute, estimateCrossingTime, STP_RANKS, stationFor, timetableFacts
+  analyseRoute, estimateCrossingTime, STP_RANKS, stationFor, timetableFacts, isActiveOn, NEXT_DAY_BEFORE_MINS
 };

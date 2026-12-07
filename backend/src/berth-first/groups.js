@@ -71,7 +71,7 @@ class TrainGroups {
     const T = D.types[type];
     if (!T) return null;
     const now = ctx.now;
-    const key = `${type}|${e.path.length}|${e.key}|${e.enteredAt}|${cif ? `${cif.uid}|${cif.estimatedCrossingMins}` : ''}|${this.seq}|${v.state}`;
+    const key = `${type}|${e.path.length}|${e.key}|${e.enteredAt}|${cif ? `${cif.uid}|${cif.estimatedCrossingMins}|${cif.serviceDate || ''}` : ''}|${this.seq}|${v.state}`;
     let c = this.cache.get(v.id);
     if (c && c.key === key && now < c.until) return c.result;
     if (!c) { c = { snaps: {} }; this.cache.set(v.id, c); }
