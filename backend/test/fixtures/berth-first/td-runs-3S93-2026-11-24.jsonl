@@ -1,0 +1,13 @@
+{"note":"National log 24 Nov 11:45-12:06, every message for 3S93 in Yapton's areas (railhead treatment, booked 13:32 down / 14:03 up, runs ~2 h early every weekday: never linked). BH76 12:03:25; barrier down 12:05:12; before ticket 26 the page said Crossing clear until 3S93 was first timed at 12:05:43 (BH72)."}
+{"rx":"2026-11-24T11:46:09.985Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795520769000","from":"BH41","to":"R063","descr":"3S93"}
+{"rx":"2026-11-24T11:50:22.216Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795521021000","from":"R063","to":"RR12","descr":"3S93"}
+{"rx":"2026-11-24T11:51:13.355Z","type":"CC_MSG","msg_type":"CC","area_id":"BM","time":"1795521073000","to":"FR12","descr":"3S93"}
+{"rx":"2026-11-24T11:51:15.351Z","type":"CB_MSG","msg_type":"CB","area_id":"BM","time":"1795521075000","from":"RR12","descr":"3S93"}
+{"rx":"2026-11-24T11:52:55.332Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795521175000","from":"FR12","to":"R013","descr":"3S93"}
+{"rx":"2026-11-24T11:52:55.522Z","type":"CC_MSG","msg_type":"CC","area_id":"BM","time":"1795521175000","to":"BRAP","descr":"3S93"}
+{"rx":"2026-11-24T11:53:41.347Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795521221000","from":"R013","to":"R014","descr":"3S93"}
+{"rx":"2026-11-24T11:55:26.033Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795521325000","from":"R014","to":"BH40","descr":"3S93"}
+{"rx":"2026-11-24T11:55:26.338Z","type":"CB_MSG","msg_type":"CB","area_id":"BM","time":"1795521326000","from":"BRAP","descr":"3S93"}
+{"rx":"2026-11-24T12:03:22.523Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795521802000","from":"BH40","to":"BH76","descr":"3S93"}
+{"rx":"2026-11-24T12:04:40.073Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795521879000","from":"BH76","to":"BH74","descr":"3S93"}
+{"rx":"2026-11-24T12:05:42.465Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1795521942000","from":"BH74","to":"BH72","descr":"3S93"}

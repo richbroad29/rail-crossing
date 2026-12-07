@@ -1,8 +1,10 @@
 const fs = require('fs');
 const path = require('path');
 const { pollCrossing } = require('./ldb-poller');
-const { parseScheduleFile, applyUpdateExtract, applyScheduleRecords, PARSE_DAY, timetableDays } = require('./schedule-parser');
+const { parseScheduleFile, applyUpdateExtract } = require('./schedule-parser');
 const { VstpStore, readVstpLogs } = require('./vstp');
+const { berthFirstTimetables } = require('./timetable-publish');
+const runLog = require('./run-log');
 const { CrossingEngines } = require('./engines');
 const { readRecentBerthEvents } = require('./berth-first/restart-log');
 const { createApi } = require('./api');
@@ -65,28 +67,17 @@ let vstpTimer = null;
 let cifByCrossing = null;
 
 // Hand each crossing's timetable to its engines: the CIF's (classic) and, for berth-first engines, the same with VSTP
-// laid over it, every entry dated with the day it counts from (an undated one is the parse's own day: a re-publish
-// after midnight, for a VSTP, must not move the day's trains to the next).
+// laid over it, every entry dated with the day it counts from (a re-publish after midnight, for a VSTP, must not move
+// the day's trains to the next), with the step 1 facts (src/timetable-publish.js).
 function publishSchedules(cif) {
   cifByCrossing = cif;
-  const day = cif[PARSE_DAY] || londonDateStamp();
-  let over = cif;
+  const bf = berthFirstTimetables(cif, READS_VSTP ? vstp.list() : [], crossingsConfig);
+  if (bf.error) console.error(bf.error);
   if (READS_VSTP && vstp.size) {
-    try {
-      const r = applyScheduleRecords(vstp.list(), crossingsConfig, cif, { vstp: true, day });
-      over = r.trains;
-      const n = Object.values(over).reduce((k, list) => k + list.filter(t => t.vstp).length, 0);
-      console.log(`VSTP: ${vstp.size} schedule(s) in force, ${n} crossing entr${n === 1 ? 'y' : 'ies'} from them` +
-        (r.stats.withdrawnText ? `; withdrew ${r.stats.withdrawnText}` : ''));
-    } catch (e) { console.error(`VSTP overlay failed (the CIF alone this time): ${e.message}`); over = cif; }
+    console.log(`VSTP: ${vstp.size} schedule(s) in force, ${bf.vstpEntries} crossing entr${bf.vstpEntries === 1 ? 'y' : 'ies'} from them` +
+      (bf.withdrawn ? `; withdrew ${bf.withdrawn}` : ''));
   }
-  // The step 1 facts (ticket 26 part 3): which headcodes cross here, and which go elsewhere in the area, each day.
-  let days = {};
-  try { days = timetableDays(over); } catch (e) { console.error(`Step 1 facts failed (unlinked trains not taken off): ${e.message}`); }
-  for (const id of Object.keys(cif)) {
-    const bf = (over[id] || []).map(t => (t && !t.serviceDate ? { ...t, serviceDate: day } : t));
-    engines.schedule(id, cif[id], { trains: bf, days: days[id] || null });
-  }
+  for (const id of Object.keys(cif)) engines.schedule(id, cif[id], bf.byCrossing[id]);
 }
 
 function onVstp(msg) {
@@ -282,6 +273,7 @@ function scheduleDailyCifRefresh() {
       baseScheduleByCrossing = trains;
       loadedFullSeq = await fullSequence(cifFetcher.latestFilePath());
       if (READS_VSTP) { const n = vstp.prune(); if (n) console.log(`VSTP: ${n} schedule(s) ended, forgotten`); }
+      for (const [, , eng] of engines.all()) if (eng.history && typeof eng.history.prune === 'function') eng.history.prune(Date.now());
       publishSchedules(trains);
       console.log(`CIF refresh: in-memory schedules updated (full timetable sequence ${loadedFullSeq == null ? 'unknown' : loadedFullSeq})`);
     } catch (err) {
@@ -408,6 +400,19 @@ async function main() {
   seedSightingsFromLog(Object.values(crossingStates));
   // A shadow too (a berth-first engine seeds its copied timing the same way), with a shadow's fault guard.
   engines.forShadows('sighting seed', sh => seedSightingsFromLog([sh]));
+  // Unlinked trains' past runs (ticket 26 part 4): each berth-first engine reads its crossing's run records of the last
+  // 120 days, and writes each run it ends to the day's run log (src/run-log.js).
+  if (Object.values(crossingsConfig).some(usesBerthFirst)) {
+    try {
+      const byCrossing = runLog.readRecent(feedLogger.logDir('runs'));
+      for (const [id, role, eng] of engines.all()) {
+        if (typeof eng.loadRunHistory !== 'function') continue;
+        const n = eng.loadRunHistory(byCrossing.get(id) || []);
+        eng.runLog = rec => runLog.append(feedLogger.logDir('runs'), rec);
+        console.log(`[${id}] ${role} berth-first: ${n} run record(s) of the last ${runLog.KEEP_DAYS} days read for unlinked trains`);
+      }
+    } catch (e) { console.error(`Run history: read failed (${e.message}) — unlinked trains start with no past runs`); }
+  }
   // Berth-first restart (design §5.12): replay the logged last hour of berth events into each berth-first engine,
   // before the feed starts, so trains on the approach are where they were. Until it has run, and until the
   // timetable is in and every area heard, a berth-first engine publishes "unavailable", never an empty list.

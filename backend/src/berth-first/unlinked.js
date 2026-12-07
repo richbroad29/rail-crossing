@@ -4,14 +4,114 @@
 //   1. its timetable on the day has an entry for its headcode that visits the crossing's area and doesn't cross here,
 //      and none that crosses here its way -> OFF: not timed, not listed (goesElsewhere, here). At every berth, inside the
 //      last junction too (6U88, 22 Nov: past it into Ford's platform, then reversed);
-//   2. else its own past runs from this berth ... (part 4);
-//   3. else its type's share ... (part 4);
+//   2. else its own PAST RUNS from this berth (same direction and headcode, earlier days, within PAST_WINDOW_MINS of the
+//      time of day; the last RECENT_DAYS if PAST_MIN_RUNS+, else every day kept if PAST_MIN_RUNS+): timed if at least
+//      CUT of them crossed - a run counts as crossed only if it crossed still carrying the headcode it had at this berth
+//      (1C52 runs to Bognor and comes back an hour later as 1C67: counted under any name, 104 of 109 trains the 7 Dec
+//      simulation timed that never crossed were that);
+//   3. else its TYPE'S SHARE at this berth (unlinked runs not taken off by step 1, from days linked against their own
+//      timetable): SHARE_MIN+ of its type, else SHARE_MIN+ of all unlinked; timed if at least CUT crossed;
 //   4. else "possible" until the last junction, as before.
-// One implementation for every crossing; the facts are the day's parse (schedule-parser timetableDays).
+// Thresholds: Rich's 50% (rule 3, 4 Dec); 3 runs, an hour, 30 days, 10 trains set by Claude and not objected to.
+// One implementation for every crossing. The facts are the day's parse (schedule-parser timetableDays); the history is
+// the engine's own run records (RunHistory), one per train and direction, written when the run ends.
 
 const LONDON_HOUR = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hour12: false });
 const LONDON_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' });
 const EARLY_HOUR = 4;   // first seen before 04:00 London: a late run of the day before's working may be what it is
+
+const F = require('../groups/facts');
+
+const PAST_WINDOW_MINS = 60, PAST_MIN_RUNS = 3, RECENT_DAYS = 30, SHARE_MIN = 10, CUT = 0.5;
+const KEEP_DAYS = 120;     // = every log's retention (retention.js): the history read at startup, and kept while running
+
+// London day number and minute of day of a moment. The offset from UTC is looked up once per UTC hour.
+const offsetCache = new Map();
+const LONDON_PARTS = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+function londonOffsetMs(ms) {
+  const h = Math.floor(ms / 3600e3);
+  let off = offsetCache.get(h);
+  if (off === undefined) {
+    const p = Object.fromEntries(LONDON_PARTS.formatToParts(new Date(h * 3600e3)).map(x => [x.type, x.value]));
+    off = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - h * 3600e3;
+    if (offsetCache.size > 5000) offsetCache.clear();
+    offsetCache.set(h, off);
+  }
+  return off;
+}
+function londonDayMin(ms) {
+  const local = ms + londonOffsetMs(ms);
+  const n = Math.floor(local / 864e5);
+  return { n, mod: Math.floor((local - n * 864e5) / 60e3) };
+}
+const circ = (a, b) => { const d = Math.abs(a - b); return Math.min(d, 1440 - d); };
+const typeOf = label => F.typeOf(label || '', false);
+
+// A crossing's history of unlinked-train decisions' evidence, from run records:
+//   { crossing, day, dir, id, berths: [[berth, ms, label], ...] (outside the last junction, first time in each),
+//     crossedAt (ms of its clear step) | null, crossedAs (its label then), linked, off, linkKnown (false: the day was
+//     linked against another day's timetable - left out of the type share) }
+// past:  dir|berth|label -> packed visits ((day * 1440 + minute) * 4 + crossed as this label (1) + crossed at all (2))
+// share: dir|berth|type and dir|berth|* -> Map(day -> [runs, crossed as this label]), unlinked runs only
+// A decision reads one key's visits (a train's own, <= ~2 a day for KEEP_DAYS) and two keys' day totals: bounded.
+class RunHistory {
+  constructor() { this.past = new Map(); this.share = new Map(); this.records = 0; this.visits = 0; }
+
+  add(rec) {
+    if (!rec || !Array.isArray(rec.berths) || !rec.dir) return;
+    this.records++;
+    const forShare = !rec.linked && !rec.off && rec.linkKnown !== false;
+    for (const [b, ms, label] of rec.berths) {
+      if (!b || !Number.isFinite(ms)) continue;
+      const { n, mod } = londonDayMin(ms);
+      const xAny = rec.crossedAt != null && rec.crossedAt > ms, xSame = xAny && rec.crossedAs === label;
+      const k = `${rec.dir}|${b}|${label}`;
+      let a = this.past.get(k); if (!a) this.past.set(k, (a = []));
+      a.push((n * 1440 + mod) * 4 + (xSame ? 1 : 0) + (xAny ? 2 : 0));
+      this.visits++;
+      if (!forShare) continue;
+      for (const t of [typeOf(label), '*']) {
+        const sk = `${rec.dir}|${b}|${t}`;
+        let m = this.share.get(sk); if (!m) this.share.set(sk, (m = new Map()));
+        const c = m.get(n) || [0, 0]; c[0]++; if (xSame) c[1]++; m.set(n, c);
+      }
+    }
+  }
+  addAll(recs) { for (const r of recs || []) this.add(r); return this; }
+
+  // Forget evidence older than KEEP_DAYS (run once a day).
+  prune(nowMs) {
+    const lo = londonDayMin(nowMs).n - KEEP_DAYS;
+    for (const [k, a] of this.past) { const b = a.filter(v => Math.floor(v / 5760) >= lo); if (!b.length) this.past.delete(k); else if (b.length !== a.length) this.past.set(k, b); }
+    for (const [k, m] of this.share) { for (const d of [...m.keys()]) if (d < lo) m.delete(d); if (!m.size) this.share.delete(k); }
+  }
+
+  /**
+   * Steps 2 and 3 for an unlinked train carrying `label`, in `berth`, direction `dir`, at nowMs.
+   * @returns { timed, by: 'past runs' | 'type share' | 'all unlinked' | 'no data', runs, crossed }
+   * opts.anyName: count a past run as crossed under any name (the rule NOT built; for comparison).
+   */
+  decide(dir, berth, label, nowMs, opts = {}) {
+    const { n, mod } = londonDayMin(nowMs);
+    const res = (by, runs, crossed) => ({ timed: runs > 0 && crossed / runs >= CUT, by, runs, crossed });
+    let all = 0, allX = 0, rec = 0, recX = 0;
+    for (const v of this.past.get(`${dir}|${berth}|${label}`) || []) {
+      const vn = Math.floor(v / 5760), vm = Math.floor(v / 4) % 1440;
+      if (vn >= n || vn < n - KEEP_DAYS || circ(vm, mod) > PAST_WINDOW_MINS) continue;
+      const x = opts.anyName ? (v & 2) : (v & 1);
+      all++; if (x) allX++;
+      if (vn >= n - RECENT_DAYS) { rec++; if (x) recX++; }
+    }
+    if (rec >= PAST_MIN_RUNS) return res('past runs', rec, recX);
+    if (all >= PAST_MIN_RUNS) return res('past runs', all, allX);
+    const sum = key => { let t = 0, x = 0; const m = this.share.get(key); if (m) for (const [d, c] of m) if (d < n && d >= n - KEEP_DAYS) { t += c[0]; x += c[1]; } return [t, x]; };
+    const [tt, tx] = sum(`${dir}|${berth}|${typeOf(label)}`);
+    if (tt >= SHARE_MIN) return res('type share', tt, tx);
+    const [at, ax] = sum(`${dir}|${berth}|*`);
+    if (at >= SHARE_MIN) return res('all unlinked', at, ax);
+    return { timed: false, by: 'no data', runs: 0, crossed: 0 };
+  }
+}
 
 const dayBefore = d => new Date(Date.parse(`${d}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
 
@@ -38,4 +138,4 @@ function goesElsewhere(facts, names, dir, firstMs) {
   return elsewhere;
 }
 
-module.exports = { goesElsewhere, EARLY_HOUR };
+module.exports = { goesElsewhere, EARLY_HOUR, RunHistory, londonDayMin, KEEP_DAYS, PAST_WINDOW_MINS, PAST_MIN_RUNS, RECENT_DAYS, SHARE_MIN, CUT };

@@ -41,7 +41,8 @@ const WATCHDOG_TICK_MS = 60 * 1000;
 // One policy for every log (retention.js: Rich 2026-11-19, 120 days from 2026-12-01). Volume test 2026-11-19 (evening
 // rate): TRUST ~670 MB/day raw at ~16x, national C-Class ~280 MB/day raw at ~6-9x. VSTP is tiny.
 const { KEEP_DAYS: KEEP } = require('./retention');
-const KEEP_DAYS = { vstp: KEEP, trust: KEEP, 'td-all': KEEP };
+// runs: the berth-first engines' run records (src/run-log.js, Yapton ticket 26 part 4), read back at startup.
+const KEEP_DAYS = { vstp: KEEP, trust: KEEP, 'td-all': KEEP, runs: KEEP };
 
 // staleMs: silence that forces a reconnect. null = never (VSTP is genuinely quiet for hours).
 const FEEDS = {
