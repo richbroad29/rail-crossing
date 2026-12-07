@@ -127,12 +127,15 @@ class CrossingEngines {
   // 26, part 1). Only an engine that reads each entry on its own date (readsServiceDate: berth-first) is given them; the
   // classic engine maps every entry's minutes to today's date, so after midnight it reads the day before's list as
   // today's already, and would count those trains twice. It gets exactly the entries it had before.
-  // `withVstp` (optional): the same with the short-notice timetables (VSTP, src/vstp.js; ticket 26 part 2) laid over
-  // them, for berth-first engines only; the classic engine is given `trains` alone, as before.
-  schedule(id, trains, withVstp) {
+  // `bf` (optional), for berth-first engines only: { trains } the same with the short-notice timetables (VSTP,
+  // src/vstp.js; ticket 26 part 2) laid over them, and { days } the timetable's step 1 facts for this crossing
+  // (schedule-parser timetableDays; part 3). The classic engine is given `trains` alone, as before.
+  schedule(id, trains, bf = {}) {
     const st = this.serving[id];
-    st.updateScheduleTrains(forEngine(st, trains, withVstp));
-    this._toShadow(id, 'schedule', sh => sh.updateScheduleTrains(copy(forEngine(sh, trains, withVstp))));
+    const give = (e, own) => (e && e.readsServiceDate ? e.updateScheduleTrains(own(forEngine(e, trains, bf.trains)), bf.days === undefined ? undefined : own(bf.days))
+      : e.updateScheduleTrains(own(forEngine(e, trains))));
+    give(st, x => x);
+    this._toShadow(id, 'schedule', sh => give(sh, copy));
   }
 
   // One berth event to the engines that own its area (_route); each keeps only its own areas (ownsTdArea).

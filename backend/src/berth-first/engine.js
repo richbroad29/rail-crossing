@@ -43,6 +43,7 @@ const { stationFor } = require('../schedule-parser');
 const { LiveBarrier } = require('./live-barrier');
 const { compileLogic } = require('../groups/logic');
 const { TrainGroups, project } = require('./groups');
+const { goesElsewhere } = require('./unlinked');
 
 const CROSSED_KEEP_MS = 10 * 60e3;     // a train is kept this long after its clear step (barrier-up lags are < 1 min)
 const STALL_DEFAULT_SECS = 300;        // a berth with too few trains for a measured stall threshold
@@ -190,8 +191,12 @@ class BerthFirstEngine {
   // Each entry is stamped with the London date it was parsed for (production parses, then loads, at once; an entry
   // that already carries one keeps it), so its minutes are read from that date even after midnight (timing.js
   // _scheduleTimeToDate, BERTH-FIRST 4).
-  updateScheduleTrains(trains) {
+  // `days` (optional): the timetable's step 1 facts for this crossing (schedule-parser timetableDays; ticket 26 part 3):
+  // which headcodes cross here each way, and which have an entry that visits the area and doesn't, on the day before,
+  // the day and the next day. Left as they were when not given.
+  updateScheduleTrains(trains, days) {
     this.scheduleLoaded = true;
+    if (days !== undefined) this.ttDays = days || null;
     const day = londonDateStamp();
     this.timing.updateScheduleTrains((trains || []).map(t => (t && !t.serviceDate ? { ...t, serviceDate: day } : t)));
   }
@@ -500,6 +505,10 @@ class BerthFirstEngine {
     for (const c of this.routes.clears) if (ev.from === c.from && ev.to === c.to) (ev.entry.crossedAt = ev.entry.crossedAt || {})[c.dir] = ev.t;
   }
   _keepCrossings(e, dropped) {
+    if (dropped.dirSince) {
+      e.dirSince = e.dirSince || {};
+      for (const [d, t] of Object.entries(dropped.dirSince)) if (!(e.dirSince[d] <= t)) e.dirSince[d] = t;
+    }
     if (!dropped.crossedAt) return;
     e.crossedAt = e.crossedAt || {};
     for (const [d, t] of Object.entries(dropped.crossedAt)) if (!(e.crossedAt[d] >= t)) e.crossedAt[d] = t;
@@ -545,6 +554,9 @@ class BerthFirstEngine {
           state = pick.n > this._triggerN(pick.d) ? 'stalled'
             : (inBerth * 1000 > HELD_MAX_MS && inBerth > 3 * thr ? 'stale' : 'approaching');
         }
+        // When it first appeared on a route this way: the day its timetable is read for (unlinked.js, step 1).
+        const since = e.dirSince || (e.dirSince = {});
+        if (since[pick.d] == null) since[pick.d] = t;
         const secs = this.routes.secsToClear(pick.d, e.key, inBerth);
         // Past its typical time in this berth, the estimate is "now + the rest of the route": it moves on with the clock
         // while the train stays put, a minimum rather than a time (served as closeMin/openMin, which the page slides itself).
@@ -613,9 +625,15 @@ class BerthFirstEngine {
     }
     const linkedIds = new Set([...this.links.values()].map(l => l.id));
     for (const v of this.view) v.linked = linkedIds.has(v.id);
-    // Outside the last junction a train is only POSSIBLE unless its timetable or board says it crosses
-    // (design §5.1, D13): TB's main line carries every train for Brighton, few of which come to Portslade.
-    for (const v of this.view) if (v.state === 'approaching' && !v.linked && !this.routes.isCertain(v.dir, v.berth)) v.state = 'possible';
+    for (const v of this.view) {
+      if (v.linked || (v.state !== 'approaching' && v.state !== 'stalled')) continue;
+      // Step 1 (unlinked.js; Rich, ticket 06): its timetable on the day says it goes elsewhere, and none that it crosses
+      // here its way -> OFF, at every berth, inside the last junction too: not timed, not listed, not a train ahead.
+      if (goesElsewhere(this.ttDays, v.headcodes || (v.headcode ? [v.headcode] : []), v.dir, v.entry.dirSince && v.entry.dirSince[v.dir])) { v.state = 'off'; continue; }
+      // Outside the last junction a train is only POSSIBLE unless its timetable or board says it crosses
+      // (design §5.1, D13): TB's main line carries every train for Brighton, few of which come to Portslade.
+      if (v.state === 'approaching' && !this.routes.isCertain(v.dir, v.berth)) v.state = 'possible';
+    }
     if (this.groups) this._readGroups(now);
   }
 
@@ -799,7 +817,7 @@ class BerthFirstEngine {
     }
     api.berthFirst = {
       forecast: this.forecast.filter(f => Date.parse(f.expectedCrossing) > now - 10 * 60e3),
-      trains: this.view.filter(v => v.state !== 'crossed' && v.state !== 'unconfirmed').map(v => ({
+      trains: this.view.filter(v => v.state !== 'crossed' && v.state !== 'unconfirmed' && v.state !== 'off').map(v => ({
         id: v.id, label: v.label, headcode: v.headcode, direction: v.dir, state: v.state, berth: v.berth,
         expected: v.expectedMs ? new Date(v.expectedMs).toISOString() : null, linked: !!v.linked,
         unidentified: !!v.entry.unidentified, ...(v.ranThrough && v.ranThrough.size ? { ranThrough: [...v.ranThrough] } : {})
