@@ -641,7 +641,7 @@ class BerthFirstEngine {
       if (v.linked || (v.state !== 'approaching' && v.state !== 'stalled')) continue;
       // Step 1 (unlinked.js; Rich, ticket 06): its timetable on the day says it goes elsewhere, and none that it crosses
       // here its way -> OFF, at every berth, inside the last junction too: not timed, not listed, not a train ahead.
-      if (goesElsewhere(this.ttDays, v.headcodes || (v.headcode ? [v.headcode] : []), v.dir, v.entry.dirSince && v.entry.dirSince[v.dir])) { v.state = 'off'; continue; }
+      if (goesElsewhere(this.ttDays, v.headcodes || (v.headcode ? [v.headcode] : []), v.dir, v.entry.dirSince && v.entry.dirSince[v.dir], +now)) { v.state = 'off'; continue; }
       // Outside the last junction a train with no timetable or board entry saying it crosses (design §5.1, D13) is timed
       // only if its own past runs from this berth, else its type's share, say it more likely than not crosses (steps 2-3);
       // else it is only POSSIBLE (step 4): TB's main line carries every train for Brighton, few of which come to Portslade.

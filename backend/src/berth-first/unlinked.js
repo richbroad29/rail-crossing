@@ -1,7 +1,8 @@
 'use strict';
 // Unlinked trains (Yapton ticket 26; Rich's answer to ticket 06, 4 Dec): a train the timetable doesn't say crosses here
 // (no entry linked, any type) is decided at each berth, in order:
-//   1. its timetable on the day has an entry for its headcode that visits the crossing's area and doesn't cross here,
+//   1. its timetable on the day (every day it has been running on) has an entry for its headcode that visits the
+//      crossing's area and doesn't cross here,
 //      and none that crosses here its way -> OFF: not timed, not listed (goesElsewhere, here). At every berth, inside the
 //      last junction too (6U88, 22 Nov: past it into Ford's platform, then reversed);
 //   2. else its own PAST RUNS from this berth (same direction and headcode, earlier days, within PAST_WINDOW_MINS of the
@@ -114,17 +115,26 @@ class RunHistory {
 }
 
 const dayBefore = d => new Date(Date.parse(`${d}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
+const dayAfter = d => new Date(Date.parse(`${d}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
 
 /**
  * Step 1. `facts` = the crossing's step 1 facts ({ days: { [London date]: { cross: { hc: [dirs] }, else: { hc: n } } } }),
  * `names` = every headcode the train has carried, `dir` its direction here, `firstMs` when it first appeared on a route
- * that way. "On the day" = that London date; the day before's entries count too only if that was before 04:00 (a
- * Saturday entry must not speak for a Sunday train: 1C13, 29 Nov). A day the facts don't hold says nothing.
+ * that way, `nowMs` now. "On the day" = every London date it has been running on, from firstMs to now; the day before
+ * firstMs's too only if that was before 04:00 (a Saturday entry must not speak for a Sunday train: 1C13, 29 Nov). Every
+ * date, not only the first: a train first seen the evening before (standing overnight, or taken by the tracker for one
+ * that was: 6U88 ran into 2S93's platform at Littlehampton 00:57 on 22 Nov and kept its 21 Nov 23:25 first sighting)
+ * runs on the timetable of the day it moves on. Any date's entry crossing here its way keeps it; a date the facts don't
+ * hold says nothing (they hold the parse day, the day before and the day after: at most MAX_DAYS dates are read).
  */
-function goesElsewhere(facts, names, dir, firstMs) {
+const MAX_DAYS = 4;
+function goesElsewhere(facts, names, dir, firstMs, nowMs = firstMs) {
   if (!facts || !facts.days || !Array.isArray(names) || !names.length || !Number.isFinite(firstMs)) return false;
-  const day = LONDON_DAY.format(new Date(firstMs));
-  const days = Number(LONDON_HOUR.format(new Date(firstMs))) % 24 < EARLY_HOUR ? [dayBefore(day), day] : [day];
+  const first = LONDON_DAY.format(new Date(firstMs));
+  const last = Number.isFinite(nowMs) && nowMs > firstMs ? LONDON_DAY.format(new Date(nowMs)) : first;
+  const days = Number(LONDON_HOUR.format(new Date(firstMs))) % 24 < EARLY_HOUR ? [dayBefore(first), first] : [first];
+  while (days[days.length - 1] < last && days.length < MAX_DAYS) days.push(dayAfter(days[days.length - 1]));
+  if (days[days.length - 1] < last) days.push(last);
   let elsewhere = false;
   for (const d of days) {
     const f = facts.days[d];
