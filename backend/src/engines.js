@@ -123,6 +123,24 @@ class CrossingEngines {
     });
   }
 
+  // Darwin's board (Yapton ticket 25, part 2): for each crossing, the stations its engines (serving and shadow) want rows
+  // for; empty crossings left out. And the rows, to each engine that wants them (a shadow its own copy).
+  boardStations() {
+    const out = {};
+    for (const [id, , eng] of this.all()) {
+      if (typeof eng.boardStations !== 'function') continue;
+      let s = [];
+      try { s = eng.boardStations(); } catch (e) { console.error(`[${id}] board stations: ${e && e.message}`); }
+      if (s.length) out[id] = [...new Set([...(out[id] || []), ...s])].sort();
+    }
+    return out;
+  }
+  darwinBoard(id, stations) {
+    const st = this.serving[id];
+    if (st && typeof st.updateDarwinBoard === 'function') st.updateDarwinBoard(stations);
+    this._toShadow(id, 'darwin board', sh => { if (typeof sh.updateDarwinBoard === 'function') sh.updateDarwinBoard(copy(stations)); });
+  }
+
   // The parser also keeps the next day's trains booked to cross before 04:30, dated with `serviceDate` (Yapton ticket
   // 26, part 1). Only an engine that reads each entry on its own date (readsServiceDate: berth-first) is given them; the
   // classic engine maps every entry's minutes to today's date, so after midnight it reads the day before's list as

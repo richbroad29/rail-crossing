@@ -5,6 +5,7 @@ const feedLogger = require('./feed-logger');
 // opts.berthFirstHealth (optional): () => each berth-first engine's feed state, by crossing and role (engines.js).
 // opts.push (optional): a PushHub (push.js), serving GET /crossing/:id/stream.
 // opts.map (optional): a MapHub (map-push.js), serving GET /map/stream and GET /map for the homepage map's live dots.
+// opts.darwinBoardHealth (optional): () => the Darwin board client's state (darwin-board.js status), for GET /health.
 function createApi(crossingStates, port = 3000, opts = {}) {
   const server = http.createServer((req, res) => {
     // CORS headers
@@ -55,6 +56,8 @@ function createApi(crossingStates, port = 3000, opts = {}) {
           // Log-only feeds (VSTP, TRUST): reported, never part of `status` — nothing predicts from them.
           feeds: feedLogger.feedHealth(),
           ...(berthFirst && Object.keys(berthFirst).length ? { berthFirst } : {}),
+          // Darwin's board (ticket 25): reported, never part of `status` (a quiet feed is the timetable's case, not a fault).
+          ...(opts.darwinBoardHealth ? { darwinBoard: (() => { try { return opts.darwinBoardHealth(); } catch (e) { return { error: e.message }; } })() } : {}),
           ...(opts.push ? { push: opts.push.status() } : {}),
           ...(opts.map ? { map: opts.map.status() } : {})
         }));
