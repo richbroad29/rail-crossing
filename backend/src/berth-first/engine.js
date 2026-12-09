@@ -42,8 +42,9 @@ const { FeedHealth, OUTAGE_MESSAGE } = require('./feed-health');
 const { stationFor } = require('../schedule-parser');
 const { LiveBarrier } = require('./live-barrier');
 const { compileLogic } = require('../groups/logic');
-const { TrainGroups, project } = require('./groups');
+const { TrainGroups, project, minsToMs } = require('./groups');
 const { goesElsewhere, RunHistory } = require('./unlinked');
+const { forecastTimes } = require('./forecast');
 
 const CROSSED_KEEP_MS = 10 * 60e3;     // a train is kept this long after its clear step (barrier-up lags are < 1 min)
 const STALL_DEFAULT_SECS = 300;        // a berth with too few trains for a measured stall threshold
@@ -161,7 +162,11 @@ class BerthFirstEngine {
       // group's timings and the berth it is in (ticket 17), or null (no timings, not covered: the copy's own rules).
       project: (id, berth, nowMs) => engine._project(id, berth, nowMs),
       // Has tracked train `id` stood in `berthKey` since `ts` or before (it is there now and entered no later)?
-      stoodIn: (id, berthKey, ts) => { const e = engine.tracker.byId(id); return !!e && e.key === engine.tracker.canon(berthKey) && e.enteredAt <= ts; }
+      stoodIn: (id, berthKey, ts) => { const e = engine.tracker.byId(id); return !!e && e.key === engine.tracker.canon(berthKey) && e.enteredAt <= ts; },
+      // A timetable entry the berths have not seen, on a crossing with groups: when it should cross by its board or
+      // timetable time (ticket 25, part 4), unmoved; the timing keeps it listed until then, not its booked time. null
+      // elsewhere (the timing's own rules, unchanged).
+      forecastCross: (entry, nowMs) => { const f = engine._forecastTimes(entry, entry && entry.direction, nowMs); return f ? f.rawCrossMs : null; }
     };
     // Every recompute of the timing, however it was triggered (a poll, its own TD events, the hold tick),
     // first brings the links up to date with the tracker.
@@ -217,7 +222,7 @@ class BerthFirstEngine {
     for (const [tpl, rows] of Object.entries(stations || {})) {
       for (const r of rows || []) { if (!r || !r.uid) continue; byKey.set(`${r.uid}|${r.ssd}|${tpl}`, r); n++; }
     }
-    this.darwin = { byKey, rows: n };
+    this.darwin = { byKey, rows: n, version: ((this.darwin && this.darwin.version) || 0) + 1 };
     this.timing._recompute();
   }
   // The board row of train `uid` (its schedule start date `ssd`, London) at station `tpl`, or null.
@@ -883,21 +888,50 @@ class BerthFirstEngine {
     return false;
   }
 
-  // A forecast row: the timing's own estimate for a train not on the berths, and whether it is overdue. On a crossing
-  // with groups, its barrier-down group from its timetable alone (ticket 25, part 3; groups.js forecastGroupOf).
+  // A forecast row: for a train not on the berths, when it should bring the barrier down and cross, and whether it is
+  // overdue. On a crossing with groups (ticket 25, parts 3-4): its barrier-down group from its timetable alone, and its
+  // times from Darwin's board, else its timetable with the measured crossing point (berth-first/forecast.js). Elsewhere
+  // the timing's own estimate, as before.
   _forecastRow(m, now) {
-    const cross = m.bestTime instanceof Date ? m.bestTime.getTime() : Date.parse(m.bestTime);
+    let cross = m.bestTime instanceof Date ? m.bestTime.getTime() : Date.parse(m.bestTime);
     if (!Number.isFinite(cross)) return null;
-    let close = null;
-    try { close = this.timing._computeCloseTime(m, now); } catch (e) { close = null; }
-    const due = cross - this._appearLeadMs(m.direction) + DEADLINE_BUFFER_MS;
-    const g = this.groups && m.entry ? this.groups.forecastGroupOf(m.entry, m.direction, cross) : null;
+    const f = m.entry ? this._forecastTimes(m.entry, m.direction, now.getTime()) : null;
+    let close = null, raw = cross;
+    if (f) { cross = f.crossMs; close = f.closeMs; raw = f.rawCrossMs; }
+    else { try { close = this.timing._computeCloseTime(m, now); } catch (e) { close = null; } }
+    const due = raw - this._appearLeadMs(m.direction) + DEADLINE_BUFFER_MS;
+    const g = f ? f.group : null;
     return {
       headcode: m.headcode || null, uid: m.uid || null, direction: m.direction, source: m.source,
       expectedCrossing: new Date(cross).toISOString(), expectedClose: close ? new Date(close).toISOString() : null,
       state: now.getTime() > due ? 'notYetSeen' : 'forecast', origin: m.origin || null, destination: m.destination || null,
-      ...(g ? { group: `${g.type}${g.down ? ` ${g.down.group}` : ''}`, ...(g.down ? { groupHow: g.down.how } : {}) } : {})
+      ...(g ? { group: `${g.type}${g.down ? ` ${g.down.group}` : ''}`, ...(g.down ? { groupHow: g.down.how } : {}) } : {}),
+      ...(f ? { timeFrom: f.from, ...(f.from === 'board' ? { boardStation: f.station, boardDeparture: new Date(f.depMs).toISOString(), boardKind: f.depKind } : {}),
+        ...(f.min ? { closeMin: true } : {}) } : {})
     };
+  }
+
+  // A forecast train's group and times (ticket 25, parts 3-4), on a crossing with groups; null elsewhere, or where its
+  // groups don't cover it. Its group's clock facts are read for its booked crossing, then once more for its board time
+  // if that falls in another hour. Worked out once per entry, moment and board (the timing asks too, to keep it listed).
+  _forecastTimes(entry, dir, nowMs) {
+    if (!this.groups || !entry || !dir) return null;
+    const memo = this._fcMemo || (this._fcMemo = new WeakMap()), had = memo.get(entry), bv = this.darwin ? this.darwin.version : 0;
+    if (had && had.now === nowMs && had.dir === dir && had.bv === bv) return had.f;
+    const booked = minsToMs(entry.estimatedCrossingMins, entry.serviceDate);
+    let f = null;
+    if (booked != null) {
+      let g = this.groups.forecastGroupOf(entry, dir, booked);
+      const rowOf = () => (entry.tt && entry.tt.lastCall ? this.darwinRow(entry.uid, entry.serviceDate, entry.tt.lastCall.tiploc) : null);
+      let r = g ? forecastTimes(entry, g, rowOf(), nowMs) : null;
+      if (r && r.from === 'board' && Math.floor(r.rawCrossMs / 3600e3) !== Math.floor(booked / 3600e3)) {
+        const g2 = this.groups.forecastGroupOf(entry, dir, r.rawCrossMs);
+        if (g2 && g2 !== g) { g = g2; r = forecastTimes(entry, g, rowOf(), nowMs) || r; }
+      }
+      if (r) f = { ...r, group: g };
+    }
+    memo.set(entry, { now: nowMs, dir, bv, f });
+    return f;
   }
 
   // How long before its crossing a train in direction d is on the berths at the latest: the shortest
