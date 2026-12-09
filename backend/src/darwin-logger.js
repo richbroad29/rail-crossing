@@ -21,29 +21,62 @@
 // config/darwin-log.json. The consumer group remembers where it got to, so a restart resumes without a gap (messages
 // in the last flush window before a crash can be lost).
 //
-// Usage: node src/darwin-logger.js [--out <dir>] [--no-commit] [--secs <n>]   (the flags are for trying it out)
+// Since Yapton ticket 25 (part 1) it also keeps the TABLE (src/darwin-table.js): every station's latest forecast and
+// actual departure per train, rebuilt from these files when it starts, and answered to the app on a unix socket
+// (config/darwin-log.json `socket`). Each line also carries the envelope's PushPortSequence ("s"): a break in it means
+// Darwin messages were lost, counted in the hourly log line. The feed going silent for 10 minutes reconnects the
+// consumer within the process (the table is kept; the process used to exit and be restarted, 59 times in 2 days of
+// upstream silence, which would now cost a rebuild each time).
+//
+// Usage: node src/darwin-logger.js [--out <dir>] [--no-commit] [--secs <n>] [--socket <path>] [--stale-secs <n>]
+//        (the flags are for trying it out)
 
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { KEEP_DAYS } = require('./retention');
+const { DarwinTable, rebuild, serve } = require('./darwin-table');
 
 const DEFAULT_ROOT = path.join(__dirname, '..', 'data', 'logs', 'darwin');
 const CONFIG_FILE = path.join(__dirname, '..', 'config', 'darwin-log.json');
 const FLUSH_MS = 60 * 1000;
 const QUALITY = 9;
 const DISK_PAUSE_BYTES = 8 * 1024 ** 3, DISK_RESUME_BYTES = 9 * 1024 ** 3;
-const STALE_MS = 10 * 60 * 1000;   // the feed is never quiet (~20 messages a second): 10 minutes of silence = restart
+const STALE_MS = 10 * 60 * 1000;   // the feed is never quiet (~20 messages a second): 10 minutes of silence = reconnect
+const SEQ_WRAP = 10000000;          // PushPortSequence runs 0 to 9,999,999 and wraps (Darwin Push Port spec, WA063A01624 4.2)
 
-// One line for one message: the envelope's Push Port JSON spliced in as sent (it is JSON), or kept raw if it isn't.
-function lineFor(value, rx, offset) {
-  const head = `{"rx":${JSON.stringify(rx)},"o":${JSON.stringify(String(offset))}`;
-  let env;
-  try { env = JSON.parse(value); } catch (e) { return `${head},"raw":${JSON.stringify(String(value))}}\n`; }
-  const d = env && env.bytes;
-  if (typeof d === 'string') { try { JSON.parse(d); return `${head},"d":${d}}\n`; } catch (e) { return `${head},"raw":${JSON.stringify(d)}}\n`; } }
-  return `${head},"raw":${JSON.stringify(String(value))}}\n`;
+// The envelope's PushPortSequence (RDM's envelope, not the Push Port JSON): a property or a top-level field, a plain
+// value or one wrapped as { string: ... } / { int: ... }. null if the envelope has none.
+function seqOf(env) {
+  if (!env || typeof env !== 'object') return null;
+  let v = env.PushPortSequence;
+  if (v === undefined && env.properties && typeof env.properties === 'object') v = env.properties.PushPortSequence;
+  if (v && typeof v === 'object') v = v.string ?? v.int ?? v.long ?? Object.values(v)[0];
+  return v === undefined || v === null || v === '' ? null : String(v);
 }
+// Messages missing between two sequence numbers (0: none; the sequence wraps).
+function seqGap(prev, cur) {
+  if (prev == null || cur == null) return 0;
+  const p = Number(prev), c = Number(cur);
+  if (!Number.isFinite(p) || !Number.isFinite(c)) return 0;
+  return (c - (p + 1) % SEQ_WRAP + SEQ_WRAP) % SEQ_WRAP;
+}
+
+// One line for one message: the envelope's Push Port JSON spliced in as sent (it is JSON), or kept raw if it isn't; and
+// the Push Port JSON parsed, for the table (null when raw).
+function lineAndPayload(value, rx, offset) {
+  let head = `{"rx":${JSON.stringify(rx)},"o":${JSON.stringify(String(offset))}`;
+  let env;
+  try { env = JSON.parse(value); } catch (e) { return { line: `${head},"raw":${JSON.stringify(String(value))}}\n`, d: null, seq: null }; }
+  const seq = seqOf(env);
+  if (seq != null) head += `,"s":${JSON.stringify(seq)}`;
+  const d = env && env.bytes;
+  if (typeof d === 'string') {
+    try { const obj = JSON.parse(d); return { line: `${head},"d":${d}}\n`, d: obj, seq }; } catch (e) { return { line: `${head},"raw":${JSON.stringify(d)}}\n`, d: null, seq }; }
+  }
+  return { line: `${head},"raw":${JSON.stringify(String(value))}}\n`, d: null, seq };
+}
+const lineFor = (value, rx, offset) => lineAndPayload(value, rx, offset).line;
 
 const hourKey = (ms) => new Date(ms).toISOString().slice(0, 13) + 'Z';            // 2026-12-03T22Z
 function fileFor(root, key) {
@@ -99,51 +132,91 @@ function loadConfig(file = CONFIG_FILE) {
   if (!Array.isArray(c.brokers) || !c.brokers.length || !c.topic) throw new Error('darwin-log.json needs brokers and topic');
   return c;
 }
+// Where the table is answered: the config's `socket`, relative to backend/ (default data/darwin-board.sock).
+const socketPathOf = (c) => path.join(__dirname, '..', (c && c.socket) || 'data/darwin-board.sock');
 
 async function main(argv = process.argv.slice(2)) {
   const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : null; };
   const root = opt('--out') || DEFAULT_ROOT, commit = !argv.includes('--no-commit'), secs = Number(opt('--secs')) || 0;
+  const staleMs = (Number(opt('--stale-secs')) || STALE_MS / 1000) * 1000;
   const { DARWIN_KAFKA_USER: user, DARWIN_KAFKA_PASS: pass, DARWIN_KAFKA_GROUP: group } = process.env;
   if (!user || !pass || !group) { console.error('Darwin log: DARWIN_KAFKA_USER / _PASS / _GROUP not set; off'); process.exit(1); }
   const cfg = loadConfig();
   const { Kafka, logLevel } = require('kafkajs');
   const kafka = new Kafka({ clientId: 'rail-crossing-darwin-log', brokers: cfg.brokers, ssl: true,
     sasl: { mechanism: 'plain', username: user, password: pass }, logLevel: logLevel.WARN, connectionTimeout: 20000 });
-  const consumer = kafka.consumer({ groupId: group });
   const w = new HourlyWriter(root);
-  let lastMsg = Date.now(), paused = false, stopping = false;
+  const table = new DarwinTable();
+  const counts = { seq: null, seqGaps: 0, seqBreaks: 0, tableErrors: 0, reconnects: 0 };
+  let consumer = null, lastMsg = Date.now(), paused = false, stopping = false, quietSince = null;
   const topics = [{ topic: cfg.topic }];
 
   const stop = async (why, code = 0) => {
     if (stopping) return; stopping = true;
     console.log(`Darwin log: stopping (${why}); ${w.stats.lines} lines this run`);
-    try { await consumer.disconnect(); } catch (e) { /* closing anyway */ }
+    try { if (consumer) await consumer.disconnect(); } catch (e) { /* closing anyway */ }
     await w.close(); process.exit(code);
   };
   process.on('SIGTERM', () => stop('SIGTERM')); process.on('SIGINT', () => stop('SIGINT'));
 
-  consumer.on(consumer.events.CRASH, (e) => { if (!(e.payload && e.payload.restart)) stop(`consumer crashed: ${e.payload && e.payload.error && e.payload.error.message}`, 1); });
-  await consumer.connect();
-  await consumer.subscribe({ topic: cfg.topic, fromBeginning: false });
-  console.log(`Darwin log: ${cfg.topic} -> ${root} (brotli ${QUALITY}, hourly UTC files, ${commit ? 'resuming from the group\'s place' : 'NOT committing'})`);
-  await consumer.run({ autoCommit: commit, eachMessage: async ({ message }) => {
+  // The app's answer first (it says "rebuilding" until the table is back), then the table from the files written so far,
+  // then the feed: Kafka resumes from the group's place, so nothing is lost while the files are read (the topic keeps
+  // about an hour).
+  const sock = opt('--socket') || socketPathOf(cfg);
+  await serve(table, sock, () => ({ logger: { lines: w.stats.lines, files: w.stats.files, paused, lastSeq: counts.seq, seqGaps: counts.seqGaps,
+    seqBreaks: counts.seqBreaks, tableErrors: counts.tableErrors, reconnects: counts.reconnects, quietSince } }));
+  console.log(`Darwin log: answering on ${sock}`);
+  const rb = await rebuild(table, root, Date.now());
+  console.log(`Darwin log: table rebuilt from ${rb.files} files, ${rb.lines} messages in ${rb.secs.toFixed(1)} s: ${table.rows} rows, ${table.trains.size} trains, ${table.stations.size} stations`);
+
+  const onMessage = async ({ message }) => {
     const now = Date.now(); lastMsg = now;
-    w.write(lineFor(message.value ? message.value.toString('utf8') : '', new Date(now).toISOString(), message.offset), now);
-  } });
+    const { line, d, seq } = lineAndPayload(message.value ? message.value.toString('utf8') : '', new Date(now).toISOString(), message.offset);
+    w.write(line, now);
+    if (seq != null) { const g = seqGap(counts.seq, seq); if (g) { counts.seqGaps += g; counts.seqBreaks++; } counts.seq = seq; }
+    if (d) { try { table.apply(d, now); } catch (e) { counts.tableErrors++; } }
+  };
+  // One consumer; made again (same group, same place) when the feed has been silent for 10 minutes.
+  const start = async () => {
+    const c = kafka.consumer({ groupId: group });
+    c.on(c.events.CRASH, (e) => { if (!(e.payload && e.payload.restart)) stop(`consumer crashed: ${e.payload && e.payload.error && e.payload.error.message}`, 1); });
+    await c.connect();
+    await c.subscribe({ topic: cfg.topic, fromBeginning: false });
+    await c.run({ autoCommit: commit, eachMessage: onMessage });
+    if (paused) c.pause(topics);
+    consumer = c;
+  };
+  await start();
+  console.log(`Darwin log: ${cfg.topic} -> ${root} (brotli ${QUALITY}, hourly UTC files, ${commit ? 'resuming from the group\'s place' : 'NOT committing'})`);
 
   setInterval(() => w.flush(), FLUSH_MS).unref();
-  setInterval(() => {                                     // disk guard + liveness
-    if (Date.now() - lastMsg > STALE_MS) stop('no message for 10 minutes: restart', 1);
+  let reconnecting = false;
+  setInterval(async () => {                               // disk guard + liveness
+    if (Date.now() - lastMsg > staleMs && !reconnecting) {
+      reconnecting = true; counts.reconnects++;
+      console.log(`Darwin log: no message for ${staleMs >= 60e3 ? `${Math.round(staleMs / 60e3)} minutes` : `${staleMs / 1000} s`}: reconnecting (the table is kept)`);
+      try { await consumer.disconnect(); } catch (e) { /* making a new one anyway */ }
+      try { await start(); lastMsg = Date.now(); } catch (e) { stop(`reconnect failed: ${e.message}`, 1); }
+      reconnecting = false;
+    }
     const d = diskDecision(freeBytes(root), paused);
     if (d === 'pause') { paused = true; consumer.pause(topics); console.error(`Darwin log: under 8 GB free on disk — paused`); }
     if (d === 'resume') { paused = false; consumer.resume(topics); console.log('Darwin log: disk has room again — resumed'); }
-  }, 60 * 1000).unref();
-  setInterval(() => {                                     // hourly: what came in; daily: prune
-    console.log(`Darwin log: ${w.stats.lines} lines, ${(w.stats.bytesIn / 1e6).toFixed(0)} MB before compression, ${w.stats.files} files this run`);
-    const gone = prune(root); if (gone.length) console.log(`Darwin log: pruned ${gone.length} files older than ${KEEP_DAYS} days`);
+  }, Math.min(60e3, staleMs / 3)).unref();
+  setInterval(() => {                                     // "quiet" comes and goes: one line each way
+    const h = table.health(Date.now());
+    if (h.quiet && quietSince == null) { quietSince = new Date().toISOString(); console.log(`Darwin log: feed quiet (${h.quietWhy})`); }
+    else if (!h.quiet && quietSince != null) { console.log(`Darwin log: feed back after ${Math.round((Date.now() - Date.parse(quietSince)) / 1000)} s quiet`); quietSince = null; }
+  }, 5 * 1000).unref();
+  setInterval(() => {                                     // hourly: what came in; the table; daily: prune the files
+    const gone = table.prune(Date.now());
+    console.log(`Darwin log: ${w.stats.lines} lines, ${(w.stats.bytesIn / 1e6).toFixed(0)} MB before compression, ${w.stats.files} files this run; ` +
+      `table ${table.rows} rows, ${table.trains.size} trains (${gone} finished trains dropped); sequence ${counts.seq == null ? 'not in the envelope' : `breaks ${counts.seqBreaks}, ${counts.seqGaps} messages missing`}` +
+      `${counts.tableErrors ? `; ${counts.tableErrors} messages the table could not read` : ''}; heap ${(process.memoryUsage().heapUsed / 1e6).toFixed(0)} MB, rss ${(process.memoryUsage().rss / 1e6).toFixed(0)} MB`);
+    const pruned = prune(root); if (pruned.length) console.log(`Darwin log: pruned ${pruned.length} files older than ${KEEP_DAYS} days`);
   }, 3600 * 1000).unref();
   if (secs) setTimeout(() => stop(`--secs ${secs}`), secs * 1000);
 }
 
-module.exports = { lineFor, hourKey, fileFor, HourlyWriter, prune, diskDecision, loadConfig, main };
+module.exports = { lineFor, lineAndPayload, seqOf, seqGap, socketPathOf, hourKey, fileFor, HourlyWriter, prune, diskDecision, loadConfig, main };
 if (require.main === module) main().catch((e) => { console.error('Darwin log: failed:', e.message); process.exit(1); });
