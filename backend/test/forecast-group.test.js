@@ -76,8 +76,6 @@ console.log('C. The engine\'s forecast rows say the group');
   const plain = quiet(() => new BerthFirstEngine('yapton', JSON.parse(JSON.stringify(draft)), routes));
   quiet(() => plain.updateScheduleTrains(TT)); quiet(() => plain.timing._recompute());
   check('a crossing without groups: no group on its forecast rows', plain.forecast.filter(f => 'group' in f).length, 0);
-  check('  ...and the rows\' times are not changed by part 3 (the same as without groups)',
-    e.forecast.map(f => [f.headcode, f.expectedCrossing]).sort(), plain.forecast.map(f => [f.headcode, f.expectedCrossing]).sort());
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

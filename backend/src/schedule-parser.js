@@ -514,6 +514,9 @@ function buildCrossingEntries(fields, locations, crossingCfg, ambiguousOut) {
 // with both an arrival and a departure), the timing point booked before it (the line it comes in on), its platform
 // there — origin and destination, and the other stations it calls at within 30 min of the crossing. Minutes on the
 // entry's own day (unwrapped past midnight as analyseSides does); the engine turns them into times with serviceDate.
+// And, for a forecast train's board and timetable times (Yapton ticket 25, part 4), as the tool reads them
+// (tools/logic-data.js timetablePoints): lastCall, the last booked stop at or before the booked crossing time; before /
+// after, the last timed location before it and the first after; each { tiploc, mins }.
 function timetableFacts(locations, station, crossMins) {
   const locs = [];
   let prev = null, offset = 0;
@@ -541,7 +544,12 @@ function timetableFacts(locations, station, crossMins) {
     origin: locs[0].tiploc,
     dest: locs[locs.length - 1].tiploc,
     calls: crossMins == null ? [] : locs.filter(l => l.stop && Math.abs(l.mins - crossMins) <= 30 && l.tiploc !== station).map(l => l.tiploc),
-    crossMins: crossMins == null ? null : crossMins
+    crossMins: crossMins == null ? null : crossMins,
+    ...(crossMins == null ? {} : (() => {
+      const pt = l => (l ? { tiploc: l.tiploc, mins: l.mins } : null);
+      return { lastCall: pt(locs.filter(l => l.stop && l.mins <= crossMins).pop()), before: pt(locs.filter(l => l.mins < crossMins).pop()),
+        after: pt(locs.find(l => l.mins > crossMins)) };
+    })())
   };
 }
 
