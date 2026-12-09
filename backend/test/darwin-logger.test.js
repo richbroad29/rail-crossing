@@ -67,6 +67,39 @@ check('files are named by UTC hour (no repeat when the clocks go back)', [L.hour
   const G = 1024 ** 3;
   check('disk guard', [L.diskDecision(20 * G, false), L.diskDecision(7.9 * G, false), L.diskDecision(8.5 * G, true), L.diskDecision(9.1 * G, true)], ['run', 'pause', 'stay-paused', 'resume']);
   check('config: the broker and the JSON topic', (({ brokers, topic }) => [brokers.length, topic])(L.loadConfig()), [1, 'prod-1010-Darwin-Train-Information-Push-Port-IIII2_0-JSON']);
+  check('config: the table\'s socket, under backend/data', path.relative(path.join(__dirname, '..'), L.socketPathOf(L.loadConfig())), path.join('data', 'darwin-board.sock'));
+
+  // The whole logger, start to stop, with a stand-in for kafkajs (test/fixtures/fake-kafkajs) delivering 1N16's real
+  // messages (4 Dec): the table is rebuilt from files already there, answered on the socket, fed by the feed; the feed
+  // going silent reconnects within the process, the table kept (Yapton ticket 25, part 1).
+  {
+    const http = require('http'), { spawn } = require('child_process');
+    const run = fs.mkdtempSync(path.join(os.tmpdir(), 'darwinrun-')), out = path.join(run, 'logs'), sock = path.join(run, 'b.sock');
+    const fx = zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', 'darwin-1n16-2026-12-04.jsonl.gz'))).toString().trim().split('\n').map(l => JSON.parse(l));
+    // Already on disk from before the start: the first 40 messages, received in the last hour.
+    const before = new L.HourlyWriter(out), now0 = Date.now();
+    fx.slice(0, 40).forEach((j, i) => before.write(JSON.stringify({ ...j, rx: new Date(now0 - 3600e3 + i * 1000).toISOString() }) + '\n', now0 - 3600e3 + i * 1000));
+    await before.close();
+    // The feed: the rest, as envelopes with a PushPortSequence; one number skipped (a lost message).
+    fs.writeFileSync(path.join(run, 'feed.jsonl'), fx.slice(40).map((j, i) => JSON.stringify({ bytes: JSON.stringify(j.d), properties: { PushPortSequence: { string: String(500 + i + (i >= 30 ? 1 : 0)) } } })).join('\n') + '\n');
+    const child = spawn(process.execPath, ['-r', path.join(__dirname, 'fixtures', 'fake-kafkajs', 'preload.js'), path.join(__dirname, '..', 'src', 'darwin-logger.js'),
+      '--out', out, '--no-commit', '--secs', '7', '--socket', sock, '--stale-secs', '2'],
+    { env: { ...process.env, DARWIN_KAFKA_USER: 'u', DARWIN_KAFKA_PASS: 'p', DARWIN_KAFKA_GROUP: 'g', FAKE_KAFKA_FILE: path.join(run, 'feed.jsonl'), FAKE_KAFKA_FIRST: '20', FAKE_KAFKA_LOG: path.join(run, 'consumers.log') } });
+    let log = ''; child.stdout.on('data', c => log += c); child.stderr.on('data', c => log += c);
+    const get = p => new Promise((res, rej) => http.get({ socketPath: sock, path: p }, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => res(JSON.parse(b))); }).on('error', rej));
+    await new Promise(r => setTimeout(r, 5500));
+    const h = await get('/health'), b = await get('/board?tpl=FORD&since=0');
+    const exit = await new Promise(r => child.on('exit', r));
+    check('logger run: the table rebuilt from the 40 messages on disk before the feed started', /table rebuilt from 1 files, 40 messages/.test(log), true);
+    const made = fs.readFileSync(path.join(run, 'consumers.log'), 'utf8').trim().split('\n').length;
+    check('  ...the feed silent after 20 messages: reconnected within the process (a new consumer each time), the table kept', [h.logger.reconnects >= 1, made === h.logger.reconnects + 1], [true, true]);
+    check('  ...every feed message written and read into the table: 1N16 left Ford at 09:30 (its last message)', [h.logger.lines, (b.stations.FORD || []).find(r => r.rid === '202612047188585').at], [fx.length - 40, '09:30']);
+    check('  ...the one PushPortSequence number skipped is counted', [h.logger.seqBreaks, h.logger.seqGaps], [1, 1]);
+    const written = fs.readdirSync(out).flatMap(f => zlib.brotliDecompressSync(fs.readFileSync(path.join(out, f))).toString().trim().split('\n')).map(l => JSON.parse(l)).filter(j => Date.parse(j.rx) >= now0);
+    check('  ...each line it wrote carries its sequence number ("s")', [written.length, written.every(j => /^\d+$/.test(j.s))], [fx.length - 40, true]);
+    check('  ...stops cleanly at --secs', exit, 0);
+    if (fail) console.log(log);
+  }
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
