@@ -1,6 +1,8 @@
 const fs = require('fs');
 const path = require('path');
 const { pollCrossing } = require('./ldb-poller');
+const { DarwinBoard } = require('./darwin-board');
+const { loadConfig: loadDarwinConfig, socketPathOf: darwinSocketOf } = require('./darwin-logger');
 const { parseScheduleFile, applyUpdateExtract } = require('./schedule-parser');
 const { VstpStore, readVstpLogs } = require('./vstp');
 const { berthFirstTimetables } = require('./timetable-publish');
@@ -389,8 +391,15 @@ async function main() {
   // 04:30 London, after the 04:00 full download. A failure costs archive data, never predictions.
   scheduleCifArchive();
 
+  // Darwin's board (Yapton ticket 25, part 2): every 10 s, ask the Darwin logger (its own service, same machine) for the
+  // stations crossings' groups have board steps for; each crossing's engines get their stations' rows when any changed.
+  // The logger down, rebuilding or the feed quiet: the last rows stay (Rich, 6 Dec), and /health + the log say so. A
+  // crossing without groups (Portslade) asks for nothing and gets nothing.
+  const darwinBoard = startDarwinBoard();
+
   // Start API server
-  createApi(crossingStates, PORT, { berthFirstHealth: () => engines.feedHealth(), push: new PushHub(crossingStates) });
+  createApi(crossingStates, PORT, { berthFirstHealth: () => engines.feedHealth(), push: new PushHub(crossingStates),
+    darwinBoardHealth: darwinBoard ? () => darwinBoard.status() : null });
 
   // Start TD feed listener and daily log rotation (additive — does not affect LDB/state path).
   // Route every TD sighting into each crossing-state so that CIF-sourced freight
@@ -450,6 +459,26 @@ async function main() {
   setInterval(pollAll, POLL_INTERVAL_MS);
 
   console.log(`\nPolling every ${POLL_INTERVAL_MS / 1000}s. Ctrl+C to stop.\n`);
+}
+
+function startDarwinBoard() {
+  const wants = engines.boardStations();
+  if (!Object.keys(wants).length) return null;
+  let socketPath;
+  try { socketPath = darwinSocketOf(loadDarwinConfig()); } catch (e) { console.error(`Darwin board: no logger config (${e.message}): crossings use the timetable`); return null; }
+  const board = new DarwinBoard({ socketPath });
+  board.setStations(Object.values(wants).flat());
+  const tick = async () => {
+    try {
+      const { changed } = await board.poll();
+      if (!changed.length) return;
+      for (const [id, tpls] of Object.entries(wants)) if (tpls.some(t => changed.includes(t))) engines.darwinBoard(id, board.rowsFor(tpls));
+    } catch (e) { console.error(`Darwin board: ${e && e.stack || e}`); }
+  };
+  setInterval(tick, 10e3).unref();
+  tick();
+  console.log(`Darwin board: asking ${socketPath} every 10 s for ${board.tpls.length} stations (${Object.entries(wants).map(([id, t]) => `${id}: ${t.join(' ')}`).join('; ')})`);
+  return board;
 }
 
 // Graceful shutdown

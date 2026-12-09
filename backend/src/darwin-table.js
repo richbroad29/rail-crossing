@@ -119,8 +119,9 @@ class DarwinTable {
 
   tpls() { return [...this.stations.keys()]; }
 
-  // The rows of each asked station whose rows changed after `since` (the `seq` of the app's last answer; 0: all).
-  answer(tpls, since = 0) {
+  // The rows of each asked station whose rows changed after `since` (the `seq` of the app's last answer; 0: all), and,
+  // given the time, whether the feed is quiet (the app logs it and shows it on /health).
+  answer(tpls, since = 0, nowMs = null) {
     const stations = {};
     for (const tpl of tpls) {
       const c = this.changed.get(tpl);
@@ -132,7 +133,8 @@ class DarwinTable {
       }
       stations[tpl] = rows;
     }
-    return { run: this.run, seq: this.seq, rebuilding: this.rebuilding, stations };
+    const q = nowMs == null ? null : this.health(nowMs);
+    return { run: this.run, seq: this.seq, rebuilding: this.rebuilding, ...(q ? { quiet: q.quiet, quietWhy: q.quietWhy } : {}), stations };
   }
 
   health(nowMs = Date.now()) {
@@ -220,7 +222,7 @@ function serve(table, socketPath, extra = () => ({})) {
         const u = new URL(req.url, 'http://local');
         if (req.method === 'GET' && u.pathname === '/board') {
           const tpls = (u.searchParams.get('tpl') || '').split(',').filter(t => /^[A-Z0-9]{1,8}$/.test(t)).slice(0, 5000);
-          body = table.answer(tpls, Number(u.searchParams.get('since')) || 0);
+          body = table.answer(tpls, Number(u.searchParams.get('since')) || 0, Date.now());
         } else if (req.method === 'GET' && u.pathname === '/health') {
           body = { ...table.health(Date.now()), ...extra() };
         } else { status = 404; body = { error: 'not found' }; }

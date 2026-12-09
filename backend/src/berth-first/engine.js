@@ -194,6 +194,34 @@ class BerthFirstEngine {
   ownsTdArea(area) { return this.areas.has(area); }
 
   updateLdbTrains(trains) { this.timing.updateLdbTrains(trains || []); }
+
+  // Darwin's departure board (ticket 25, part 2): the stations this crossing's groups have board steps for (the last
+  // stations trains call at before the crossing: definition groups ... timings.board), and their rows as the logger's
+  // table last gave them (src/darwin-board.js; { TIPLOC: [{ rid, uid, ssd, booked, ptd, et, at, delayed }] }, times as
+  // Darwin wrote them). Only for trains the berths have NOT seen (berth-first; part 4 reads them). A crossing without
+  // groups asks for nothing.
+  boardStations() {
+    const out = new Set();
+    const add = tm => { if (tm && tm.board) for (const s of tm.board.keys()) out.add(s); };
+    for (const D of Object.values((this.groups && this.groups.logic.dirs) || {})) {
+      for (const T of Object.values(D.types || {})) {
+        add(T.timings && T.timings.down);
+        for (const g of Object.values((T.down && T.down.groups) || {})) add(g.timings);
+      }
+    }
+    return [...out].sort();
+  }
+  updateDarwinBoard(stations) {
+    const byKey = new Map();
+    let n = 0;
+    for (const [tpl, rows] of Object.entries(stations || {})) {
+      for (const r of rows || []) { if (!r || !r.uid) continue; byKey.set(`${r.uid}|${r.ssd}|${tpl}`, r); n++; }
+    }
+    this.darwin = { byKey, rows: n };
+    this.timing._recompute();
+  }
+  // The board row of train `uid` (its schedule start date `ssd`, London) at station `tpl`, or null.
+  darwinRow(uid, ssd, tpl) { return (this.darwin && this.darwin.byKey.get(`${uid}|${ssd}|${tpl}`)) || null; }
   // The board poll's cancelled services (design §5.5): a train the berths have whose stop at the crossing's station
   // is cancelled runs through it. Replaced on every poll, as the board itself is.
   updateLdbCancelled(services) { this.ldbCancelled = Array.isArray(services) ? services : []; }
