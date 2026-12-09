@@ -158,6 +158,52 @@ console.log('\nserviceDayStamp\n');
   check('spring change: 00:59 UTC = 00:59 GMT the previous day', sd('2027-03-28T00:59:00Z'), '2027-03-27');
 }
 
+// ---- londonParts: Intl asked once per UTC hour, same fields as Intl for every moment (9 Dec 2026) ----
+console.log('\nlondonParts\n');
+{
+  const { londonParts } = require('../src/time-utils');
+  const KEYS = ['year', 'month', 'day', 'hour', 'minute', 'second'];
+  const REF = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London', hour12: false,
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit'
+  });
+  const ref = t => Object.fromEntries(REF.formatToParts(t).map(x => [x.type, x.value]));
+  const sameAsIntl = t => { const a = londonParts(t), b = ref(t); return KEYS.every(k => a[k] === b[k]); };
+
+  // Speed: a day of moments, one a second, asks Intl about once per hour (not 86,400 times).
+  const proto = Intl.DateTimeFormat.prototype, real = proto.formatToParts;
+  let asked = 0;
+  proto.formatToParts = function (...a) { asked++; return real.apply(this, a); };
+  try { for (let t = Date.UTC(2031, 5, 1); t < Date.UTC(2031, 5, 2); t += 1000) londonParts(new Date(t)); }
+  finally { proto.formatToParts = real; }
+  check('a day of seconds asks Intl at most once per UTC hour', asked <= 25, true);
+
+  // Same fields as Intl: every 7 minutes (at a varying second) over 2025-2028, Dates and numbers.
+  let n = 0, diff = null;
+  for (let t = Date.UTC(2025, 0, 1); t < Date.UTC(2029, 0, 1); t += 7 * 60000) {
+    const u = t + ((t / 60000) % 60) * 1000 + (t % 997);
+    n++; if (!sameAsIntl(n % 2 ? new Date(u) : u) && !diff) diff = new Date(u).toISOString();
+  }
+  check(`same as Intl every 7 min 2025-2028 (${n} moments)`, diff || 'none differ', 'none differ');
+
+  // Every second from 2 h before to 2 h after each clock change 2025-2028 (01:00 UTC, last Sunday of Mar / Oct).
+  n = 0; diff = null;
+  for (let y = 2025; y <= 2028; y++) for (const mo of [2, 9]) {
+    const last = new Date(Date.UTC(y, mo + 1, 0)), sunday = last.getUTCDate() - last.getUTCDay();
+    const change = Date.UTC(y, mo, sunday, 1);
+    for (let t = change - 2 * 3600000; t < change + 2 * 3600000; t += 1000) { n++; if (!sameAsIntl(new Date(t)) && !diff) diff = new Date(t).toISOString(); }
+  }
+  check(`same as Intl every second around the clock changes 2025-2028 (${n} moments)`, diff || 'none differ', 'none differ');
+
+  // Edges: before 1970, a millisecond before a change, fractions of a millisecond.
+  for (const t of [-1, Date.UTC(1969, 11, 31, 23, 59, 59, 999), Date.UTC(2026, 2, 29, 0, 59, 59, 999), Date.UTC(2026, 9, 25, 0, 59, 59, 999), 1.5]) {
+    check(`same as Intl at ${t}`, sameAsIntl(t), true);
+  }
+  // An invalid date still throws Intl's RangeError.
+  let threw = null; try { londonParts(new Date(NaN)); } catch (e) { threw = e.name; }
+  check('invalid date throws RangeError, as Intl does', threw, 'RangeError');
+}
+
 // ---- Summary ----
 console.log();
 if (fail > 0) {

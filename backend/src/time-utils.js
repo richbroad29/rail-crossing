@@ -11,8 +11,32 @@ const LONDON_FMT = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit', minute: '2-digit', second: '2-digit'
 });
 
-function londonParts(d) {
+function intlLondonParts(d) {
   return Object.fromEntries(LONDON_FMT.formatToParts(d).map(x => [x.type, x.value]));
+}
+
+// London's clock fields of a moment: { year, month, day, hour, minute, second } as Intl gives them ("2026", "03",
+// …). Asking Intl is slow (~10 µs, and the engines ask thousands of times a second: half of a replay's CPU, 9 Dec
+// 2026), and London's offset from UTC only ever changes on a whole UTC hour (01:00 UTC on the last Sunday of March
+// and of October). So Intl is asked once per UTC hour for the offset, and the fields are read from the moment
+// shifted by it. Same answer as Intl for every moment (test/time-utils.test.js compares them across years and
+// second by second around each clock change).
+const OFFSET_BY_UTC_HOUR = new Map();
+const pad2 = n => (n < 10 ? '0' : '') + n;
+function londonParts(d) {
+  const t = +d;
+  if (!Number.isFinite(t)) return intlLondonParts(d);   // an invalid date: Intl's own error, as before
+  const hour = Math.floor(t / 3600000);
+  let offset = OFFSET_BY_UTC_HOUR.get(hour);
+  if (offset === undefined) {
+    const p = intlLondonParts(new Date(hour * 3600000));
+    offset = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - hour * 3600000;
+    if (OFFSET_BY_UTC_HOUR.size >= 100000) OFFSET_BY_UTC_HOUR.clear();   // ~11 years of hours: never in practice
+    OFFSET_BY_UTC_HOUR.set(hour, offset);
+  }
+  const x = new Date(t + offset);
+  return { year: String(x.getUTCFullYear()), month: pad2(x.getUTCMonth() + 1), day: pad2(x.getUTCDate()),
+    hour: pad2(x.getUTCHours()), minute: pad2(x.getUTCMinutes()), second: pad2(x.getUTCSeconds()) };
 }
 
 /**
@@ -120,4 +144,5 @@ function serviceDayStamp(d = new Date()) {
   return +p.hour < SERVICE_DAY_START_HOUR ? shiftDateStamp(date, -1) : date;
 }
 
-module.exports = { parseLondonWallClock, londonMinsToDate, londonDateStamp, shiftDateStamp, serviceDayStamp, SERVICE_DAY_START_HOUR };
+module.exports = { parseLondonWallClock, londonMinsToDate, londonDateStamp, shiftDateStamp, serviceDayStamp, SERVICE_DAY_START_HOUR,
+  londonParts, intlLondonParts };
