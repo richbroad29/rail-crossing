@@ -883,17 +883,20 @@ class BerthFirstEngine {
     return false;
   }
 
-  // A forecast row: the timing's own estimate for a train not on the berths, and whether it is overdue.
+  // A forecast row: the timing's own estimate for a train not on the berths, and whether it is overdue. On a crossing
+  // with groups, its barrier-down group from its timetable alone (ticket 25, part 3; groups.js forecastGroupOf).
   _forecastRow(m, now) {
     const cross = m.bestTime instanceof Date ? m.bestTime.getTime() : Date.parse(m.bestTime);
     if (!Number.isFinite(cross)) return null;
     let close = null;
     try { close = this.timing._computeCloseTime(m, now); } catch (e) { close = null; }
     const due = cross - this._appearLeadMs(m.direction) + DEADLINE_BUFFER_MS;
+    const g = this.groups && m.entry ? this.groups.forecastGroupOf(m.entry, m.direction, cross) : null;
     return {
       headcode: m.headcode || null, uid: m.uid || null, direction: m.direction, source: m.source,
       expectedCrossing: new Date(cross).toISOString(), expectedClose: close ? new Date(close).toISOString() : null,
-      state: now.getTime() > due ? 'notYetSeen' : 'forecast', origin: m.origin || null, destination: m.destination || null
+      state: now.getTime() > due ? 'notYetSeen' : 'forecast', origin: m.origin || null, destination: m.destination || null,
+      ...(g ? { group: `${g.type}${g.down ? ` ${g.down.group}` : ''}`, ...(g.down ? { groupHow: g.down.how } : {}) } : {})
     };
   }
 

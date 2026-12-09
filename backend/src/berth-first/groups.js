@@ -23,7 +23,8 @@
 const F = require('../groups/facts');
 const { londonMinsToDate } = require('../time-utils');
 
-const OPPOSITE_WITHIN_MS = 15 * 60e3;   // as the tool's data builder: the other way only counts within 15 min
+const OPPOSITE_WITHIN_MS = 15 * 60e3;
+const FORECAST_CACHE_MAX = 5000;        // forecast readings kept (a day's timetable for a crossing is a few hundred)   // as the tool's data builder: the other way only counts within 15 min
 const BOUND_STATES = new Set(['approaching', 'stalled', 'possible']);   // trains on a route in, towards the crossing (the tool's data counts every train that went on to cross)
 
 // Minutes on an entry's day (fractional: half-minutes) -> ms.
@@ -32,6 +33,12 @@ const minsToMs = (mins, day) => {
   const whole = Math.floor(mins), d = londonMinsToDate(whole, day);
   return d ? d.getTime() + Math.round((mins - whole) * 60e3) : null;
 };
+// A timetable entry's facts as the facts read them (facts.js LIVE CONTEXT `tt`), or null without them.
+const ttFacts = cif => (cif && cif.tt ? {
+  stationMs: minsToMs(cif.tt.stationMins, cif.serviceDate), dwellSecs: cif.tt.dwellSecs, line: cif.tt.line,
+  platform: cif.tt.platform, origin: cif.tt.origin, dest: cif.tt.dest, calls: cif.tt.calls || [],
+  crossMs: minsToMs(cif.tt.crossMins, cif.serviceDate)
+} : null);
 
 class TrainGroups {
   /**
@@ -47,6 +54,7 @@ class TrainGroups {
     this.routesFile = routesFile;
     this.routeSets = null;    // made the first time a split reads the route fact
     this.reads = 0;           // readings done (for the scale measurement and the log)
+    this.forecastCache = new Map();   // timetable entry key -> { key, result } (forecastGroupOf)
   }
 
   // Something every train's estimates may hang on has happened (the barrier went up or down, a train crossed).
@@ -96,6 +104,45 @@ class TrainGroups {
     return res;
   }
 
+  /**
+   * The barrier-down group of a FORECAST train: a timetable entry the berths have not seen (Yapton ticket 25, part 3).
+   * Rich's rule of 3 Dec (ticket 11), as for any train: the first group whose every condition holds; else, of the groups
+   * whose conditions on KNOWN facts hold, the one with the most trains. A forecast train has its type and its timetable's
+   * facts; facts that need a berth or the trains around it are unknown; the clock (hour, day type) is read for timeMs,
+   * its expected time; the type's typical times stand where a tracked train far out would use them too (the time in the
+   * berth before the split's). Barrier down only: a forecast never makes a closure (berth-first D14).
+   * @param cif     the timetable entry (schedule-parser shape, with .tt and .serviceDate)
+   * @param dir     its direction
+   * @param timeMs  its expected time (the clock facts)
+   * @returns { dir, type, down: {group, how}|null, close, timings (the group's barrier-down timings), forecast: true } or
+   *          null when the crossing's groups don't cover it
+   */
+  forecastGroupOf(cif, dir, timeMs) {
+    const D = dir && this.logic.dirs[dir];
+    if (!cif || !D) return null;
+    const type = F.typeOf(cif.headcode || '', true, cif.category || null, cif.callsAtStation === true);
+    const T = D.types[type];
+    if (!T) return null;
+    const S = T.down;
+    const hourKey = S && S.cs.facts.some(f => f === 'hour' || f === 'dayType') ? Math.floor(timeMs / 3600e3) : 0;
+    const key = `${cif.uid || cif.headcode}|${cif.serviceDate || ''}|${cif.legIndex || 0}|${dir}`, ck = `${type}|${hourKey}`;
+    const c = this.forecastCache.get(key);
+    if (c && c.key === ck) return c.result;
+    const res = { dir, type, down: null, close: T.close, timings: T.timings.down, forecast: true };
+    if (S) {
+      const L = { now: timeMs, hc: cif.headcode || '', tt: ttFacts(cif), first: new Map(), path: [], cur: null, curMs: null,
+        reach: () => null, next: () => false, est: S.est, atA: null, holidays: this.logic.holidays,
+        others: null, barrier: null, closure: { ms: timeMs, fact: false }, route: null };
+      const r = F.groupOfLive(S.cs, L);
+      res.down = { group: r.group, how: r.how };
+      const g = S.groups[r.group];
+      if (g && g.close) { res.close = g.close; res.timings = g.timings || null; }
+    }
+    if (this.forecastCache.size >= FORECAST_CACHE_MAX) this.forecastCache.clear();
+    this.forecastCache.set(key, { key: ck, result: res });
+    return res;
+  }
+
   // What the app knows about train v, for one split (facts.js LIVE CONTEXT). Lazy: a fact no condition uses is never
   // worked out.
   _context(v, cif, ctx, S, c, mode) {
@@ -104,11 +151,7 @@ class TrainGroups {
     const cur = e.key, curMs = e.enteredAt, onRoutes = R.onRoute(cur)[d] !== undefined;
     const reach = X => { const r = S.reach.get(X); if (!r) return null; if (cur === X) return true; if (!onRoutes) return null; return r.from.has(cur); };
     const next = X => { const r = S.reach.get(X); return !!r && r.prev.has(cur); };
-    const tt = cif && cif.tt ? {
-      stationMs: minsToMs(cif.tt.stationMins, cif.serviceDate), dwellSecs: cif.tt.dwellSecs, line: cif.tt.line,
-      platform: cif.tt.platform, origin: cif.tt.origin, dest: cif.tt.dest, calls: cif.tt.calls || [],
-      crossMs: minsToMs(cif.tt.crossMins, cif.serviceDate)
-    } : null;
+    const tt = ttFacts(cif);
     const est = S.est;
     // Context read at the split's berth: once, at the reading after the train steps into it (kept until it leaves view).
     const sA = first.has(A) ? first.get(A) : null;
@@ -222,4 +265,4 @@ function project(tm, entry, nowMs, calls = null, downMs = null) {
   return { ts, overdue: byNow > byEntry && byNow >= byDown, from: entry.key, secs, ...(way ? { way } : {}), ...(byDown >= ts ? { afterDown: true } : {}) };
 }
 
-module.exports = { TrainGroups, barrierAt, minsToMs, ownClosure, project };
+module.exports = { TrainGroups, barrierAt, minsToMs, ttFacts, ownClosure, project };

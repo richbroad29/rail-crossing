@@ -1287,7 +1287,7 @@ class CrossingState {
       // its history says), and a null rate means no data, not zero.
       if (t.runsAsRequired && t.recentRunRate === 0 && !sightedToday && !bfx) continue;
 
-      merged.push({
+      const row = {
         origin: t.origin,
         destination: t.destination,
         operator: t.operator,
@@ -1316,7 +1316,11 @@ class CrossingState {
         // berth estimate whose train has outstayed its typical time in the berth ("now + the rest of the route"). Its
         // close and open are served as minimums (closeMin / openMin) so the page slides them itself.
         ...(bestTimeFloored || (fromBerths && bfx.overdue) || (projected && projected.overdue) ? { bestTimeMin: true } : {})
-      });
+      };
+      // BERTH-FIRST (Yapton ticket 25): the timetable entry itself, for a forecast's group and times (engine.js
+      // _forecastRow). Not enumerable: no copy, log or API output of the row changes.
+      Object.defineProperty(row, 'entry', { value: t, enumerable: false });
+      merged.push(row);
     }
 
     // Keep a last-known record of everything the sources reported, for the feedback
