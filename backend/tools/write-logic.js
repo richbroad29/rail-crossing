@@ -132,7 +132,8 @@ function berthTests(D, di) {
 }
 
 // One group's timings (see the header), or null when its settings aren't locked or name a berth the data doesn't have.
-function timingsFor(D, { di, ti, mode, inGroup, skip, set }) {
+// D: the data file as the timings are fitted (timings.js fitView); full: the whole file, for Darwin's board steps.
+function timingsFor(D, { di, ti, mode, inGroup, skip, set, full = null }) {
   const lk = set.locked || {}, tgt = mode === 'close' ? set.close : set.open;
   if (!(mode === 'close' ? lk.close && lk.lead && tgt && set.lead != null : lk.open && tgt && tgt.lag != null)) return null;
   const T = D.berths.indexOf(tgt.berth); if (T < 0) return null;
@@ -154,9 +155,11 @@ function timingsFor(D, { di, ti, mode, inGroup, skip, set }) {
   }
   const out = { to: tgt.berth, berths };
   if (mode === 'close') {
-    const B = TM.boardStep(D, pops, { target: T, add, platforms: TM.platformMap(D, di) }), board = {};
-    for (const r of B.rows) if (r.secs != null) board[D.tiplocs[r.station]] = r.secs;
+    const darwin = full ? TM.darwinPopulations(full, { dirIdx: di, typeIdx: ti, mode, inGroup }) : null;
+    const B = TM.boardStep(D, pops, { target: T, add, platforms: TM.platformMap(D, di), ...(darwin ? { darwin, full } : {}) }), board = {}, how = {};
+    for (const r of B.rows) if (r.secs != null) { board[D.tiplocs[r.station]] = r.secs; how[D.tiplocs[r.station]] = r.source; }
     out.board = board;
+    if (darwin) out.boardFrom = how;
     const X = TM.crossingPoint(D, pops, { lead: set.lead });
     out.crossing = X.source ? { share: Math.round(X.share * 1000) / 1000, before: D.tiplocs[X.tpBefore], after: D.tiplocs[X.tpAfter] } : null;
   }
@@ -164,8 +167,11 @@ function timingsFor(D, { di, ti, mode, inGroup, skip, set }) {
   return out;
 }
 
-function buildBlock({ saved, D, CX, holidays }) {
+function buildBlock({ saved, D: full, CX, holidays }) {
   if (!(saved.version >= 4)) throw new Error(`settings version ${saved.version}: they name positions in one data file (translate them first)`);
+  // Fitted up to a date (logic-data --fit-until): everything on the closures before it, as if the file ended there;
+  // the later closures only give Darwin's board steps (Yapton ticket 25 part 5). A file without the date: all of it.
+  const D = TM.fitView(full), fitted = D !== full;
   const S = saved.logic, problems = [], notes = [];
   const anomaliesOut = c => (c[8] & 5) && !(saved.anomaliesIn || {})[c[0]];
   const skip = new Set(D.closures.filter(anomaliesOut).map(c => c[0]));   // left out of the timings, as the tool leaves them
@@ -191,6 +197,7 @@ function buildBlock({ saved, D, CX, holidays }) {
       // Locked as the tool's final check reads it: where a type is split, each group; else the type itself. A type with
       // no trains on record keeps its starting values (nothing to lock them on).
       const lk = n.locked || {}, nClose = closuresOf(D, di, ti, 'close', false).length, nOpen = closuresOf(D, di, ti, 'open', false).length;
+      const darwinFull = fitted || (full.generated && full.generated.darwin) ? full : null;
       if (nClose && !(n.split && n.groups) && !(lk.close && lk.lead)) problems.push(`${where}: the type's trigger and lead are not locked`);
       if (nOpen && !(n.openSplit && n.openGroups) && !lk.open) problems.push(`${where}: the type's barrier-up lag is not locked`);
       if (!nClose && !nOpen) notes.push(`${where}: no trains on record: its starting values are written as they are`);
@@ -198,18 +205,22 @@ function buildBlock({ saved, D, CX, holidays }) {
       for (const [mode, sk, gk, name] of [['close', 'split', 'groups', 'down'], ['open', 'openSplit', 'openGroups', 'up']]) {
         const sp = n[sk], gs = n[gk];
         if (!sp || !gs) {
-          const tm = timingsFor(D, { di, ti, mode, inGroup: null, skip, set: n });
+          const tm = timingsFor(D, { di, ti, mode, inGroup: null, skip, set: n, full: darwinFull });
           if (tm) (T.timings || (T.timings = {}))[name] = tm;
           continue;
         }
         const all = closuresOf(D, di, ti, mode, false), fit = all.filter(x => !anomaliesOut(x.c));
+        // membership: the fitted closures' sizes decide the fallback group, as before; the later closures (Darwin's) are
+        // put in groups by the same rule, so their board steps are measured per group
         const sizes = sizesFor(D, CX, all, sp), groups = {}, of = membership(D, CX, sp, all);
+        if (darwinFull && fitted) { const cs = F.compileSplit(sp, sizes), A = F.berthPos(full, sp.atBerth) ?? -1;
+          for (const { c, ci, by } of closuresOf(full, di, ti, mode, false)) if (!of.has(ci)) of.set(ci, cs.groups.length ? F.groupOfRecord(cs, F.itemOf(full, CX, c, ci, by, A)).group : (sp.groups || [])[0]); }
         for (const g of sp.groups) {
           const v = gs[g], glk = (v && v.locked) || {};
           if (!v) { problems.push(`${where} ${name}: group ${g} has no settings`); continue; }
           if (mode === 'close' ? !(glk.close && glk.lead) : !glk.open) problems.push(`${where} ${name}: group ${g} is not locked`);
           groups[g] = mode === 'close' ? { close: v.close, lead: v.lead, trains: sizes[g] || 0 } : { open: v.open, trains: sizes[g] || 0 };
-          const tm = timingsFor(D, { di, ti, mode, inGroup: (c, ci) => of.get(ci) === g, skip, set: v });
+          const tm = timingsFor(D, { di, ti, mode, inGroup: (c, ci) => of.get(ci) === g, skip, set: v, full: darwinFull });
           if (tm) groups[g].timings = tm;
         }
         if (F.berthPos(D, sp.atBerth) == null) problems.push(`${where} ${name}: the split's berth ${sp.atBerth} is not in the data file`);
