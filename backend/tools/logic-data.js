@@ -18,6 +18,10 @@
  *          [--corpus FILE]       Network Rail CORPUS (default data/corpus/corpus-latest.json.gz): plain names for timing points
  *          [--holidays FILE]     GOV.UK bank-holidays.json: England and Wales bank holidays in the window
  *          [--ctx FILE]          also write the per-strike context file (other trains around each strike; grouping rules)
+ *          [--darwin DIR]        Darwin logger's hourly files (data/logs/darwin): each train's ACTUAL departure from the last
+ *                                station it calls at before the crossing, Darwin's own (Yapton ticket 25 part 5: board steps)
+ *          [--fit-until DATE]    the timings are fitted on closures up to this London date (the file keeps later ones; the
+ *                                board steps also read Darwin's departures after it): generated.fitUntil
  *
  * Train types (map standing decision, 25 Nov), first that applies: test (headcode 1Q.., 3...); ecs and freight (timetable
  * category, else the headcode); stopping (booked to call at the station each direction leaves just before the crossing,
@@ -37,6 +41,9 @@ const { loadSpec, trackPass } = require('./learn-routes');
 const { loadCif, link } = require('./lib/cif-link');
 const FACTS = require('../src/groups/facts');   // train types, defined once for the tool and the app (ticket 11)
 const { compileRoutes } = require('../src/berth-first/routes');
+const { logFiles, readLines } = require('../src/darwin-table');
+const { darwinTimeMs } = require('../src/berth-first/forecast');
+const { parseLondonWallClock, shiftDateStamp } = require('../src/time-utils');
 
 const ROOT = path.join(__dirname, '..');
 const BEFORE_MS = 20 * 60e3, AFTER_MS = 3 * 60e3, CLEAR_SLACK_MS = 5e3;
@@ -110,15 +117,16 @@ function wayOf(pass, r) {
 // into that berth), minus the time it has already spent there. Opposite: the nearest train the other way expected to
 // cross within 15 min. Ahead: how many seconds behind the nearest same-direction train still to cross it is.
 // Returns one entry per closure (null where it had no train), aligned with the first train's kept strikes.
-function contextFor(firstRuns, pass, dirs, nClosures) {
-  // Seconds to cross from a berth, and where another train is at a time, up to each run's clear step (wayOf).
+function contextFor(firstRuns, pass, dirs, nClosures, fitUntilMs = Infinity) {
+  // Seconds to cross from a berth, and where another train is at a time, up to each run's clear step (wayOf). The
+  // medians (toClearMs, which the app reads live) come from runs before fitUntilMs only (--fit-until), as the timings do.
   const pathOf = r => wayOf(pass, r).filter(([, t]) => t <= r.t);
   const toClear = Object.fromEntries(dirs.map(d => [d, new Map()]));
   const runs = Object.fromEntries(dirs.map(d => [d, []]));
   for (const r of pass.runs) {
     if (!toClear[r.dir]) continue;
     const p = pathOf(r);
-    for (const [k, t] of p) if (r.t - t <= 3600e3) { const m = toClear[r.dir]; if (!m.has(k)) m.set(k, []); m.get(k).push(r.t - t); }
+    if (r.t < fitUntilMs) for (const [k, t] of p) if (r.t - t <= 3600e3) { const m = toClear[r.dir]; if (!m.has(k)) m.set(k, []); m.get(k).push(r.t - t); }
     runs[r.dir].push({ id: r.entryId, t: r.t, keys: p.map(x => x[0]), times: p.map(x => x[1]) });
   }
   const med = {}; for (const d of dirs) { med[d] = new Map(); for (const [k, a] of toClear[d]) { if (a.length < 5) continue; a.sort((x, y) => x - y); med[d].set(k, a[Math.floor(a.length / 2)]); } }
@@ -200,7 +208,31 @@ function tiplocNames(corpusFile, tiplocs) {
   return out;
 }
 
-async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFile, holidaysFile = null, ctxFile = null, corpusFile = path.join(ROOT, 'data', 'corpus', 'corpus-latest.json.gz'), configDir = path.join(ROOT, 'config', 'crossings') }) {
+// Darwin's actual departures (dep.at) for the wanted trains and stations, from the Darwin logger's hourly files between
+// fromMs and toMs: Map "uid|ssd|TIPLOC" -> "HH:MM" (Darwin's London wall clock; the caller dates it). An actual Darwin
+// later takes back (atRemoved) is dropped.
+async function darwinActuals(dir, fromMs, toMs, wanted) {
+  const trains = new Set([...wanted].map(k => k.split('|').slice(0, 2).join('|'))), out = new Map();
+  const arr = x => (x == null ? [] : Array.isArray(x) ? x : [x]);
+  for (const f of logFiles(dir, fromMs, toMs)) {
+    await readLines(f, l => {
+      if (!l.includes('"at"') && !l.includes('atRemoved')) return;
+      const j = JSON.parse(l), d = j && j.d;
+      if (!d) return;
+      for (const part of [d.uR, d.sR]) for (const ts of arr(part && part.TS)) {
+        if (!ts || !trains.has(`${ts.uid}|${ts.ssd}`)) continue;
+        for (const L of arr(ts.Location)) {
+          const k = `${ts.uid}|${ts.ssd}|${L && L.tpl}`;
+          if (!L || !L.dep || !wanted.has(k)) continue;
+          if (L.dep.at) out.set(k, L.dep.at); else if (L.dep.atRemoved === 'true') out.delete(k);
+        }
+      }
+    });
+  }
+  return out;
+}
+
+async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFile, holidaysFile = null, ctxFile = null, corpusFile = path.join(ROOT, 'data', 'corpus', 'corpus-latest.json.gz'), configDir = path.join(ROOT, 'config', 'crossings'), darwinDir = null, fitUntil = null }) {
   const spec = loadSpec(id, configDir);
   const routesFile = path.join(configDir, `${id}.routes.json`);
   if (!fs.existsSync(routesFile)) throw new Error(`no learned routes: ${routesFile} (run tools/learn-routes.js first)`);
@@ -243,6 +275,7 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
   for (const k of routeBerths(routes)) bi(k);
   const dirs = spec.dirs;
   const counts = { closures: 0, noTrain: 0, trains: 0, byType: {}, linked: 0 };
+  const darwinJoins = [];   // [17]: Darwin's actual departure from the last call, joined after every closure is read
   // String tables for the features (ticket "Candidate splits"): timing points and timetable codes.
   const tipIdx = new Map(), tiplocs = [], codeIdx = new Map(), codes = [];
   const ti_ = x => { if (x == null) return -1; if (!tipIdx.has(x)) { tipIdx.set(x, tiplocs.length); tiplocs.push(x); } return tipIdx.get(x); };
@@ -267,7 +300,7 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     //    from leaving the last station it calls at, and where the crossing really lies between the timing points)
     let route = -1, best = 0;
     routeSets[r.dir].forEach((set, i) => { let k = 0; for (const x of keys) if (set.has(x)) k++; if (k > best) { best = k; route = i; } });
-    let feat = [route, null, -1, -1, -1, -1, [], -1, -1, null, null, null, null, null, null, null, null];   // 11, 13, 15 numbered below
+    let feat = [route, null, -1, -1, -1, -1, [], -1, -1, null, null, null, null, null, null, null, null, null];   // 11, 13, 15 numbered below
     if (lk) {
       const si = station ? lk.locs.findIndex(l => l.tiploc === station) : -1, st = si >= 0 ? lk.locs[si] : null;
       const calls = lk.locs.filter(l => l.stop && Math.abs(l.ms - lk.xMs) <= 30 * 60e3 && l.tiploc !== station).map(l => ti_(l.tiploc));
@@ -276,7 +309,9 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
         st && st.ms != null ? Math.round((st.ms - c.start) / 1000) : null, Math.round((lk.xMs - c.start) / 1000)];
       // TIPLOCs numbered after every closure is read (below), so the older fields keep the numbers they had
       const p = timetablePoints(lk, c.start);
-      feat.push(p.lastCall, p.lastCallSecs, p.before, p.beforeSecs, p.after, p.afterSecs);
+      feat.push(p.lastCall, p.lastCallSecs, p.before, p.beforeSecs, p.after, p.afterSecs, null);
+      // [17] Darwin's actual departure from that last call (seconds from the closure start), filled in below (--darwin)
+      if (darwinDir && p.lastCall && p.lastCallSecs != null) darwinJoins.push({ feat, key: `${lk.sched.uid}|${lk.date}|${p.lastCall}`, bookedMs: c.start + p.lastCallSecs * 1000, startMs: c.start });
     }
     return { rec: [dirs.indexOf(r.dir), TYPES.indexOf(type), hi_(r.descr), Math.round((r.t - c.start) / 1000), lk ? 1 : 0, ...strikes], feat };
   };
@@ -296,6 +331,13 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
   }
 
   for (const c of out) for (const f of [c[5], c[6]]) if (f) for (const j of [11, 13, 15]) f[j] = ti_(f[j]);
+  if (darwinDir) {
+    const t0 = parseLondonWallClock(`${shiftDateStamp(from, -1)}T00:00:00`).getTime(), t1 = parseLondonWallClock(`${shiftDateStamp(to, 2)}T00:00:00`).getTime();
+    const got = await darwinActuals(darwinDir, t0, t1, new Set(darwinJoins.map(x => x.key)));
+    for (const x of darwinJoins) { const at = got.get(x.key), ms = at ? darwinTimeMs(at, x.bookedMs) : null; x.feat[17] = ms == null ? null : Math.round((ms - x.startMs) / 1000); }
+    counts.darwinDepartures = darwinJoins.filter(x => x.feat[17] != null).length;
+    process.stderr.write(`Darwin: ${counts.darwinDepartures} of ${darwinJoins.length} linked trains have Darwin's actual departure from their last call\n`);
+  }
 
   // Per closure: [7] seconds since the barrier last went up (null for the first); [8] anomaly flags (grouping rule 2):
   // 1 = barrier down far longer than usual (> 15 min, or > 3x the 95th percentile for its first train's direction and
@@ -322,7 +364,7 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     bankHolidays = ev.map(e => e.date).filter(d => d >= from && d <= to);
   }
   if (ctxFile) {
-    const cx = contextFor(firstRuns, pass, dirs, out.length);
+    const cx = contextFor(firstRuns, pass, dirs, out.length, fitUntil ? parseLondonWallClock(`${shiftDateStamp(fitUntil, 1)}T00:00:00`).getTime() : Infinity);
     fs.writeFileSync(ctxFile, JSON.stringify({ format: 1, crossing: id, note: 'per closure, aligned with its first train\'s strikes: [opposite-direction expected seconds to cross at each strike (-1 none within 15 min)], [seconds behind the nearest same-direction train still to cross, at each strike (-1 none)]; toClearMs: per direction, the median ms from entering each berth to the clear step (minus the time already spent in the berth = expected time to cross)', toClearMs: cx.toClearMs, closures: [...cx] }));
   }
 
@@ -344,12 +386,16 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
     generated: { at: new Date().toISOString(), by: 'tools/logic-data.js', from, to, closuresFrom: closuresFile ? path.basename(closuresFile) : `barrier log ${barrier || (spec.barrier && spec.barrier.crossing)}`,
       timetable: cif ? path.basename(cifFile) : null, routes: path.basename(routesFile),
       routesLearned: routes.generated ? { at: routes.generated.at, commit: routes.generated.commit, window: routes.generated.window } : null, definition: defPath ? path.basename(defPath) : null,
-      strikesKept: { beforeStartSecs: BEFORE_MS / 1000, afterEndSecs: AFTER_MS / 1000 }, counts },
+      strikesKept: { beforeStartSecs: BEFORE_MS / 1000, afterEndSecs: AFTER_MS / 1000 }, counts,
+      // the timings are fitted on closures before this moment (epoch s: the London midnight after --fit-until); later
+      // closures are kept for Darwin's board steps (src/groups/timings.js fitView)
+      ...(fitUntil ? { fitUntil: Math.round(parseLondonWallClock(`${shiftDateStamp(fitUntil, 1)}T00:00:00`).getTime() / 1000) } : {}),
+      ...(darwinDir ? { darwin: path.basename(darwinDir) } : {}) },
     types: TYPES, dirs: dirInfo, berths, headcodes: hcs, tiplocs, codes, current: currentLogic(def),
     tiplocNames: tiplocNames(corpusFile, [...tiplocs, ...dirInfo.map(d => d.station).filter(Boolean), ...dirInfo.flatMap(d => d.platforms.map(p => p.station))]),
     bankHolidays,
     featureFields: ['route', 'bookedDwellSecs', 'origin', 'destination', 'power', 'timingLoad', 'callsWithin30min', 'comesInFrom', 'platform', 'bookedAtStationSecs', 'bookedCrossingSecs',
-      'lastCallBefore', 'lastCallBookedSecs', 'timingPointBefore', 'timingPointBeforeSecs', 'timingPointAfter', 'timingPointAfterSecs'],
+      'lastCallBefore', 'lastCallBookedSecs', 'timingPointBefore', 'timingPointBeforeSecs', 'timingPointAfter', 'timingPointAfterSecs', 'lastCallDarwinDepSecs'],
     closureFields: ['startEpochSecs', 'durationSecs', 'nTrains', 'first', 'last', 'firstFeatures', 'lastFeatures', 'secsSinceLastUp', 'anomalyFlags'],
     // closure: [startEpochSecs, durationSecs, nTrains, first, last|0, firstFeatures, lastFeatures|0] (features: featureFields,
     //   indices into tiplocs/codes, route into dirs[].routes); train: [dirIdx, typeIdx, headcodeIdx,
@@ -386,6 +432,7 @@ async function main() {
   let cif = opt.cif || null;
   if (!cif) { const arch = path.join(ROOT, 'data', 'schedule', 'archive'); if (fs.existsSync(arch)) { const f = fs.readdirSync(arch).filter(x => /^cif-full-.*\.json\.gz$/.test(x)).sort().pop(); if (f) cif = path.join(arch, f); } }
   const data = await build({ id, from, to, logs: opt.logs || path.join(ROOT, 'data', 'logs'), cifFile: cif, barrier: opt.barrier, closuresFile: opt.closures, defFile: opt.def,
+    darwinDir: opt.darwin || null, fitUntil: opt['fit-until'] || null,
     ...(opt.corpus ? { corpusFile: opt.corpus } : {}), holidaysFile: opt.holidays || null, ctxFile: opt.ctx || null });
   fs.writeFileSync(opt.out, JSON.stringify(data));
   const c = data.generated.counts;
@@ -393,5 +440,5 @@ async function main() {
   console.log(JSON.stringify(c.byType));
 }
 
-module.exports = { build, timetablePoints, routeBerths, onRouteOf, closuresFromBarrier, closuresFromFile, typeOf, stationOf, currentLogic, contentHash, TYPES };
+module.exports = { build, darwinActuals, timetablePoints, routeBerths, onRouteOf, closuresFromBarrier, closuresFromFile, typeOf, stationOf, currentLogic, contentHash, TYPES };
 if (require.main === module) main().catch(e => { console.error(e.stack || e.message); process.exit(1); });

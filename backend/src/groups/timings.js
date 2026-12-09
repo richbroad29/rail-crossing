@@ -58,7 +58,7 @@
   // group's and type's closures before the last WINDOW_DAYS (for the check). `skip`: start times of closures left out
   // (anomalies, rule 2).
   function populations(D, { dirIdx, typeIdx, mode, inGroup, skip }) {
-    const last = D.closures.reduce((m, c) => Math.max(m, c[0]), 0), cut = last - WINDOW_DAYS * DAY;
+    const last = D.fitLast != null ? D.fitLast : D.closures.reduce((m, c) => Math.max(m, c[0]), 0), cut = last - WINDOW_DAYS * DAY;
     const P = { group: [], type: [], all: [], groupAll: [], typeAll: [], allAll: [], cut };
     for (let ci = 0; ci < D.closures.length; ci++) {
       const c = D.closures[ci]; if (!c[2] || (skip && skip.has(c[0]))) continue;
@@ -69,6 +69,40 @@
     }
     return P;
   }
+  // A data file whose timings are fitted up to a date (tools/logic-data.js --fit-until: generated.fitUntil) also holds the
+  // closures after it, for Darwin's board steps (Darwin is logged only from 3 Dec 2026; Yapton ticket 25 part 5). Every
+  // timing is worked out on this view of it: those later closures read as closures with no train (indices unchanged), and
+  // the last 30 days end at the last closure before the date, as if the file ended there. A file without the date is
+  // returned as it is. One view per data file.
+  const FIT = new WeakMap();
+  function fitView(D) {
+    const fu = D && D.generated && D.generated.fitUntil;
+    if (!fu) return D;
+    let v = FIT.get(D);
+    if (!v) {
+      let last = 0;
+      const closures = D.closures.map(c => { if (c[0] < fu) { if (c[0] > last) last = c[0]; return c; } return [c[0], c[1], 0, 0, 0, 0, 0]; });
+      v = { ...D, closures, fitLast: last };
+      FIT.set(D, v);
+    }
+    return v;
+  }
+  // The closures of the last WINDOW_DAYS of the WHOLE file (not the fitted view) whose deciding train has Darwin's
+  // actual departure from its last call (feature 17), for one direction, type and group: { group, type, all }.
+  function darwinPopulations(D, { dirIdx, typeIdx, mode, inGroup }) {
+    const last = D.closures.reduce((m, c) => Math.max(m, c[0]), 0), cut = last - WINDOW_DAYS * DAY;
+    const P = { group: [], type: [], all: [] };
+    for (let ci = 0; ci < D.closures.length; ci++) {
+      const c = D.closures[ci]; if (!c[2] || c[0] < cut) continue;
+      const t = trainOf(c, mode), f = mode === 'close' ? c[5] : (c[6] || c[5]);
+      if (!t || t[0] !== dirIdx || !f || f[17] == null) continue;
+      P.all.push(ci);
+      if (t[1] !== typeIdx) continue; P.type.push(ci);
+      if (inGroup && !inGroup(c, ci)) continue; P.group.push(ci);
+    }
+    return P;
+  }
+
   const SOURCES = [['group', 'group'], ['groupAll', 'group, all days'], ['type', 'type'], ['typeAll', 'type, all days'], ['all', 'all'], ['allAll', 'all, all days']];
   const pickSource = (minN, src) => { for (const [name, xs] of src) if (xs && xs.length >= minN) return [name, xs]; return [null, null]; };
   const before = (D, list, cut) => list.filter(ci => D.closures[ci][0] < cut);
@@ -214,6 +248,15 @@
   }
   // The board step (barrier down): per station the trains last called at, the median seconds from leaving it to the
   // trigger; and how this group's recent closures would have been predicted by a board that knew the real departure.
+  // Measured in Darwin's own times where there are enough (Yapton ticket 25 part 5; Rich 6 Dec: the board gives
+  // Darwin's expected departure, so the step is from Darwin's actual departure; Darwin's sits 50-82 s before the
+  // signalling's at Yapton's stations): o.darwin (darwinPopulations of the whole file), per station, in this order:
+  //   1. this group's own trains with Darwin's departure in the last 30 days, if MIN_TRAINS or more;
+  //   2. else the signalling's step (the chain below, on the fitted window) + the station's measured Darwin offset (the
+  //      signalling's departure minus Darwin's, median over every train this way with both, MIN_TRAINS or more; 2b: with
+  //      too few to measure the offset, the signalling's step alone, as before);
+  //   3. else (a station whose departures the signalling doesn't show: Horsham) Darwin's type, then all trains this way.
+  // Without o.darwin: the signalling's step, as before.
   function boardStep(D, pops, o) {
     const T = o.target;
     const collect = list => { const by = new Map();
@@ -222,13 +265,36 @@
         let a = by.get(d.station); if (!a) by.set(d.station, a = []); a.push({ v: sT - d.dep, dep: d.dep }); }
       return by; };
     const chain = SOURCES.filter(([k]) => pops[k]).map(([k, name]) => [name, collect(pops[k])]), G = chain[0][1], rows = [];
-    for (const stn of new Set(chain.flatMap(([, m]) => [...m.keys()]))) {
-      const [source, xs] = pickSource(MIN_TRAINS, chain.map(([name, m]) => [name, m.get(stn) ? m.get(stn).map(r => r.v) : null])), st = xs ? quart(xs) : null;
-      const own = G.get(stn) || [];
-      rows.push({ station: stn, nGroup: own.length, source, n: st ? st.n : 0, secs: st ? st.med : null, p25: st ? st.p25 : null, p75: st ? st.p75 : null,
-        meas: st ? measure(own.map(r => [-r.dep, -r.dep - (st.med + o.add)]), 'close') : null });
+    // Darwin's (o.darwin: closures of the whole file, o.full)
+    const DD = o.full || D, dz = o.darwin || null;
+    const collectD = list => { const by = new Map();
+      for (const ci of list || []) { const c = DD.closures[ci], f = c[5]; if (!f || f[17] == null || f[11] == null || f[11] < 0) continue;
+        const sT = strikesOf(c[3]).get(T); if (sT == null || sT > c[3][3]) continue;
+        const sig = departureOf(c, o.platforms);
+        let a = by.get(f[11]); if (!a) by.set(f[11], a = []); a.push({ v: sT - f[17], dep: f[17], sigDep: sig && sig.station === f[11] ? sig.dep : null }); }
+      return by; };
+    const dG = dz ? collectD(dz.group) : new Map(), dT = dz ? collectD(dz.type) : new Map(), dA = dz ? collectD(dz.all) : new Map();
+    const offsetOf = stn => { const xs = (dA.get(stn) || []).filter(r => r.sigDep != null).map(r => r.sigDep - r.dep); return xs.length >= MIN_TRAINS ? { ...quart(xs) } : (xs.length ? { n: xs.length, med: null } : null); };
+    for (const stn of new Set([...chain.flatMap(([, m]) => [...m.keys()]), ...dG.keys(), ...dT.keys(), ...dA.keys()])) {
+      const [sigSource, xs] = pickSource(MIN_TRAINS, chain.map(([name, m]) => [name, m.get(stn) ? m.get(stn).map(r => r.v) : null])), sig = xs ? quart(xs) : null;
+      const own = G.get(stn) || [], dOwn = dG.get(stn) || [];
+      let source = null, st = null, how = null, offset = null;
+      if (dz && dOwn.length >= MIN_TRAINS) { source = 'group (Darwin)'; st = quart(dOwn.map(r => r.v)); how = 'darwin'; }
+      else if (sig) {
+        offset = dz ? offsetOf(stn) : null;
+        if (offset && offset.med != null) { source = `${sigSource} + Darwin offset`; st = { ...sig, med: sig.med + offset.med, p25: sig.p25 + offset.med, p75: sig.p75 + offset.med }; how = 'signalling+offset'; }
+        else { source = sigSource; st = sig; how = 'signalling'; }
+      } else if (dz) {
+        const [dn, dx] = pickSource(MIN_TRAINS, [['type (Darwin)', dT.get(stn) ? dT.get(stn).map(r => r.v) : null], ['all (Darwin)', dA.get(stn) ? dA.get(stn).map(r => r.v) : null]]);
+        if (dn) { source = dn; st = quart(dx); how = 'darwin'; }
+      }
+      rows.push({ station: stn, nGroup: own.length, source, how, n: st ? st.n : 0, secs: st ? st.med : null, p25: st ? st.p25 : null, p75: st ? st.p75 : null,
+        signalling: sig ? { source: sigSource, n: sig.n, secs: sig.med } : null, darwinGroup: dOwn.length ? { n: dOwn.length, secs: quart(dOwn.map(r => r.v)).med } : null, offset,
+        meas: st ? (how === 'darwin' || how === 'signalling+offset'
+          ? (dOwn.length ? measure(dOwn.map(r => [-r.dep, -r.dep - (st.med + o.add)]), 'close') : null)
+          : measure(own.map(r => [-r.dep, -r.dep - (st.med + o.add)]), 'close')) : null });
     }
-    rows.sort((x, y) => y.nGroup - x.nGroup || y.n - x.n);
+    rows.sort((x, y) => y.nGroup - x.nGroup || y.n - x.n || (y.darwinGroup ? y.darwinGroup.n : 0) - (x.darwinGroup ? x.darwinGroup.n : 0));
     // this group's trains whose last call's departure isn't in the signalling data (outside the areas read, or before
     // the strikes kept): per station
     const unseen = new Map();
@@ -252,6 +318,6 @@
       meas: measureAt(st.med), halfway: measureAt(0.5) };
   }
 
-  const API = { MIN_TRAINS, WINDOW_DAYS, HARMS_SECS, measure, populations, berthLadder, departureOf, platformMap, boardStep, crossingPoint };
+  const API = { MIN_TRAINS, WINDOW_DAYS, HARMS_SECS, measure, populations, fitView, darwinPopulations, berthLadder, departureOf, platformMap, boardStep, crossingPoint };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.GROUP_TIMINGS = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
