@@ -1,5 +1,5 @@
 {
- "_comment": "Yapton ticket 25 tests: four real entries of Yapton timetable for Fri 4 Dec 2026 as the schedule parser gives a berth-first engine (~/rc-data/yapton/t26/meas/sched-base/sched-2026-12-04.json): 1N16 westbound stopping (Darwin: left Ford 09:30, booked 09:20:30), 1S18 westbound passing via Angmering, 1C16 westbound passing from Horsham (Arundel line), 1N17 eastbound stopping.",
+ "_comment": "Yapton ticket 25 tests: four real entries of Yapton's timetable for Fri 4 Dec 2026, parsed by the schedule parser (ticket 25 part 4: with tt.lastCall/before/after) from that day's full timetable + updates (~/rc-data/yapton/t26/tt/cif-2026-12-04.json.gz) with the 7 Dec definition: 1N16 westbound stopping (Darwin: left Ford 09:30, booked 09:20:30), 1S18 westbound passing via Angmering, 1C16 westbound passing from Horsham, 1N17 eastbound stopping.",
  "entries": [
   {
    "uid": "G88585",
@@ -43,7 +43,19 @@
      "EMSWTH",
      "HAVANT"
     ],
-    "crossMins": 563
+    "crossMins": 563,
+    "lastCall": {
+     "tiploc": "FORD",
+     "mins": 560.5
+    },
+    "before": {
+     "tiploc": "FORD",
+     "mins": 560.5
+    },
+    "after": {
+     "tiploc": "BRHM",
+     "mins": 565.5
+    }
    },
    "legIndex": 0,
    "legCount": 1
@@ -90,7 +102,19 @@
      "CHCHSTR",
      "HAVANT"
     ],
-    "crossMins": 615.75
+    "crossMins": 615.75,
+    "lastCall": {
+     "tiploc": "ANGMRNG",
+     "mins": 606.5
+    },
+    "before": {
+     "tiploc": "FORD",
+     "mins": 613.5
+    },
+    "after": {
+     "tiploc": "BRHM",
+     "mins": 618
+    }
    },
    "legIndex": 0,
    "legCount": 1
@@ -137,7 +161,19 @@
      "SHRHMBS",
      "STHWICK"
     ],
-    "crossMins": 625.25
+    "crossMins": 625.25,
+    "lastCall": {
+     "tiploc": "BRHM",
+     "mins": 623
+    },
+    "before": {
+     "tiploc": "BRHM",
+     "mins": 623
+    },
+    "after": {
+     "tiploc": "FORD",
+     "mins": 627.5
+    }
    },
    "legIndex": 0,
    "legCount": 1
@@ -182,7 +218,19 @@
      "SBOURNE",
      "EMSWTH"
     ],
-    "crossMins": 627.25
+    "crossMins": 627.25,
+    "lastCall": {
+     "tiploc": "HORSHAM",
+     "mins": 601
+    },
+    "before": {
+     "tiploc": "FORD",
+     "mins": 624.5
+    },
+    "after": {
+     "tiploc": "BRHM",
+     "mins": 630
+    }
    },
    "legIndex": 0,
    "legCount": 1

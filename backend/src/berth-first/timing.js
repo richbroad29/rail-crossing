@@ -1191,6 +1191,11 @@ class CrossingState {
       // measured barrier-up lag.
       const barrierUpAt = this._barrierUpAt(t, now);
       const barrierStillDown = barrierUpAt !== null && now.getTime() < barrierUpAt;
+      // BERTH-FIRST (Yapton ticket 25, part 4): a timetable entry the berths have not seen, on a crossing with groups, is
+      // kept until ITS OWN time (Darwin's board, else the measured crossing point: engine.js), not its booked one: a late
+      // train with a board time stays listed. null elsewhere: the booked time, as before.
+      const ownCross = !bfx && !tdSighting && !projected && this.bf && this.bf.forecastCross ? this.bf.forecastCross(t, now.getTime()) : null;
+      const dropRef = ownCross != null ? ownCross : estTime.getTime();
 
       // Drop trains that have clearly gone:
       //  - Still holding the barrier down: never dropped, see above.
@@ -1202,7 +1207,7 @@ class CrossingState {
         // keep (BERTH-FIRST (3): the berths have this train, whatever its booked time says)
       } else if (tdSighting || projected) {
         if (now.getTime() > projectedFromSighting + SIGHTING_DROP_GRACE_MS) continue;
-      } else if (estTime.getTime() < now.getTime() - SCHEDULE_PAST_GRACE_MS) {
+      } else if (dropRef < now.getTime() - SCHEDULE_PAST_GRACE_MS) {
         continue;
       }
 
@@ -1241,7 +1246,7 @@ class CrossingState {
       // Existence, not timing — so `sightedToday`, which a later leg shares with its
       // outward run. Reading the leg-scoped sighting here would call the return leg of a
       // train we have watched all morning a no-show.
-      if (!sightedToday && !bfx && (estTime.getTime() - now.getTime()) < TD_LOCK_LEAD_MS) {
+      if (!sightedToday && !bfx && (dropRef - now.getTime()) < TD_LOCK_LEAD_MS) {
         continue;
       }
 
