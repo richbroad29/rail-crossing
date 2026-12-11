@@ -24,7 +24,8 @@
 // A group's timings compile to look-ups: berth (in the routes' own names) -> [seconds to the trigger, usual seconds in
 // the berth, and { tiploc, yes, no } where the timetable says which way a train goes at a junction ahead, { down } the
 // seconds from the barrier starting down to the clear step for a train in the berth then (barrier up)]; board station (TIPLOC) -> seconds from leaving it to the trigger; the crossing's share between the timing
-// points either side.
+// points either side; berths past the trigger (barrier down) -> seconds from entering one to the barrier coming down, the
+// latest a train's close may be once it has entered it (`after`, the engine's guard, Portslade 11 Dec).
 // Compiled: key lists become sets, berth ids are checked once, and for every berth a condition names, the berths a train
 // can still reach it from (so "can't reach it any more" is one look-up per train step).
 
@@ -110,12 +111,20 @@ function compileLogic(def, routesFile) {
         }
         berths.set(R.canon(id), ex ? [v[0], v[1], ex] : [v[0], v[1]]);
       }
-      const out = { to: R.canon(to), berth: to.split(':')[1], berths, board: null, crossing: null };
+      const out = { to: R.canon(to), berth: to.split(':')[1], berths, board: null, crossing: null, after: null };
       if (mode === 'down') {
         out.board = new Map();
         for (const [stn, secs] of Object.entries(tm.board || {})) { if (!isTiploc(stn) || !isNum(secs)) { bad(`${where}: board step ${JSON.stringify(stn)}: ${JSON.stringify(secs)} is not TIPLOC: seconds`); continue; } out.board.set(stn, secs); }
         const x = tm.crossing;
         if (x) { if (!isNum(x.share) || !isTiploc(x.before) || !isTiploc(x.after)) bad(`${where}: crossing point ${JSON.stringify(x)} is not { share, before, after }`); else out.crossing = { share: x.share, before: x.before, after: x.after }; }
+        // berths past the trigger (the guard, Portslade 11 Dec): the latest a train's close may be once it has entered
+        // one. Absent in blocks written before it: no guard, as before.
+        out.after = new Map();
+        for (const [id, secs] of Object.entries(tm.after || {})) {
+          if (!isId(id) || !isNum(secs)) { bad(`${where}: past-trigger timing ${JSON.stringify(id)}: ${JSON.stringify(secs)} is not berth id: seconds`); continue; }
+          if (!onRoute(id)) { bad(`${where}: past-trigger timing from ${id}, which is not on the ${d} learned routes: write them again`); continue; }
+          out.after.set(R.canon(id), secs);
+        }
       }
       return out;
     };
