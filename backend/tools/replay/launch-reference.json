@@ -1,0 +1,29 @@
+{
+  "_comment": "The launch figures a new crossing is held to (crossing-launch launch checks 2 and 3, Rich 11 Dec 2026): its replay check is not worse than these on Rich's first measure each way, in the last two minutes, by more than one closure a day; worse -> stop and bring it to Rich. Written by hand from the source below; replace when Yapton's launch replay (ticket 07 part 2 / ticket 22) gives newer figures, and say so in the skill.",
+  "crossing": "yapton",
+  "from": "2026-11-26",
+  "to": "2026-12-09",
+  "source": "Yapton ticket 07, arm B (Rich's logic, chosen 11 Dec): tools/replay/score.js on ~/rc-data/yapton/out/t07B, 2,897 closures",
+  "down": {
+    "measure": "barrier down more than 30 s before the next close shown (forecast trains included), % of page-seconds",
+    "bands": [
+      "0-1m",
+      "1-2m"
+    ],
+    "early30": [
+      20.3,
+      19.4
+    ]
+  },
+  "up": {
+    "measure": "barrier still down more than 10 s after the barrier-up time shown, % of page-seconds",
+    "bands": [
+      "0-1m",
+      "1-2m"
+    ],
+    "down10": [
+      4,
+      13.3
+    ]
+  }
+}

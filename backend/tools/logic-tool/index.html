@@ -1,0 +1,1603 @@
+<title>Crossing Logic Tool</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: railcrossing.uk Seaside, light only (as the site). Sea-blue header band; sand page; white working panels.
+   Barrier red/amber/green are reserved for the barrier and not used here. (Layout A of the three-layout prototype, chosen 25 Nov.) */
+:root {
+  --bg: #fbf7f0;        /* sand-50, rc-bg */
+  --surface: #ffffff;   /* rc-surface */
+  --pill: #f3ece0;      /* sand-100 */
+  --line: #ddd2bf;      /* sand-300 */
+  --line-soft: #ece3d4; /* sand-200 */
+  --text: #1d2733;      /* slate-900 */
+  --dim: #4f5966;       /* slate-600 */
+  --faint: #6a717a;     /* slate-500 */
+  --ink2: #36404c;      /* slate-700 */
+  --accent: #0b5c78;    /* sea-700 */
+  --accent-press: #084a61;
+  --tag-bg: #dceef2;    /* sea-50 */
+  --hist: #cfe4ea;      /* sea-100 */
+  --warn: #b45309;      /* amber-700, text only */
+  --on-hero: #fbf7f0;
+  --on-hero-dim: #dceef2;
+  --font: "Schibsted Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --shadow-float: 0 6px 24px rgba(60, 40, 20, .18);
+  /* Split groups: categorical, validated on white (dataviz validator, 25 Nov); barrier red/amber/green left out.
+     Two are below 3:1 on white, so every group is also named in the legend table. */
+  --g1: #257de0; --g2: #ee7fac; --g3: #6a4ce2; --g4: #00b894; --g-other: #a39a8b;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 15px; line-height: 1.45; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--accent); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* header band */
+.top { background: var(--accent); color: var(--on-hero); padding-block: 14px 16px; }
+.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.top h1 { font-size: 20px; font-weight: 700; margin: 0; letter-spacing: -.01em; }
+.top .sub { color: var(--on-hero-dim); font-size: 13px; }
+.top .grow { flex: 1 1 auto; }
+.top select, .top .btn-hero { background: rgba(251, 247, 240, .12); border: 1px solid rgba(251, 247, 240, .35); color: var(--on-hero); border-radius: 8px; padding: 6px 10px; }
+.top select option { color: var(--text); }
+.saved { font-size: 13px; color: var(--on-hero-dim); }
+.saved b { color: var(--on-hero); font-weight: 600; }
+
+/* controls */
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding-block: 14px 6px; }
+.seg { display: inline-flex; background: var(--pill); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 8px; font-weight: 500; color: var(--dim); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(60, 40, 20, .12); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 10px; font-size: 13px; color: var(--dim); }
+.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--tag-bg); font-weight: 600; }
+.chip .n { color: var(--faint); font-weight: 400; margin-left: 4px; }
+.mk { font-weight: 700; }
+.legwrap { overflow-x: auto; max-height: 340px; overflow-y: auto; margin-top: 6px; }
+table.vals { width: 100%; border-collapse: collapse; font-size: 13px; }
+.vals th { text-align: left; font-weight: 600; color: var(--dim); font-size: 12px; padding: 4px 6px; border-bottom: 1px solid var(--line-soft); position: sticky; top: 0; background: var(--surface); }
+.vals td { padding: 4px 6px; border-bottom: 1px solid var(--line-soft); }
+.cmpwrap { overflow-x: auto; margin-top: 6px; }
+table.cmp { border-collapse: collapse; font-size: 13px; min-width: 100%; }
+.cmp th, .cmp td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: top; text-align: left; }
+.cmp thead th { font-size: 12px; font-weight: 600; color: var(--text); min-width: 104px; }
+.cmp thead th:first-child { min-width: 0; }
+.cmp tbody th { font-weight: 500; color: var(--dim); position: sticky; left: 0; background: var(--surface); min-width: 200px; max-width: 240px; }
+.cmp thead th.on { box-shadow: inset 0 -3px 0 var(--accent); }
+.cmp tr.sec th { position: static; background: var(--surface); color: var(--text); font-weight: 600; font-size: 13px; padding-top: 12px; text-align: left; }
+.cmp .sub { padding-left: 18px; }
+.cmp .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: baseline; }
+.cmp .tagline { display: block; font-weight: 500; color: var(--dim); font-size: 12px; }
+.cmp td .btn { margin: 0 6px 6px 0; }
+.gb { display: inline-flex; gap: 3px; }
+.gb button { width: 26px; height: 24px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; font-weight: 600; color: var(--dim); }
+.gb button[aria-pressed="true"] { background: var(--gc); border-color: var(--gc); color: #fff; }
+.mk.ok { color: var(--accent); }
+.mk.q { color: var(--warn); }
+.label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+
+/* panels */
+main { padding-block: 8px 96px; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border-radius: 12px; padding: 16px; min-width: 0; }
+.panel + .panel { margin-top: 16px; }
+.panel h2 { font-size: 15px; margin: 0 0 4px; font-weight: 700; }
+.panel .hint { color: var(--dim); font-size: 13px; margin: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+select.berth { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--surface); }
+.plotbox { position: relative; margin-top: 12px; touch-action: none; }
+.plotbox canvas { display: block; width: 100%; }
+.tip { position: absolute; pointer-events: none; background: var(--text); color: var(--bg); font-size: 12px; padding: 6px 8px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); }
+.offset { display: flex; align-items: center; gap: 6px; }
+.offset input { width: 76px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; text-align: right; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 10px; font-weight: 500; }
+.btn:hover { border-color: var(--faint); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-hero); }
+.btn.primary:hover { background: var(--accent-press); }
+.btn:disabled { opacity: .5; cursor: default; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+@media (max-width: 520px) { .stats { grid-template-columns: minmax(0, 1fr); } }
+.stat { border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 12px; }
+.stat .v { font-size: 22px; font-weight: 700; }
+.stat .k { font-size: 12px; color: var(--dim); }
+.note { font-size: 13px; color: var(--dim); }
+.warn { color: var(--warn); }
+.explain p { margin: 8px 0 0; font-size: 14px; }
+.explain ol { margin: 8px 0 0; padding-left: 20px; font-size: 14px; }
+.explain li + li { margin-top: 4px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; margin-top: 10px; }
+.kv dt { color: var(--dim); }
+.kv dd { margin: 0; }
+
+/* drawer */
+.scrim { position: fixed; inset: 0; background: rgba(29, 39, 51, .35); z-index: 30; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100%); background: var(--bg); z-index: 31; overflow-y: auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) 16px; box-shadow: var(--shadow-float); }
+.drawer h2 { margin: 0 0 6px; font-size: 18px; }
+.field { display: grid; gap: 4px; margin-top: 12px; }
+.field label { font-size: 13px; font-weight: 600; }
+.field input, .field select, .field textarea { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--surface); width: 100%; }
+.req { border: 1px solid var(--line-soft); background: var(--surface); border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
+.req .st { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 1px 8px; background: var(--pill); color: var(--dim); }
+.req .st.built { background: var(--tag-bg); color: var(--accent); }
+.req .st.failed { color: var(--warn); }
+
+.loading { padding: 40px 0; color: var(--dim); }
+/* berth timings (ticket 16) */
+h3.sub3 { font-size: 14px; margin: 16px 0 4px; font-weight: 700; }
+table.ladder td, table.ladder th { white-space: nowrap; }
+table.ladder td:first-child { white-space: normal; min-width: 180px; }
+.vals .num { text-align: right; }
+.vals .tagline { display: block; font-size: 12px; color: var(--faint); font-weight: 400; white-space: normal; }
+.vals tr.sec td { border-top: 1px solid var(--line); }
+details summary { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <h1>Crossing logic</h1>
+    <select id="crossing" aria-label="Crossing"></select>
+    <span class="grow"></span>
+    <span class="saved" id="savedState">Loading…</span>
+    <button class="btn-hero" id="saveBtn" type="button" hidden>Retry saving</button>
+    <button class="btn-hero" id="addBtn" type="button">Add a crossing</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="controls" id="controls">
+    <div class="seg" id="dirSeg" role="group" aria-label="Direction"></div>
+    <div class="seg" id="modeSeg" role="group" aria-label="Barrier event">
+      <button type="button" data-mode="close" aria-pressed="true">Barrier down</button>
+      <button type="button" data-mode="open" aria-pressed="false">Barrier up</button>
+    </div>
+    <div class="seg" id="winSeg" role="group" aria-label="Dates">
+      <button type="button" data-win="30" aria-pressed="true">Last 30 days</button>
+      <button type="button" data-win="all" aria-pressed="false">All days</button>
+    </div>
+  </div>
+  <div class="controls" id="typeRow">
+    <span class="label">Train type</span>
+    <div class="chips" id="typeChips"></div>
+  </div>
+</div>
+
+<main class="wrap" id="main"><p class="loading">Loading the crossing's closures (about 5 MB)…</p></main>
+
+
+<div id="drawerHost"></div>
+
+<script src="facts.js"></script>
+<script src="rules.js"></script>
+<script src="timings.js"></script>
+<script>
+'use strict';
+// ---------------------------------------------------------------- state
+const TYPE_LABEL = { stopping: s => `Stops at ${s}`, passing: s => `Passes ${s}`, ecs: () => 'Empty stock', freight: () => 'Freight', test: () => 'Test trains', none: () => 'No timetable entry' };
+const S = { idx: null, entry: null, D: null, splitDraft: null, sub: null, dir: null, mode: 'close', type: 'stopping', win: '30', berth: null, offset: null,
+  logic: null, savedAt: null, dirty: false, db: null, assets: null, user: null, cache: new Map(), lastStart: 0, reqs: [] };
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const q = (sorted, p) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(p * sorted.length)))] : null;
+const fmtS = v => (v == null ? '–' : `${v > 0 ? '+' : ''}${Math.round(v)} s`);
+const pct = v => (v == null || !isFinite(v) ? '–' : `${Math.round(v * 100)}%`);
+
+// ---------------------------------------------------------------- data
+const dirIdx = k => S.D.dirs.findIndex(d => d.key === k);
+const dirInfo = k => S.D.dirs[dirIdx(k)];
+const stationName = k => (S.entry.dirs && S.entry.dirs[k] && S.entry.dirs[k].station) || dirInfo(k).station || 'the station';
+const dirLabel = k => (S.entry.dirs && S.entry.dirs[k] && S.entry.dirs[k].label) || k;
+const typeLabel = (t, k = S.dir) => TYPE_LABEL[t](stationName(k));
+const berthKey = bi => S.D.berths[bi];
+function berthShort(bi, k = S.dir) {
+  const key = berthKey(bi), area = dirInfo(k).clear.to.split(':')[0];
+  return key.startsWith(area + ':') ? key.slice(area.length + 1) : key;
+}
+const berthName = bi => (S.entry.berthNames || {})[berthKey(bi)] || '';
+const clearTo = k => S.D.berths.indexOf(dirInfo(k).clear.to);
+
+// One pass over the closures for a direction / event / type / date range: every berth's values.
+// close: seconds from the train's strike to the barrier starting down (first train to cross).
+// open:  seconds from the strike to the barrier fully up (last train to cross).
+// sub: one group of the mode's kept split (barrier down: by the first train to cross; barrier up: by the last).
+// When a train crossed: its first strike of the crossing's clear step (seconds from the barrier event), or null.
+// A berth reached only after that can't be a trigger (Rich, 3 Dec: every train needs a valid trigger berth).
+function crossedAt(t, ctB) { for (let i = 5; i < t.length; i += 2) if (t[i] === ctB) return t[i + 1]; return null; }
+function view(k = S.dir, mode = S.mode, type = S.type, win = S.win, sub) {
+  if (sub === undefined) sub = k === S.dir && type === S.type ? S.sub : null;
+  const sp = sub != null ? adopted(k, type, mode) : null; if (!sp) sub = null;
+  const key = `${k}|${mode}|${type}|${win}|${sub}`;
+  if (S.cache.has(key)) return S.cache.get(key);
+  const di = dirIdx(k), ti = S.D.types.indexOf(type), cut = win === 'all' ? -Infinity : S.lastStart - 30 * 86400;
+  let n = 0, unlinked = 0; const by = new Map(), lead = [], ctB = clearTo(k);
+  for (let ci = 0; ci < S.D.closures.length; ci++) {
+    const c = S.D.closures[ci];
+    if (!c[2] || c[0] < cut) continue;
+    const t = mode === 'close' ? c[3] : (c[4] || c[3]);
+    if (t[0] !== di || t[1] !== ti) continue;
+    if (sp && groupOf(sp, c, ci, mode) !== sub) continue;
+    n++; if (!t[4]) unlinked++;
+    if (mode === 'close') lead.push(t[3]);
+    const seen = new Set(), tc = mode === 'close' ? crossedAt(t, ctB) : null;
+    for (let i = 5; i < t.length; i += 2) {
+      const b = t[i]; if (seen.has(b)) continue; seen.add(b);
+      const x = mode === 'close' ? -t[i + 1] : c[1] - t[i + 1];
+      let e = by.get(b); if (!e) { e = { xs: [], refs: [], past: 0 }; by.set(b, e); } e.xs.push(x); e.refs.push(c);
+      if (tc != null && b !== ctB && t[i + 1] > tc) e.past++;
+    }
+  }
+  const berths = [];
+  for (const [b, e] of by) {
+    const s = e.xs.slice().sort((x, y) => x - y);
+    berths.push({ b, n: s.length, cov: s.length / n, sorted: s, xs: e.xs, refs: e.refs, after: mode === 'close' && b !== ctB && e.past >= 0.5 * s.length,
+      off: mode === 'close' && !RULES.canTime(S.D, di, b),
+      p5: q(s, .05), p10: q(s, .1), p25: q(s, .25), p50: q(s, .5), p75: q(s, .75), p90: q(s, .9), p95: q(s, .95), iqr: q(s, .75) - q(s, .25) });
+  }
+  berths.sort((x, y) => y.p50 - x.p50);
+  const leadS = lead.slice().sort((x, y) => x - y);
+  const v = { k, mode, type, sub, n, unlinked, berths, byB: new Map(berths.map(x => [x.b, x])), lead: q(leadS, .5), rec: null };
+  v.rec = recommend(v);
+  S.cache.set(key, v);
+  return v;
+}
+
+// Claude's suggestion (map standing decision, 25 Nov). Close: among berths the train reaches at least 60 s before the
+// barrier in 95% of closures (and on at least half of them), the one with the tightest middle half; offset = median;
+// also the earlier offset that gives 90% of closures the full warning (10th percentile). Open: the clear step + median.
+function recommend(v) {
+  if (v.n < 20) return { none: `Only ${v.n} closure${v.n === 1 ? '' : 's'} in this date range: too few to suggest anything.` };
+  if (v.mode === 'open') {
+    const c = v.byB.get(clearTo(v.k));
+    if (!c) return { none: 'These trains have no clear step on record.' };
+    return { b: c.b, offset: c.p50, spread: [c.p25, c.p75], n: c.n };
+  }
+  const minN = Math.max(20, Math.ceil(v.n * .9));   // rule 10: at least 90% of these trains pass the berth
+  const pool = v.berths.filter(x => x.n >= minN && !x.after && !x.off);
+  const ok = pool.filter(x => x.p5 >= 60);
+  // Near misses: berths that pass the 60 s rule but are struck in fewer than half the closures (another route in).
+  const alt = v.berths.filter(x => x.n >= 20 && x.p5 >= 60 && x.n < minN && !x.after && !x.off)
+    .sort((x, y) => y.n - x.n).slice(0, 4);
+  if (!ok.length) return { none: 'No berth is passed by at least 90% of these trains and gives 60 s before the barrier in 95% of closures (rule 10).', pool, alt };
+  const best = ok.slice().sort((x, y) => x.iqr - y.iqr)[0];
+  return { b: best.b, offset: best.p50, offset90: best.p10, spread: [best.p25, best.p75], n: best.n, ok, pool };
+}
+
+function stats(e, o, mode) {
+  if (!e || !e.n) return null;
+  let abs = 0, early = 0, full = 0, w30 = 0, late = 0, w10 = 0;
+  for (const x of e.xs) { const d = x - o; abs += Math.abs(d);
+    if (mode === 'close') { if (d < 0) early++; if (x >= 90 && d >= 0) full++; if (Math.abs(d) <= 30) w30++; }
+    else { if (d > 0) late++; if (Math.abs(d) <= 10) w10++; } }
+  const n = e.xs.length;
+  return { n, meanAbs: abs / n, early: early / n, full: full / n, w30: w30 / n, late: late / n, w10: w10 / n };
+}
+
+// ---------------------------------------------------------------- the logic (what Rich sets)
+function draftLogic() {
+  const L = {}, cur = S.D.current || {};
+  for (const d of S.D.dirs) {
+    const c = cur[d.key] || {}, cl = c.close || {}; L[d.key] = {};
+    for (const t of S.D.types) {
+      const src = cl[t] || (t === 'test' ? cl.ecs : t === 'none' ? cl.passing : null);
+      L[d.key][t] = {
+        close: src ? { berth: src.berth, offset: src.offset } : null,
+        lead: c.leadSecs ?? null,
+        open: { berth: d.clear.to, lag: t === 'freight' ? (c.openLagSecs || {}).freight ?? null : (c.openLagSecs || {}).passenger ?? null },
+        locked: {}
+      };
+    }
+  }
+  return L;
+}
+// The settings for a view: the train type's, or one group's when the type has been split. Barrier down and barrier up
+// are split independently (Rich, 2 Dec): `split` + `groups` (each group: trigger, lead) for barrier down, `openSplit` +
+// `openGroups` (each group: barrier-up lag) for barrier up, where a closure's LAST train to cross decides its group.
+// `locked` marks what Rich has chosen with "Use as …" (the draft values start unlocked).
+const adopted = (k, t, mode = S.mode) => { const n = S.logic && S.logic[k] && S.logic[k][t]; if (!n) return null;
+  return mode === 'close' ? (n.split && n.groups ? n.split : null) : (n.openSplit && n.openGroups ? n.openSplit : null); };
+function setting(k = S.dir, t = S.type, sub = k === S.dir && t === S.type ? S.sub : null, mode = S.mode) {
+  const n = (S.logic && S.logic[k] && S.logic[k][t]) || {}, gs = mode === 'close' ? n.groups : n.openGroups;
+  return sub != null && gs && gs[sub] ? gs[sub] : n;
+}
+// The type's own setting, as the "one setting" options are judged against: the saved trigger (barrier down) or the
+// saved barrier-up berth and lag (barrier up); null if none.
+function savedBaseline(set = setting()) {
+  const v = S.mode === 'close' ? set.close : set.open, b = v ? S.D.berths.indexOf(v.berth) : -1, o = v ? (S.mode === 'close' ? v.offset : v.lag) : null;
+  return b >= 0 && o != null ? { b, offset: o } : null;
+}
+// The saved settings from the store, as the page's own copy: changing the store's data in place broke loading in v16
+// (the page changes its settings in place: "Use as…", tidyLogic).
+// Since version 4 (ticket 20) saved settings name berths and stations by id. Older ones with groups named them by their
+// position in the data file they were made with; read against another build they would point groups at other berths,
+// so they are not read (saving stays off, nothing is overwritten) until Claude converts them (harness/ids.js).
+const SETTINGS_VERSION = 4;
+const hasSplits = logic => Object.values(logic || {}).some(ts => Object.values(ts || {}).some(n => n && (n.split || n.openSplit)));
+function takeSaved(d) {
+  if (!(d.version >= SETTINGS_VERSION) && hasSplits(d.logic)) throw new Error('they are in the old format, which named berths by their position in one data file; ask Claude to convert them');
+  S.logic = tidyLogic(JSON.parse(JSON.stringify(d.logic))); S.savedAt = d.savedAt || null;
+  S.anomaliesIn = { ...(d.anomaliesIn || {}) }; S.anomKey = Object.keys(S.anomaliesIn).sort().join(',');
+}
+const errText = e => (e && (e.message || e.code)) || String(e);
+// Tool v16/v17 gave each barrier-down group a copy of the type's barrier-up lag (never locked); barrier up has its own
+// groups now, so those copies go.
+function tidyLogic(logic) {
+  for (const k in logic || {}) for (const t in logic[k]) { const n = logic[k][t];
+    if (n && n.groups) for (const g in n.groups) { const x = n.groups[g]; if (x && 'open' in x && !(x.locked && x.locked.open)) delete x.open; }
+    // tool v25 (4 Dec, half an hour) could lock berth timings in; they are calculated now (Rich, 4 Dec)
+    for (const x of [n, ...Object.values((n && n.groups) || {}), ...Object.values((n && n.openGroups) || {})]) if (x) { delete x.berthTimings; delete x.openBerthTimings; if (x.locked) { delete x.locked.berthTimings; delete x.locked.openBerthTimings; } } }
+  return logic;
+}
+// Locked in = everything Rich decides for a group (berth timings are calculated, not locked: Rich, 4 Dec).
+function lockedIn(n, mode) { const l = n.locked || {}; return mode === 'close' ? !!(l.close && l.lead) : !!l.open; }
+const curLabel = () => typeLabel(S.type) + (S.sub != null && adopted(S.dir, S.type) ? ` · ${S.sub} · ${adopted(S.dir, S.type).labels[S.sub]}` : '');
+
+// ---------------------------------------------------------------- shared plot
+function axisFor(e, extra) {
+  const vals = [q(e.sorted, .005), q(e.sorted, .995), ...extra.filter(v => v != null)];
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max(10, (hi - lo) * .06); lo = Math.floor((lo - pad) / 10) * 10; hi = Math.ceil((hi + pad) / 10) * 10;
+  return [lo, hi];
+}
+function ticks(lo, hi, n = 7) {
+  const span = hi - lo, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw) || 10 * mag;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v); return out;
+}
+
+// The berth to show when none is chosen: the saved trigger, else the suggestion (close); the clear step (open).
+function ensureBerth(v, set) {
+  const ct = clearTo(S.dir);
+  if (S.berth != null && v.byB.has(S.berth)) return;
+  S.berth = S.mode === 'close' ? (set.close && v.byB.has(S.D.berths.indexOf(set.close.berth)) ? S.D.berths.indexOf(set.close.berth) : (v.rec && v.rec.b != null ? v.rec.b : (v.berths[0] || {}).b))
+    : (v.byB.has(ct) ? ct : (v.berths[0] || {}).b);
+  S.offset = null;
+}
+function sayMedian(m, mode) {
+  const ev = mode === 'close' ? 'came down' : 'was fully up', r = Math.round(m);
+  return r >= 0 ? `barrier ${ev} a median ${r} s after the train entered it` : `barrier ${ev} a median ${-r} s before the train entered it`;
+}
+function plotCard(host) {
+  const v = view(), set = setting();
+  const ct = clearTo(S.dir);
+  ensureBerth(v, set);
+  const e = v.byB.get(S.berth);
+  const isClear = S.berth === ct && S.mode === 'close';
+  if (S.offset == null && e) {
+    const savedHere = S.mode === 'close' ? (isClear ? (set.lead != null ? -set.lead : null) : (set.close && S.D.berths.indexOf(set.close.berth) === S.berth ? set.close.offset : null))
+      : (set.open && S.D.berths.indexOf(set.open.berth) === S.berth ? set.open.lag : null);
+    S.offset = savedHere != null ? savedHere : e.p50;
+  }
+  const rec = v.rec || {};
+  const recHere = rec.b === S.berth ? rec : null;
+  // Each option: the berth, where it is, how many of these trains passed it, and when the barrier moved after.
+  const opts = v.berths.filter(x => x.cov >= .05).map(x => {
+    const nm = berthName(x.b);
+    const cross = x.b === ct ? (S.mode === 'close' ? ' — the crossing: sets the lead' : ' — the crossing') : x.after ? ' — after the crossing: can\'t be the trigger' : x.off ? ' — not on the crossing\'s routes: the app can\'t time trains there' : '';
+    return `<option value="${x.b}" ${x.b === S.berth ? 'selected' : ''}>${x.b === rec.b ? '★ Suggested: ' : ''}${esc(berthShort(x.b))}${nm ? ` (${esc(nm)})` : ''}${cross} — ${x.n} of ${v.n} trains passed it — ${esc(sayMedian(x.p50, S.mode))}</option>`;
+  }).join('');
+  const useLabel = S.mode === 'open' ? 'Use for barrier up' : isClear ? 'Use as the lead' : 'Use as the trigger';
+  host.innerHTML = `
+    <div class="field" style="margin-top:6px"><label for="berthSel">Berth to predict from</label>
+      <select class="berth" id="berthSel">${opts}</select></div>
+    <div id="berthInfo">${berthInfo(v, e, isClear)}</div>
+    <div class="plotbox" id="plotbox"><canvas id="plot" height="260"></canvas><div class="tip" id="tip" hidden></div></div>
+    <div class="row" style="margin-top:10px">
+      <span class="label">${S.mode === 'close' ? (isClear ? 'Lead: barrier down this long before the train crosses' : 'Offset: barrier down this long after the train enters the berth') : 'Lag: barrier up this long after the train enters the berth'}</span>
+      <span class="offset"><button class="btn" type="button" id="oMinus" aria-label="1 second less">−</button>
+        <input id="oInput" class="num" type="number" step="1" value="${Math.round(isClear ? -S.offset : S.offset)}" aria-label="Seconds">
+        <button class="btn" type="button" id="oPlus" aria-label="1 second more">+</button> s</span>
+      ${recHere ? `<button class="btn" type="button" id="toRec">Suggested ${fmtS(recHere.offset)}</button>` : ''}
+      ${recHere && recHere.offset90 != null ? `<button class="btn" type="button" id="toRec90">90% full warning ${fmtS(recHere.offset90)}</button>` : ''}
+      <span class="grow" style="flex:1"></span>
+      <button class="btn primary" type="button" id="useBtn" ${e && !(S.mode === 'close' && !isClear && (e.after || e.off)) ? '' : 'disabled'}>${useLabel}</button>
+    </div>
+    <div id="lockList"></div>
+    <div class="stats" id="statsBox"></div>
+    <p class="note" style="margin-top:10px" id="curLine"></p>`;
+  const gp = $('groupPanel'); if (gp) { const html = splitBuilder(); gp.innerHTML = html + '<div id="splitLegend"></div>'; gp.hidden = !html; }
+  $('berthSel').onchange = ev => { S.berth = Number(ev.target.value); S.offset = null; render(); };
+  if ($('splitMiss')) $('splitMiss').onclick = splitMissing;
+  if ($('putBack')) $('putBack').onclick = putBack;
+  if ($('propBox')) renderPropBox(); if ($('splitBox')) renderSplitBox();
+  const sign = isClear ? -1 : 1;
+  $('oMinus').onclick = () => setOffset(S.offset - sign);
+  $('oPlus').onclick = () => setOffset(S.offset + sign);
+  $('oInput').oninput = ev => { const val = Number(ev.target.value); if (ev.target.value !== '' && isFinite(val)) setOffset(sign * val, true); };
+  if ($('toRec')) $('toRec').onclick = () => setOffset(recHere.offset);
+  if ($('toRec90')) $('toRec90').onclick = () => setOffset(recHere.offset90);
+  $('useBtn').onclick = () => useCurrent(isClear);
+  wirePlot();
+  refreshLive();
+}
+
+// Everything that depends on the offset, redrawn in place as it moves (drag, buttons, typing).
+function setOffset(o, fromInput) { S.offset = Math.round(o); refreshLive(fromInput); }
+function refreshLive(fromInput) {
+  const v = view(), e = v.byB.get(S.berth), isClear = S.berth === clearTo(S.dir) && S.mode === 'close';
+  const rec = v.rec && v.rec.b === S.berth ? v.rec : null;
+  drawPlot(v, e, rec);
+  const sb = $('statsBox'); if (sb) sb.innerHTML = statTiles(stats(e, S.offset, S.mode), e, v);
+  const cl = $('curLine'); if (cl) { cl.innerHTML = currentLine(v); if ($('removeSplit')) $('removeSplit').onclick = removeSplit; }
+  const ll = $('lockList'); if (ll) { ll.innerHTML = lockList(v); if ($('useLead')) $('useLead').onclick = () => { const L = setting(); L.lead = Math.round(v.lead); L.locked = { ...(L.locked || {}), lead: true }; S.dirty = true; render(); saveNow(); }; }
+  const sl = $('splitLegend'); if (sl) { sl.innerHTML = splitLegend(v, e); if ($('adoptSplit')) $('adoptSplit').onclick = adoptSplit; }
+  const inp = $('oInput'); if (inp && !fromInput) inp.value = Math.round(isClear ? -S.offset : S.offset);
+}
+
+// The chosen berth's figures in full sentences.
+function berthInfo(v, e, isClear) {
+  if (!e) return '<p class="note">These trains have no strikes in this berth.</p>';
+  const nm = `${esc(berthShort(e.b))}${berthName(e.b) ? ` (${esc(berthName(e.b))})` : ''}`;
+  const who = S.mode === 'close' ? 'brought the barrier down (the first train to cross in each closure)' : 'were the last to cross before the barrier went up';
+  const days = S.win === 'all' ? 'on all days on file' : 'in the last 30 days';
+  const missing = v.n - e.n;
+  const ev = S.mode === 'close' ? 'came down' : 'was fully up';
+  const span = (a, c) => { const f = x => Math.round(x); return `${f(a)} and ${f(c)} s`; };
+  const lines = [];
+  lines.push(`<b>Passed by ${e.n} of ${v.n}</b> ${esc(curLabel().toLowerCase())} trains, ${esc(dirLabel(S.dir).toLowerCase())}, that ${who} ${days} (${pct(e.cov)}).${missing ? ` The other ${missing} came in by another route or this berth wasn't recorded for them${S.mode === 'close' && !isClear ? '; they would be predicted from the lead instead' : ''}.` : ''}`);
+  lines.push(`<b>Timing:</b> the ${esc(sayMedian(e.p50, S.mode))}. Half the closures were between ${span(e.p25, e.p75)}, 90% between ${span(q(e.sorted, .05), q(e.sorted, .95))}.`);
+  if (S.mode === 'close' && !isClear && e.after) lines.push('<span class="warn">Most of these trains reach this berth only <b>after</b> crossing, so it can\'t be their trigger: choose a berth they reach before the crossing.</span>');
+  else if (S.mode === 'close' && !isClear && e.off) lines.push('<span class="warn">This berth isn\'t on the crossing\'s routes (the ways in the app follows), so the app can\'t time a train while it is here and it can\'t be the trigger: choose a berth on their way in that is.</span>');
+  if (isClear) lines.push('This is the crossing itself (the clear step), so it can\'t be a trigger. Choose it to set the <b>lead</b>: how long before the train crosses the barrier comes down, used until the train reaches its trigger berth.');
+  else if (S.mode === 'close') {
+    const ok = e.p5 >= 60;
+    lines.push(`<b>Time to warn:</b> in 95% of closures the train entered this berth at least ${Math.round(e.p5)} s before the barrier came down. ${ok ? 'That meets' : '<span class="warn">That is short of</span>'} the 60 s the suggestion rule asks for.`);
+  }
+  return `<div class="explain" style="margin-top:8px">${lines.map(l => `<p>${l}</p>`).join('')}</div>`;
+}
+
+function statTiles(st, e, v) {
+  if (!st) return '<div class="stat"><div class="k">No strikes in this berth for these trains.</div></div>';
+  const n = `${e.n} closures`;
+  if (S.mode === 'close') {
+    const isClear = S.berth === clearTo(S.dir);
+    return `<div class="stat"><div class="v num">±${Math.round(st.meanAbs)} s</div><div class="k">average gap between the predicted and the real barrier-down, over the ${n}</div></div>
+      <div class="stat"><div class="v num">${pct(st.early)}</div><div class="k">of closures: the barrier came down <b>earlier</b> than predicted, so Closing soon was cut short</div></div>
+      <div class="stat"><div class="v num">${isClear ? '–' : pct(st.full)}</div><div class="k">${isClear ? 'not a trigger: the train has crossed' : 'of closures got the <b>full 90 s</b> of Closing soon: the train was in this berth 90 s or more before, and the barrier came down no earlier than predicted'}</div></div>`;
+  }
+  return `<div class="stat"><div class="v num">±${Math.round(st.meanAbs)} s</div><div class="k">average gap between the predicted and the real barrier-up, over the ${n}</div></div>
+    <div class="stat"><div class="v num">${pct(st.late)}</div><div class="k">of closures: the barrier was <b>still down</b> after the predicted time, so the page would say clear too soon</div></div>
+    <div class="stat"><div class="v num">${pct(st.w10)}</div><div class="k">of closures within 10 s of the prediction</div></div>`;
+}
+
+function currentLine(v) {
+  const set = setting(), parts = [];
+  if (S.mode === 'close') {
+    parts.push(set.close ? `Trigger: <b>${esc(set.close.berth.split(':').pop())} ${fmtS(set.close.offset)}</b>` : 'Trigger: <b>not set</b>');
+    parts.push(set.lead != null ? `lead <b>${Math.round(set.lead)} s</b>` : 'lead not set');
+  } else parts.push(set.open && set.open.lag != null ? `Barrier up: <b>${esc(set.open.berth.split(':').pop())} ${fmtS(set.open.lag)}</b>` : 'Barrier up: <b>not set</b>');
+  const un = v.unlinked && S.type !== 'none' ? ` · ${pct(v.unlinked / v.n)} of these had no timetable entry (the app times those where their own past runs, or their type's, say they cross here; otherwise from the last junction)` : '';
+  const lk = S.mode === 'close' ? `${set.locked && set.locked.close ? '✓ trigger locked in' : '? trigger not locked in'} · ${set.locked && set.locked.lead ? '✓ lead locked in' : '? lead not locked in'}` : (set.locked && set.locked.open ? '✓ locked in' : '? not locked in');
+  const sp = adopted(S.dir, S.type);
+  const splitNote = sp ? ` · ${S.mode === 'open' ? 'barrier up ' : ''}split by ${esc(sp.title.toLowerCase())} <button class="btn" type="button" id="removeSplit">Remove this split</button>` : '';
+  return `${esc(curLabel())}, ${esc(dirLabel(S.dir).toLowerCase())}: ${parts.join(', ')} · ${lk}${S.dirty ? ' · <span class="warn">not saved</span>' : ''}${un}${splitNote}`;
+}
+
+// What locking in takes, as a checklist. Barrier down: the trigger (berth + offset) and the lead (used before the train
+// reaches its trigger berth). Barrier up: one setting.
+function lockList(v) {
+  const L = setting(), lk = L.locked || {};
+  const m = ok => (ok ? '<span class="mk ok">✓</span>' : '<span class="mk q">?</span>');
+  if (S.mode === 'open') return `<p class="note" style="margin-top:10px">${m(lk.open)} Barrier up ${lk.open && L.open ? `locked in: ${esc(L.open.berth.split(':').pop())} ${fmtS(L.open.lag)}` : 'not locked in yet: choose the berth and lag, then press "Use for barrier up"'}.</p>`;
+  const trig = lk.close && L.close ? `locked in: ${esc(L.close.berth.split(':').pop())} ${fmtS(L.close.offset)}` : 'not locked in yet: choose a berth and offset, then press "Use as the trigger"';
+  return `<div style="margin-top:10px"><span class="label">To lock in barrier down, both must be ✓</span>
+    <p style="margin:4px 0 0">${m(lk.close)} <b>Trigger</b> ${trig}.</p>
+    <p style="margin:4px 0 0">${m(lk.lead)} <b>Lead</b>, used until the train reaches its trigger berth: ${lk.lead && L.lead != null ? `locked in, barrier down ${Math.round(L.lead)} s before the train crosses.` : 'not locked in yet.'}
+      ${!lk.lead && v.lead != null ? ` <button class="btn" type="button" id="useLead">Use the median lead (${Math.round(v.lead)} s)</button> <span class="note">or choose the crossing in the berth list to set it by hand</span>` : ''}</p></div>`;
+}
+function useCurrent(isClear) {
+  const L = setting(), key = S.D.berths[S.berth], field = S.mode === 'open' ? 'open' : isClear ? 'lead' : 'close';
+  if (field === 'open') L.open = { berth: key, lag: Math.round(S.offset) };
+  else if (field === 'lead') L.lead = Math.round(-S.offset);
+  else L.close = { berth: key, offset: Math.round(S.offset) };
+  L.locked = { ...(L.locked || {}), [field]: true };
+  S.dirty = true; render(); saveNow();
+}
+// Keep a split for the mode on screen: the type gets one set of settings per group (each from its own setting where the
+// rules found one, unlocked). Saved with the feature and the value -> group assignments, so the app can put any future
+// train in its group. Barrier down: `split` + `groups` (trigger, lead); barrier up: `openSplit` + `openGroups` (lag).
+function adoptSplit() {
+  const grp = activeGroups(); if (!grp) return;
+  const P = S.logic[S.dir][S.type], def = grp.saveAs(); def.keptAt = new Date().toISOString();
+  // Each group starts from its own berth and offset/lag where the rules found one (rule 10), else the type's.
+  const owns = grp.own || (grp.judged && grp.judged.groups.map(x => x.own));
+  if (S.mode === 'close') {
+    P.split = def;
+    P.groups = Object.fromEntries(grp.order.map((g, k) => { const own = owns && owns[k];
+      return [g, { close: own ? { berth: S.D.berths[own.b], offset: Math.round(own.offset) } : (P.close ? { ...P.close } : null), lead: P.lead, locked: {} }]; }));
+  } else {
+    P.openSplit = def;
+    P.openGroups = Object.fromEntries(grp.order.map((g, k) => { const own = owns && owns[k];
+      return [g, { open: own ? { berth: S.D.berths[own.b], lag: Math.round(own.offset) } : (P.open ? { ...P.open } : null), locked: {} }]; }));
+  }
+  S.groupOfCache = new WeakMap();
+  S.sub = grp.order[0]; S.splitDraft = null; S.berth = null; S.offset = null; S.cache.clear();
+  S.dirty = true; render(); saveNow();
+}
+function removeSplit() {
+  const P = S.logic[S.dir][S.type];
+  if (S.mode === 'close') { delete P.split; delete P.groups; } else { delete P.openSplit; delete P.openGroups; }
+  S.sub = null; S.berth = null; S.offset = null; S.cache.clear(); S.dirty = true; render(); saveNow();
+}
+
+// ---------------------------------------------------------------- berth timings (ticket 16; launch steps 3-4)
+// Calculated by code, not locked in by anyone (Rich, 4 Dec): timings.js (the app's repo, shared with its writer
+// tools/write-logic.js) measures, for the group on screen, the timing from every berth straight to its trigger (barrier
+// up: to its barrier-up berth), from leaving the last station it calls at (the live board), and where it crosses
+// between the timing points (the timetable, with no board), on the last 30 days of the data with its fallbacks, and
+// checks each of the group's own timings against the train type's on the days before (the check that stands in for a
+// person). The panel shows what the app will use; the dates switch above doesn't change it.
+const TM = window.GROUP_TIMINGS;
+const SOURCE_TEXT = { group: 'this group', 'group, all days': 'this group, all days', type: 'the train type', 'type, all days': 'the train type, all days', all: 'all trains this way', 'all, all days': 'all trains this way, all days' };
+function timingNow() {
+  const mode = S.mode, k = S.dir, set = setting(), lk = set.locked || {};
+  const ready = mode === 'close' ? !!(lk.close && lk.lead && set.close && set.lead != null) : !!(lk.open && set.open && set.open.lag != null);
+  if (!ready) return { ready };
+  const di = dirIdx(k), tgt = mode === 'close' ? set.close : set.open, T = S.D.berths.indexOf(tgt.berth), add = mode === 'close' ? tgt.offset : tgt.lag;
+  if (T < 0) return { ready, missing: tgt.berth };
+  const key = `bt|${k}|${mode}|${S.type}|${S.sub}|${S.anomKey || ''}|${T}|${add}|${set.lead}`;
+  if (S.cache.has(key)) return S.cache.get(key);
+  const sp = S.sub != null ? adopted(k, S.type, mode) : null, inGroup = sp ? (c, ci) => groupOf(sp, c, ci, mode) === S.sub : null;
+  const pops = TM.populations(S.D, { dirIdx: di, typeIdx: S.D.types.indexOf(S.type), mode, skip: anomaliesOut(), inGroup });
+  // Darwin's board steps (ticket 25 part 5): from the whole file's last 30 days, exactly as tools/write-logic.js timingsFor
+  const full = S.D !== S.full || (S.full.generated && S.full.generated.darwin) ? S.full : null;
+  const darwin = mode === 'close' && full ? TM.darwinPopulations(full, { dirIdx: di, typeIdx: S.D.types.indexOf(S.type), mode, inGroup }) : null;
+  const out = { ready, key, T, add, lead: set.lead, pops, darwinOn: !!darwin,
+    ladder: TM.berthLadder(S.D, pops, { mode, target: T, add, canTime: b => RULES.canTime(S.D, di, b) }),
+    board: mode === 'close' ? TM.boardStep(S.D, pops, { target: T, add, platforms: TM.platformMap(S.D, di), ...(darwin ? { darwin, full } : {}) }) : null,
+    cross: mode === 'close' ? TM.crossingPoint(S.D, pops, { lead: set.lead }) : null, hasPlatforms: !!dirInfo(k).platforms };
+  S.cache.set(key, out); return out;
+}
+
+const fmtSec = v => (v == null ? '–' : `${Math.round(v)} s`);
+const sgn = v => (v < 0 ? `−${Math.abs(Math.round(v))}` : `${Math.round(v)}`);   // a real minus sign
+const spanS = (a, b) => (a < 0 || b < 0 ? `${sgn(a)} to ${sgn(b)} s` : `${Math.round(a)}–${Math.round(b)} s`);
+const pctCell = v => (v == null ? '–' : `${Math.round(v * 100)}%`);
+// Rich's order of importance, as columns (barrier down / barrier up).
+function measCells(m, mode) {
+  if (!m || !m.n) return '<td class="num">–</td><td class="num">–</td><td class="num">–</td>';
+  return mode === 'close' ? `<td class="num">${pctCell(m.early30)}</td><td class="num">${fmtSec(m.gap)}</td><td class="num">${pctCell(m.late60)}</td>`
+    : `<td class="num">${pctCell(m.late10)}</td><td class="num">${fmtSec(m.gap)}</td><td class="num">${pctCell(m.early10)}</td>`;
+}
+const measHeads = mode => (mode === 'close'
+  ? '<th class="num" title="Share of these closures where the barrier came down more than 30 s before the predicted time (lower is better)">Early by more than 30 s</th><th class="num" title="Average size of the difference between the predicted and the real barrier down, early or late (lower is better)">Average gap</th><th class="num" title="Share where the barrier came down more than 60 s after the predicted time (lower is better)">Late by more than 60 s</th>'
+  : '<th class="num" title="Share of these closures where the barrier was still down more than 10 s after the predicted time (lower is better)">Still down more than 10 s</th><th class="num" title="Average size of the difference between the predicted and the real barrier up (lower is better)">Average gap</th><th class="num" title="Share where the barrier was fully up more than 10 s before the predicted time (lower is better)">Up more than 10 s early</th>');
+const sourceCell = r => (r.source ? esc(SOURCE_TEXT[r.source]) + (r.source !== 'group' ? ` (${r.n})` : '') : '<span class="warn">too few trains: no timing</span>');
+const checkCell = r => (!r.check ? '<span class="note">–</span>' : r.check.harms
+  ? `<span class="warn" title="Measured on the days before the last 30, this group's own timing predicted its last 30 days ${Math.round(r.check.own)} s off on average, the train type's ${Math.round(r.check.type)} s (${r.check.n} closures): more than ${TM.HARMS_SECS} s worse, so the type's is used">⚑ type's used (own ${Math.round(r.check.own)} s, type ${Math.round(r.check.type)} s)</span>`
+  : `<span class="mk ok" title="Measured on the days before the last 30, this group's own timing predicted its last 30 days ${Math.round(r.check.own)} s off on average, the train type's ${Math.round(r.check.type)} s (${r.check.n} closures)">✓</span> <span class="note">own ${Math.round(r.check.own)} s, type ${Math.round(r.check.type)} s</span>`);
+
+function timingPanel() {
+  const mode = S.mode, tn = timingNow();
+  const ev = mode === 'close' ? 'barrier down' : 'barrier up', head = `<h2>Berth timings · ${esc(curLabel())} · ${esc(dirLabel(S.dir).toLowerCase())} · ${ev}</h2>`;
+  if (!tn.ready) return `${head}<p class="hint">${mode === 'close' ? 'Measured once this group\'s trigger and lead are locked in (above): every berth timing is measured to the trigger, and the timetable step uses the lead.' : 'Measured once this group\'s barrier-up berth and lag are locked in (above): every berth timing is measured to that berth.'}</p>`;
+  if (tn.missing) return `${head}<p class="warn">No train in this data passed ${esc(berthIdText(tn.missing))}, the ${whatOf(mode)} saved for this group: choose another above.</p>`;
+  const L = tn.ladder, T = tn.T, tgtName = berthText(T), who = S.sub != null ? 'this group\'s' : 'these trains\'';
+  const missE = missMap().get(`${S.type}|${S.sub == null ? '' : S.sub}`);
+  const intro = mode === 'close'
+    ? `From every berth a train enters, the app predicts barrier down = that moment + the median time <b>straight from the berth to the trigger, ${esc(tgtName)}</b> + the offset (${fmtS(tn.add)}). Every estimate aims at the same trigger and offset, so there is no jump when the train gets there.`
+    : `From every berth the last train enters, the app predicts barrier up = that moment + the median time <b>straight from the berth to ${esc(tgtName)}</b>, the barrier-up berth, + the lag (${fmtS(tn.add)}). Before the signalling sees the train, barrier up = its predicted crossing (from the barrier-down steps) + the lag.`;
+  const how = `<b>Calculated by the tool, nothing to lock in:</b> this is what the app will use. Measured on ${who} ${L.nGroup} closure${L.nGroup === 1 ? '' : 's'} in the last ${TM.WINDOW_DAYS} days of the data, whatever the dates above (anomalies left out unless you kept them in; the train is the ${mode === 'close' ? 'first' : 'last'} to cross). Where fewer than ${TM.MIN_TRAINS} of them came from a berth: this group on all days, then the train type, then all trains this way ("Timing from"). <b>The check</b> stands in for a person: each of this group's own timings is measured again on the days before the last ${TM.WINDOW_DAYS} and used to predict the last ${TM.WINDOW_DAYS}; if it does more than ${TM.HARMS_SECS} s worse on average than the train type's timing measured the same way, the type's is used (⚑). Each row's three measures say how ${who} closures would have been predicted from that berth with the timing used (closures whose train entered it before the ${ev === 'barrier down' ? 'barrier came down' : 'barrier was fully up'}); lower is better for all three.`;
+  const minShare = L.nReached >= TM.MIN_TRAINS ? Math.max(1, 0.05 * L.nReached) : 0;
+  const row = r => { const out = r.secs != null ? mins(r.secs + tn.add) : null;
+    return `<tr><td>${esc(berthText(r.b))}${out ? `<span class="tagline">about ${esc(out)} before the ${mode === 'close' ? 'barrier comes down' : 'barrier is up'}</span>` : ''}</td>
+      <td class="num">${r.nGroup}</td><td class="num">${r.secs == null ? '–' : `${sgn(r.secs)} s`}</td><td class="num">${r.secs == null ? '–' : spanS(r.p25, r.p75)}</td>
+      <td>${sourceCell(r)}</td><td>${checkCell(r)}</td>${measCells(r.meas, mode)}</tr>`; };
+  const main = L.rows.filter(r => r.nGroup >= minShare), rest = L.rows.filter(r => r.nGroup < minShare);
+  const thead = `<thead><tr><th>Berth</th><th class="num" title="${esc(who)} trains that entered the berth before reaching the ${whatOf(mode)}, last ${TM.WINDOW_DAYS} days">Trains</th><th class="num">Time to ${esc(berthShort(T))} (median)</th><th class="num">Middle half</th><th>Timing from</th><th>Check</th>${measHeads(mode)}</tr></thead>`;
+  const trigRow = `<tr class="sec"><td><b>${esc(tgtName)}</b><span class="tagline">the ${whatOf(mode)}: strike + ${mode === 'close' ? 'offset' : 'lag'}</span></td><td class="num">${L.nReached}</td><td class="num">0 s</td><td class="num">–</td><td>${mode === 'close' ? 'your offset' : 'your lag'} ${fmtS(tn.add)}</td><td></td>${measCells(L.atTarget, mode)}</tr>`;
+  let html = `${head}<p class="hint">${intro}</p><p class="hint" style="margin-top:6px">${how}</p>`;
+  if (L.switched) html += `<p class="warn" style="margin-top:8px">⚑ The check switched ${L.switched} berth${L.switched === 1 ? '' : 's'} to the train type's timing: this group's own timing there no longer predicts its trains as well.</p>`;
+  if (missE && missE.miss) html += `<p class="warn" style="margin-top:8px">${missE.miss} of ${missE.n} closures on all days on file ${mode === 'close' ? 'began with a train' : 'ended with a last train'} that never passed ${esc(berthIdText(missE.berth))}: they aren't in these timings. Give them their own group (below).</p>`;
+  html += `<h3 class="sub3">From each berth</h3><div class="legwrap" style="max-height:none"><table class="vals ladder">${thead}<tbody>${main.map(row).join('')}${trigRow}</tbody></table></div>`;
+  if (rest.length) html += `<details style="margin-top:8px"><summary class="note">${rest.length} more berth${rest.length === 1 ? '' : 's'} on the routes that few or none of ${who} trains came through (fewer than 5%): timed from the trains that did, so the app has a timing wherever a train turns up</summary><div class="legwrap" style="max-height:none"><table class="vals ladder">${thead}<tbody>${rest.map(row).join('')}</tbody></table></div></details>`;
+  if (mode === 'close') html += boardHtml(tn) + crossHtml(tn);
+  return html;
+}
+// Where a board step comes from with Darwin's record (timings.js boardStep, ticket 25 part 5): this group's (or, for a
+// station the signalling doesn't show trains leaving, the type's or all trains') Darwin departures; else the signalling's
+// step moved by the station's Darwin offset; else the signalling's step alone.
+function boardSource(r) {
+  if (!r.source) return '<span class="warn">too few trains: no timing</span>';
+  if (r.how === 'darwin') { const base = r.source.replace(' (Darwin)', ''); return `${esc(SOURCE_TEXT[base] || base)}: Darwin's departures (${r.n})`; }
+  const sig = r.signalling || { source: r.source, n: r.n };
+  if (r.how === 'signalling+offset') return `${esc(SOURCE_TEXT[sig.source] || sig.source)}: the signalling (${sig.n}) + the station's Darwin offset ${sgn(r.offset.med)} s (${r.offset.n} trains)`;
+  return `${esc(SOURCE_TEXT[sig.source] || sig.source)}: the signalling (${sig.n})` + (r.offset && r.offset.med == null ? ` <span class="note">(Darwin offset not measured: ${r.offset.n} train${r.offset.n === 1 ? '' : 's'})</span>` : ' <span class="note">(no Darwin offset here)</span>');
+}
+function boardHtml(tn) {
+  const B = tn.board, mode = 'close', D = !!tn.darwinOn;
+  let h = `<h3 class="sub3">Before the signalling sees the train: the live departure board</h3>` + (D
+    ? `<p class="hint">The app reads the board of the last station the train calls at before the crossing: its departure there + the time from leaving to the trigger + the offset = barrier down. The board gives Darwin's departure time, so the step is measured from <b>Darwin's actual departures</b> where this group has ${TM.MIN_TRAINS} or more of them (in the last ${TM.WINDOW_DAYS} days of the data file; Darwin's record starts 3 Dec). With fewer: the signalling's step out of the station's platform berths, moved by the station's <b>Darwin offset</b> (how long after Darwin's departure the signalling shows trains leaving, every train this way). A station whose departures the signalling doesn't show: the train type's Darwin step, else all trains this way. The three measures are what a board that knew the real departure would give, on this group's trains with Darwin's departure: the best the board step can do.</p>`
+    : `<p class="hint">The app reads the board of the last station the train calls at before the crossing: its departure there + the time from leaving to the trigger + the offset = barrier down. Measured from the signalling (the step out of the station's platform berths). The three measures are what a board that knew the real departure would give: the best the board step can do.</p>`);
+  if (!tn.hasPlatforms) return h + '<p class="warn">This data file doesn\'t list the stations\' platform berths (built before 4 Dec): rebuild it to measure this step.</p>';
+  const mine = r => r.nGroup > 0 || (D && r.darwinGroup && r.darwinGroup.n > 0) || !B.nWithDeparture;
+  const main = B.rows.filter(mine), rest = B.rows.filter(r => !mine(r) && r.secs != null);
+  const src = r => (D ? boardSource(r) : sourceCell(r));
+  const row = r => `<tr><td>${esc(tipName(S.D.tiplocs[r.station]))}</td><td class="num">${D ? `${r.nGroup} / ${r.darwinGroup ? r.darwinGroup.n : 0}` : r.nGroup}</td><td class="num">${r.secs == null ? '–' : `${sgn(r.secs)} s`}${r.secs != null && r.secs < 0 ? '<span class="tagline">the trigger is reached before it leaves</span>' : ''}</td><td class="num">${r.secs == null ? '–' : spanS(r.p25, r.p75)}</td><td${D ? ' style="white-space:normal;min-width:200px"' : ''}>${src(r)}</td>${measCells(r.meas, mode)}</tr>`;
+  h += `<div class="legwrap" style="max-height:none"><table class="vals ladder"><thead><tr><th>Last station it calls at</th><th class="num"${D ? ' style="white-space:normal" title="This group\'s trains seen leaving in the signalling / with Darwin\'s actual departure"' : ''}>${D ? 'Trains (signalling / Darwin)' : 'Trains'}</th><th class="num">Leaving to the trigger (median)</th><th class="num">Middle half</th><th>Timing from</th>${measHeads(mode)}</tr></thead><tbody>${main.map(row).join('') || '<tr><td colspan="8" class="note">None of these trains called at a station before the crossing that the signalling shows them leaving.</td></tr>'}</tbody></table></div>`;
+  if (rest.length) h += `<p class="note" style="margin-top:6px">Also timed from other trains, for a train of this group that calls there: ${rest.map(r => `${esc(tipName(S.D.tiplocs[r.station]))} ${sgn(r.secs)} s (${D ? boardSource(r) : esc(SOURCE_TEXT[r.source])})`).join(', ')}.</p>`;
+  if (B.unseen.length) { const one = B.unseen.length === 1 && B.unseen[0][1] === 1;
+    const byDarwin = D && B.unseen.every(([s]) => B.rows.some(r => r.station === s && r.how === 'darwin' && r.secs != null));
+    h += `<p class="note" style="margin-top:6px">${B.unseen.map(([s, n]) => `${n} train${n === 1 ? '' : 's'} last called at ${esc(tipName(S.D.tiplocs[s]))}`).join(', ')} before the crossing: the signalling here doesn't show ${one ? 'it' : 'them'} leaving, so this step can't be measured for ${one ? 'it' : 'them'} from it${byDarwin ? `; Darwin's actual departures time ${one ? 'it' : 'them'} instead (above).` : ` (Darwin's actual departure times can). Until then the timetable step below covers ${one ? 'it' : 'them'}.`}</p>`; }
+  return h;
+}
+function crossHtml(tn) {
+  const X = tn.cross;
+  let h = '<h3 class="sub3">No board: the timetable</h3>';
+  if (!X.n) return h + '<p class="hint">None of these trains (nor of their type, nor all trains this way) has booked times at the timing points either side of the crossing.</p>';
+  const before = tipName(S.D.tiplocs[X.tpBefore]), after = tipName(S.D.tiplocs[X.tpAfter]);
+  h += `<p class="hint">For a train the board has nothing on, the app takes its booked time at <b>${esc(before)}</b> (the timing point before the crossing), adds <b>${X.share.toFixed(2)}</b> of the booked run to <b>${esc(after)}</b> (typically ${Math.round(X.runSecs)} s) and takes off the lead (${Math.round(tn.lead)} s). ${X.share.toFixed(2)} is the median of where these trains really crossed, lateness included (half of them between ${X.p25.toFixed(2)} and ${X.p75.toFixed(2)}); measured on ${X.n} trains of ${esc(SOURCE_TEXT[X.source])}${X.source.endsWith('all days') ? ' on all days on file' : ` in the last ${TM.WINDOW_DAYS} days`}, as are the measures below.</p>
+    <div class="cmpwrap"><table class="vals"><thead><tr><th>Share</th><th class="num">Value</th>${measHeads('close')}</tr></thead><tbody>
+      <tr style="font-weight:600"><td>Measured (median) · used</td><td class="num">${X.share.toFixed(2)}</td>${measCells(X.meas, 'close')}</tr>
+      <tr><td>Halfway (the old guess), for comparison</td><td class="num">0.50</td>${measCells(X.halfway, 'close')}</tr></tbody></table></div>`;
+  return h;
+}
+function renderTimings() { const host = $('timingPanel'); if (host) host.innerHTML = timingPanel(); }
+
+// Canvas: a histogram band on top, one dot per closure below (jittered), the median, the suggestion and your setting.
+let plotState = null;
+function drawPlot(v, e, recHere) {
+  const cv = $('plot'), box = $('plotbox'); if (!cv) return;
+  const grp = e ? activeGroups() : null, lanes = grp ? grp.order.length : 1, laneH = grp ? 46 : 110;
+  const W = Math.max(280, box.clientWidth), H = 150 + lanes * laneH, dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
+  if (!e) { g.fillStyle = col('--dim'); g.font = '14px ' + col('--font'); g.fillText('No strikes in this berth for these trains.', 12, 40); plotState = null; return; }
+  const [lo, hi] = axisFor(e, [S.offset, recHere && recHere.offset, recHere && recHere.offset90, 0]);
+  const L = 12, R = W - 12, X = x => L + (Math.max(lo, Math.min(hi, x)) - lo) / (hi - lo) * (R - L);
+  const top = 26, histH = grp ? 46 : 70, stripTop = top + histH + 10, stripH = lanes * laneH, axisY = stripTop + stripH + 8;
+  // grid + axis
+  g.strokeStyle = col('--line-soft'); g.lineWidth = 1; g.fillStyle = col('--faint'); g.font = '12px ' + col('--font'); g.textAlign = 'center';
+  for (const t of ticks(lo, hi)) { const x = Math.round(X(t)) + .5; g.beginPath(); g.moveTo(x, top); g.lineTo(x, axisY); g.stroke(); g.fillText(`${t}`, x, axisY + 14); }
+  g.textAlign = 'left'; g.fillText(S.mode === 'close' ? 'seconds from the strike to the barrier coming down (lights on)' : 'seconds from the strike to the barrier fully up', L, H - 4);
+  // histogram
+  const bw = Math.max(2, Math.round((hi - lo) / 60)), bins = new Map(); let maxC = 0, under = 0, over = 0;
+  for (const x of e.xs) { if (x < lo) { under++; continue; } if (x > hi) { over++; continue; } const k = Math.floor((x - lo) / bw); const c = (bins.get(k) || 0) + 1; bins.set(k, c); if (c > maxC) maxC = c; }
+  g.fillStyle = col('--hist');
+  for (const [k, c] of bins) { const x0 = X(lo + k * bw) + 1, x1 = X(lo + (k + 1) * bw) - 1, h = c / maxC * histH; g.fillRect(x0, top + histH - h, Math.max(1, x1 - x0), h); }
+  // dots
+  const pts = []; const r = e.xs.length > 4000 ? 1.6 : e.xs.length > 1000 ? 2.2 : 3;
+  const alpha = e.xs.length > 4000 ? .22 : e.xs.length > 1000 ? .35 : .55;
+  // With a split, each group gets its own lane: its name, count and median above its dots, its median marked.
+  const fills = grp ? grp.colors.map(c => hexA(col(c), Math.min(.85, alpha + .25))) : null;
+  const by = grp ? groupValues(e, grp) : null;
+  if (grp) {
+    by.forEach((xs, k) => { const y0 = stripTop + k * laneH;
+      if (k) { g.strokeStyle = col('--line'); g.lineWidth = 1; g.beginPath(); g.moveTo(L, y0 + .5); g.lineTo(R, y0 + .5); g.stroke(); }
+      const m = xs.length ? q(xs.slice().sort((a, b) => a - b), .5) : null;
+      g.fillStyle = col(grp.colors[k]); g.beginPath(); g.arc(L + 5, y0 + 10, 4, 0, 6.283); g.fill();
+      g.fillStyle = col('--ink2'); g.font = '600 12px ' + col('--font'); g.textAlign = 'left';
+      g.fillText(`${grp.label(k)} · ${xs.length} trains${m != null ? ` · median ${Math.round(m)} s` : ''}`, L + 14, y0 + 14);
+      if (m != null && xs.length >= 5) { const px = Math.round(X(m)) + .5; g.save(); g.strokeStyle = col(grp.colors[k]); g.lineWidth = 3; g.beginPath(); g.moveTo(px, y0 + 18); g.lineTo(px, y0 + laneH - 2); g.stroke(); g.restore(); } });
+  }
+  g.fillStyle = 'rgba(11, 92, 120, ' + alpha + ')';
+  for (let i = 0; i < e.xs.length; i++) { const x = e.xs[i]; if (x < lo || x > hi) continue;
+    const j = ((i * 2654435761) >>> 0) % 1000 / 1000; const px = X(x);
+    let py;
+    if (grp) { const k = grp.index(e.refs[i]); g.fillStyle = fills[k]; py = stripTop + k * laneH + 20 + j * (laneH - 24); }
+    else py = stripTop + 6 + j * (stripH - 12);
+    g.beginPath(); g.arc(px, py, r, 0, 6.283); g.fill(); pts.push([px, py, i]); }
+  if (under || over) { g.fillStyle = col('--faint'); g.font = '11px ' + col('--font');
+    if (under) { g.textAlign = 'left'; g.fillText(`← ${under} more`, L, stripTop - 2); } if (over) { g.textAlign = 'right'; g.fillText(`${over} more →`, R, stripTop - 2); } }
+  // lines: median, suggestion, 90%, your setting
+  const vline = (x, color, dash, label, labelY, width = 1.5) => { const px = Math.round(X(x)) + .5; g.save(); g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash);
+    g.beginPath(); g.moveTo(px, top - 4); g.lineTo(px, stripTop + stripH); g.stroke(); g.restore();
+    if (label) { g.fillStyle = color; g.font = '600 11px ' + col('--font'); g.textAlign = px > W - 90 ? 'right' : 'left'; g.fillText(label, px + (px > W - 90 ? -4 : 4), labelY); } };
+  vline(e.p50, col('--ink2'), [], `median ${Math.round(e.p50)}`, top + 8, 1);
+  if (recHere && recHere.offset90 != null) vline(recHere.offset90, col('--dim'), [2, 3], `90% warning ${Math.round(recHere.offset90)}`, top + 34);
+  if (recHere && Math.round(recHere.offset) !== Math.round(e.p50)) vline(recHere.offset, col('--dim'), [5, 4], `suggested ${Math.round(recHere.offset)}`, top + 21);
+  vline(S.offset, col('--accent'), [], `your setting ${Math.round(S.offset)}`, 14, 2.5);
+  const hx = X(S.offset); g.fillStyle = col('--accent'); g.beginPath(); g.arc(hx, stripTop + stripH, 6, 0, 6.283); g.fill();
+  plotState = { X, lo, hi, L, R, pts, e, top, stripTop, stripH };
+}
+
+// Wired once per new canvas (plotCard). Dragging moves the offset and everything after it live.
+let dragging = false, rafPending = false;
+function wirePlot() {
+  const cv = $('plot'), tip = $('tip'); if (!cv) return;
+  const xToS = px => { const p = plotState; return p.lo + (Math.max(p.L, Math.min(p.R, px)) - p.L) / (p.R - p.L) * (p.hi - p.lo); };
+  const local = ev => { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+  const moveTo = px => { if (!plotState) return; S.offset = Math.round(xToS(px)); if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; refreshLive(); }); } };
+  cv.onpointerdown = ev => { if (!plotState) return; dragging = true; try { cv.setPointerCapture(ev.pointerId); } catch (e) {} tip.hidden = true; moveTo(local(ev)[0]); };
+  cv.onpointermove = ev => {
+    const [x, y] = local(ev);
+    if (dragging) { moveTo(x); return; }
+    if (!plotState) return;
+    let best = null, bd = 64;
+    for (const p of plotState.pts) { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < bd) { bd = d; best = p; } }
+    if (!best) { tip.hidden = true; return; }
+    const i = best[2], c = plotState.e.refs[i], tr = S.mode === 'close' ? c[3] : (c[4] || c[3]);
+    const when = new Date(c[0] * 1000).toLocaleString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    tip.textContent = `${S.D.headcodes[tr[2]]} · ${when} · ${Math.round(plotState.e.xs[i])} s${c[2] > 1 ? ` · ${c[2]} trains in this closure` : ''}`;
+    tip.style.left = best[0] + 'px'; tip.style.top = best[1] + 'px'; tip.hidden = false;
+  };
+  const end = () => { if (dragging) { dragging = false; refreshLive(); } };
+  cv.onpointerup = end; cv.onpointercancel = end;
+  cv.onpointerleave = () => { if (!dragging) tip.hidden = true; };
+}
+function drawPlotOnly() { if ($('plot')) refreshLive(); }
+
+// ---------------------------------------------------------------- grouping (rules.js = the agreed grouping rules)
+// The facts, the proposal and the manual "Split by" all come from rules.js, so they follow the same rules for any
+// crossing. The page only names things and draws them.
+const SPLIT_COLORS = ['--g1', '--g2', '--g3', '--g4'], LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const colorOf = i => (i < SPLIT_COLORS.length ? SPLIT_COLORS[i] : '--g-other');
+const pad2 = n => String(n).padStart(2, '0');
+const tipName = t => (S.D.tiplocNames || {})[t] || t;
+function mins(sec) { const m = Math.floor(sec / 60), r = Math.round(sec % 60); return m ? `${m} min${r ? ` ${r} s` : ''}` : `${r} s`; }
+// A route is named by its berths in order (ticket 20: stable across rebuilds), so its words come from the key itself.
+function routeName(key) {
+  const b = String(key).split(' '); if (b.length < 2) return 'route not recognised';
+  const tail = b.slice(-6, -3), named = tail.map(x => (S.entry.berthNames || {})[x]).filter(Boolean).pop();
+  return `from ${b[0].split(':')[1]} via ${tail.map(x => x.split(':')[1]).join(' › ')}${named ? ` (${named})` : ''}`;
+}
+const FACT_TITLE = {
+  stand: k => `Booked stand time at ${stationName(k)}`, line: k => `Which line it comes in on (the timing point before ${stationName(k)})`,
+  platform: k => `Booked platform at ${stationName(k)}`, origin: () => 'Where the train started', dest: () => 'Where the train is going',
+  service: () => 'Service group (first two characters of the train number)',
+  toBookedDep: k => `Time left to its booked departure from ${stationName(k)}, when it enters the berth`,
+  toBookedCross: () => 'Time left to its booked crossing time, when it enters the berth', route: () => 'Which berths it comes in through (signalling route)',
+  prevBerthTime: () => 'Time it took through the berth before', opposite: () => 'A train coming the other way: how soon it is due to cross',
+  ahead: () => 'A train ahead in the same direction: how far behind it the train is', sinceUp: () => 'Time since the barrier last went up',
+  hour: () => 'Hour of the day', dayType: () => 'Weekday, weekend or bank holiday'
+};
+const UNIT = { toBookedDep: 's before its booked departure', toBookedCross: 's before its booked crossing time', prevBerthTime: 's through the berth before',
+  opposite: 's until a train the other way is due', ahead: 's behind the train ahead', sinceUp: 's since the barrier went up' };
+function factTitle(fact) { if (fact.id.startsWith('passes:')) return `Whether it passes ${berthIdText(fact.param)}`; if (fact.id.startsWith('calls:')) return `Whether it stops at ${tipName(fact.param)}`; return (FACT_TITLE[fact.id] || (() => fact.id))(S.dir); }
+function keyLabel(fact, key, bins) {
+  if (fact.id.startsWith('passes:')) return key === 'none' ? 'not known yet' : key === '1' ? `passes ${berthIdText(fact.param)}` : `doesn't pass ${berthIdText(fact.param)}`;
+  if (key === 'none') return fact.id === 'stand' ? 'no booked stand time' : fact.id === 'route' ? 'route not recognised' : fact.id.startsWith('calls:') || ['line', 'platform', 'origin', 'dest', 'toBookedDep', 'toBookedCross'].includes(fact.id) ? 'no timetable entry' : 'not known';
+  if (bins) {
+    const k = Number(key.slice(1)), lo = k > 0 ? bins[k - 1] : null, hi = k < bins.length ? bins[k] : null;
+    if (lo != null && lo >= 9999) return fact.id === 'opposite' ? 'none due within 15 min' : 'no train ahead';
+    if (hi != null && hi <= -1 && fact.id === 'sinceUp') return 'barrier still down';
+    const r = v => Math.round(v);
+    return `${lo == null ? `under ${r(hi)}` : hi == null || hi >= 9999 ? `${r(lo)} or more` : `${r(lo)} to ${r(hi)}`} ${UNIT[fact.id] || 's'}`;
+  }
+  // Keys are stable names (ticket 20): timing points by TIPLOC, platforms by code, routes by their berths.
+  const v = ['stand', 'hour'].includes(fact.id) || fact.id.startsWith('calls:') ? Number(key) : key;
+  switch (fact.id) {
+    case 'stand': return mins(v); case 'line': case 'origin': return `from ${tipName(v)}`; case 'dest': return `to ${tipName(v)}`;
+    case 'platform': return `platform ${v}`; case 'service': return `${v} trains`;
+    case 'route': return routeName(v); case 'hour': return `${pad2(v)}:00–${pad2((v + 1) % 24)}:00`; case 'dayType': return v;
+  }
+  if (fact.id.startsWith('calls:')) return v ? `stops at ${tipName(fact.param)}` : `doesn't stop at ${tipName(fact.param)}`;
+  return String(key);
+}
+
+// Anomalies (rule 2): long closures and data gaps are left out unless Rich keeps one in (saved as anomaliesIn).
+function anomaliesOut() { const keep = S.anomaliesIn || {}; return new Set(S.D.closures.filter(c => (c[8] & 5) && !keep[c[0]]).map(c => c[0])); }
+// The closures of the type being looked at, as rules.js items at the chosen berth (cached; judge flags set).
+function rulesItems() {
+  const key = `ri|${S.dir}|${S.type}|${S.mode}|${S.berth}|${S.ctx ? 1 : 0}|${S.anomKey || ''}`;
+  if (!S.cache.has(key)) { const its = RULES.buildItems(S.D, S.ctx, dirIdx(S.dir), S.D.types.indexOf(S.type), S.mode, S.berth, anomaliesOut()); const how = RULES.markJudge(its); its.how = how; S.cache.set(key, its); }
+  return S.cache.get(key);
+}
+function factsHere(items) { return [...RULES.BASE_FACTS, ...RULES.callFacts(items)].filter(f => !(f.closeOnly && S.mode !== 'close')); }
+const ctxRun = items => { const xs = items.filter(i => !i.judge && i.x.has(S.berth)).map(i => i.x.get(S.berth)); return { b: S.berth, N: RULES.noiseOf(xs), mode: S.mode }; };
+
+// Which group a closure is in under a kept grouping (any fact, at the berth it was kept at). Barrier down: by its first
+// train to cross; barrier up: by its last (in a one-train closure that is the same train, with the same facts).
+// Barrier-up splits never use the context facts (trains the other way / ahead: on record for the first train only).
+// The matching is the app's own (facts.js, ticket 11): the first group whose every condition holds; if none does, the
+// group with the most trains (on record every value is known, so the type's largest: Rich, 3 Dec).
+function groupOf(sp, c, ci, mode = 'close') {
+  if (!S.groupOfCache) S.groupOfCache = new WeakMap();
+  let m = S.groupOfCache.get(sp); if (!m) { m = new Map(); S.groupOfCache.set(sp, m); }
+  const by = mode === 'open' && c[4] ? 'open' : 'close', key = by === 'open' ? -1 - ci : ci;
+  if (m.has(key)) return m.get(key);
+  const t = by === 'open' ? c[4] : c[3], cs = compiledSplit(sp, m, t[0], t[1], mode);
+  const g = cs.groups.length ? RULES.FACTS.groupOfRecord(cs, itemAt(sp, c, ci, by)).group : (sp.groups || [])[0];
+  m.set(key, g); return g;
+}
+const itemAt = (sp, c, ci, by) => RULES.itemOf(S.D, S.ctx, c, ci, by, sp.atBerth != null ? RULES.berthPos(S.D, sp.atBerth) ?? -1 : S.berth);
+// A kept split compiled once (facts.js), with each group's size: the closures of its direction and type, all days on
+// file, whose every condition it holds (what the fallback ranks by, as the app's definition carries it).
+function compiledSplit(sp, m, di, ti, mode) {
+  if (m.cs) return m.cs;
+  const F = RULES.FACTS, cs = F.compileSplit(sp, null), trains = {};
+  for (let ci = 0; ci < S.D.closures.length; ci++) {
+    const c = S.D.closures[ci]; if (!c[2]) continue;
+    const by = mode === 'open' && c[4] ? 'open' : 'close', t = by === 'open' ? c[4] : c[3];
+    if (!t || t[0] !== di || t[1] !== ti) continue;
+    const it = itemAt(sp, c, ci, by), g = cs.groups.find(gg => gg.conds.every(cd => cd.fact && cd.keys.has(F.keyFor(cd.fact.value(it), cd.bins))));
+    if (g) trains[g.id] = (trains[g.id] || 0) + 1;
+  }
+  for (const g of cs.groups) g.trains = trains[g.id] || 0;
+  m.cs = cs; return cs;
+}
+
+// ---- trains that never reach their group's trigger (Rich, 3 Dec): they are split into a group of their own, with its
+// own trigger, offset and lead (barrier down) or barrier-up berth and lag (barrier up). Any crossing, either mode.
+const berthText = bi => `${berthShort(bi)}${berthName(bi) ? ` (${berthName(bi)})` : ''}`;
+// A berth named by id (saved settings, ticket 20); one this data file never saw is said so, not guessed.
+const berthIdText = id => { const bi = S.D.berths.indexOf(id); return bi >= 0 ? berthText(bi) : `${String(id).split(':').pop()} (not in this data file)`; };
+const berthOf = (set, mode) => { const v = set && (mode === 'close' ? set.close : set.open); return (v && v.berth) || null; };
+const whatOf = mode => (mode === 'close' ? 'trigger' : 'barrier-up berth');
+// For one direction and mode, on all days on file: per type and group (`type|group`), how many closures there are, how
+// many began (barrier down) or ended (barrier up) with a train that never passed the berth set for it, and which berths
+// those trains went through that the others mostly don't.
+function missMap(k = S.dir, mode = S.mode) {
+  const sig = JSON.stringify(S.D.types.map(t => { const sp = adopted(k, t, mode);
+    return sp ? [sp.keptAt, sp.groups, sp.groups.map(g => berthOf(setting(k, t, g, mode), mode))] : berthOf(setting(k, t, null, mode), mode); }));
+  const key = `miss|${k}|${mode}|${sig}`; if (S.cache.has(key)) return S.cache.get(key);
+  const di = dirIdx(k), out = new Map(), ct = clearTo(k);
+  for (let ci = 0; ci < S.D.closures.length; ci++) {
+    const c = S.D.closures[ci]; if (!c[2]) continue;
+    const t = mode === 'close' ? c[3] : (c[4] || c[3]); if (!t || t[0] !== di) continue;
+    const type = S.D.types[t[1]], sp = adopted(k, type, mode), g = sp ? groupOf(sp, c, ci, mode) : null;
+    const bk = berthOf(setting(k, type, g, mode), mode); if (!bk) continue;
+    const b = S.D.berths.indexOf(bk), id = `${type}|${g == null ? '' : g}`;
+    let e = out.get(id); if (!e) out.set(id, e = { n: 0, miss: 0, none: 0, late: 0, hitVia: new Map(), missVia: new Map(), berth: bk });
+    // Barrier down: a train that reaches no berth before it crosses can't be timed by any trigger (not counted as
+    // missing it); one that reaches the trigger only after crossing counts towards "the trigger is after the crossing".
+    const tc = mode === 'close' ? crossedAt(t, ct) : null;
+    let hit = false, hitAt = null, before = false; const seen = new Set();
+    for (let j = 5; j < t.length; j += 2) { if (t[j] === b && !hit) { hit = true; hitAt = t[j + 1]; } if (t[j] !== ct) { seen.add(t[j]); if (tc == null || t[j + 1] < tc) before = true; } }
+    e.n++;
+    if (mode === 'close' && !hit && !before) { e.none++; continue; }
+    if (!hit) e.miss++; else if (tc != null && hitAt > tc) e.late++;
+    const via = hit ? e.hitVia : e.missVia; for (const x of seen) via.set(x, (via.get(x) || 0) + 1);
+  }
+  for (const e of out.values()) {
+    e.after = e.late >= 0.5 * (e.n - e.miss - e.none);
+    e.off = mode === 'close' && !RULES.canTimeId(S.D, di, e.berth);
+    const hitN = e.n - e.miss - e.none;
+    e.via = e.miss ? [...e.missVia].map(([b, n]) => ({ b, share: n / e.miss, other: hitN ? (e.hitVia.get(b) || 0) / hitN : 0 }))
+      .filter(x => x.share - x.other >= 0.2).sort((x, y) => y.share - x.share).slice(0, 3) : [];
+  }
+  S.cache.set(key, out); return out;
+}
+const nextGroupId = (groups, g) => { const base = g.replace(/\d+$/, ''); for (let i = 2; ; i++) if (!groups.includes(base + i)) return base + i; };
+// A kept split by one fact, rewritten as conditions so a group can take an extra one (the original kept to restore).
+function asRules(sp) {
+  const c = JSON.parse(JSON.stringify(sp)); if (c.kind === 'rules') return c;
+  const fid = c.fact || ({ week: 'dayType' }[c.fid] || c.fid), assign = c.assign || {};
+  c.conds = Object.fromEntries(c.groups.map(g => [g, [{ fact: fid, bins: c.bins || null, keys: Object.keys(assign).filter(x => assign[x] === g) }]]));
+  c.fromFact = { kind: c.kind, fact: c.fact, fid: c.fid, bins: c.bins, assign: c.assign };
+  c.kind = 'rules'; delete c.assign; delete c.fact; delete c.fid; delete c.bins;
+  return c;
+}
+function missBox() {
+  const mode = S.mode, sp = adopted(S.dir, S.type, mode), sub = sp ? S.sub : null, set = setting(), bk = berthOf(set, mode), what = whatOf(mode);
+  const parts = [], mo = sp && sp.missOf && sp.missOf[sub];
+  if (mo) { const kid = Object.keys(sp.missOf).find(g2 => sp.missOf[g2].parent === sub);
+    parts.push(`<p>Group ${esc(sub)} is the trains of group ${esc(mo.parent)} that never pass ${esc(berthIdText(mo.berth))}, ${esc(mo.parent)}'s ${what}. Set and lock its own ${mode === 'close' ? 'trigger and lead' : 'barrier-up berth and lag'} above. ${kid ? `To put them back into ${esc(mo.parent)}, put group ${esc(kid)} back first.` : `<button class="btn" type="button" id="putBack">Put them back into ${esc(mo.parent)}</button>`}</p>`); }
+  if (sp && sp.missOf) for (const [g2, m] of Object.entries(sp.missOf)) if (m.parent === sub && bk && m.berth !== bk)
+    parts.push(`<p class="warn">Group ${esc(g2)} was split off as the trains that never pass ${esc(berthIdText(m.berth))}, but this group's ${what} is now ${esc(berthIdText(bk))}. Choose group ${esc(g2)}, put them back, then split again here.</p>`);
+  const e = bk ? missMap().get(`${S.type}|${sub == null ? '' : sub}`) : null;
+  if (e && e.off && !e.after) parts.push(`<p class="warn"><b>${esc(berthIdText(bk))} isn't on the crossing's routes</b> (the ways in the app follows), so the app can't time these trains there and this trigger can't work live: choose a berth on the routes in the list above, then use it as the trigger.</p>`);
+  if (e && e.after) parts.push(`<p class="warn"><b>${esc(berthIdText(bk))} comes after the crossing</b> for ${e.late} of these ${e.n - e.miss - e.none} trains, so it can't be their trigger: choose a berth they reach before the crossing in the list above, then use it as the trigger.</p>`);
+  if (e && e.none) parts.push(`<p class="note">${e.none} of the ${e.n} closures began with a train that reached no berth before the crossing (it first appears in the signalling at the crossing), so no trigger can time it; ${e.none === 1 ? 'it is' : 'they are'} not counted below.</p>`);
+  if (e && e.miss) {
+    const bi = S.D.berths.indexOf(bk), child = sp ? nextGroupId(sp.groups, sub) : 'B';
+    const via = e.via.length ? `: they went through ${e.via.map(x => `${esc(berthText(x.b))} (${pct(x.share)})`).join(', ')} instead` : '';
+    const who = mode === 'close' ? 'began with a train' : 'ended with a last train';
+    parts.push(`<p><b>${e.miss} of ${e.n} closures</b> on all days on file (${pct(e.miss / e.n)}) ${who} that never passed ${esc(berthText(bi))}, the ${what}${via}. The ${what} can't time them.</p>
+      <p><button class="btn primary" type="button" id="splitMiss">Give them their own group</button> They become group <b>${esc(child)}</b>, starting from the tool's suggestion for them, for you to check and lock; ${sub != null ? `group ${esc(sub)} keeps` : 'the rest keep'} everything you've set.</p>`);
+  }
+  return parts.length ? `<div class="splitbox" id="missBox"><span class="label">Trains that never reach the ${what}</span>${parts.join('')}</div>` : '';
+}
+// The new group's starting values: the suggestion for its own trains (rule 10: passed by 90% of them, 60 s warning in
+// 95% of closures, the tightest middle half); if no berth gives 60 s, the one passed by 90% that gives the most warning;
+// if none is passed by 90%, the one passed by the most. Barrier up: the berth most of them pass, nearest the crossing.
+function missStart(child, mode, P) {
+  let v = view(S.dir, mode, S.type, S.win, child); if (v.n < 20) v = view(S.dir, mode, S.type, 'all', child);
+  const ct = clearTo(S.dir); let b = null, o = null;
+  const pick = c => { if (c) { b = c.b; o = c.p50; } };
+  if (mode === 'close' && v.rec && v.rec.b != null) { b = v.rec.b; o = v.rec.offset; }
+  else if (mode === 'close') { const cand = v.berths.filter(x => x.b !== ct && !x.after && !x.off), pool = cand.filter(x => x.n >= 0.9 * v.n);
+    pick(pool.length ? pool.slice().sort((x, y) => y.p5 - x.p5)[0] : cand.slice().sort((x, y) => y.n - x.n || y.p5 - x.p5)[0]); }
+  else pick(v.berths.slice().sort((x, y) => y.n - x.n || Math.abs(x.p50) - Math.abs(y.p50))[0]);
+  if (mode === 'close') return { close: b != null ? { berth: S.D.berths[b], offset: Math.round(o) } : null, lead: v.lead != null ? Math.round(v.lead) : P.lead, locked: {} };
+  return { open: b != null ? { berth: S.D.berths[b], lag: Math.round(o) } : null, locked: {} };
+}
+function splitMissing() {
+  const mode = S.mode, P = S.logic[S.dir][S.type], bk = berthOf(setting(), mode); if (!bk) return;
+  const name = berthIdText(bk), cond = keys => ({ fact: `passes:${bk}`, bins: null, keys });
+  const old = adopted(S.dir, S.type, mode), gKey = mode === 'close' ? 'groups' : 'openGroups', sKey = mode === 'close' ? 'split' : 'openSplit';
+  let sp, parent, child;
+  if (!old) {
+    parent = 'A'; child = 'B'; const lk = P.locked || {};
+    sp = { kind: 'rules', atBerth: bk, groups: ['A', 'B'], conds: { A: [cond(['1', 'none'])], B: [cond(['0'])] },
+      labels: { A: `passes ${name}`, B: `doesn't pass ${name}` }, title: `Whether it passes ${name}`, keptAt: new Date().toISOString(),
+      byRoute: true, missOf: { B: { parent: 'A', berth: bk, label: null } } };
+    const a = mode === 'close' ? { close: P.close ? { ...P.close } : null, lead: P.lead, locked: {} } : { open: P.open ? { ...P.open } : null, locked: {} };
+    for (const f of mode === 'close' ? ['close', 'lead'] : ['open']) if (lk[f]) a.locked[f] = true;
+    P[gKey] = { A: a };
+  } else {
+    sp = asRules(old); parent = S.sub; child = nextGroupId(sp.groups, parent);
+    const pc = sp.conds[parent] || [];
+    sp.conds[child] = [...pc.map(x => ({ ...x, keys: [...x.keys] })), cond(['0'])]; sp.conds[parent] = [...pc, cond(['1', 'none'])];
+    sp.groups.splice(sp.groups.indexOf(parent) + 1, 0, child);
+    const pl = sp.labels[parent] || ''; sp.labels[child] = `${pl ? pl + ' · ' : ''}doesn't pass ${name}`; sp.labels[parent] = `${pl ? pl + ' · ' : ''}passes ${name}`;
+    sp.missOf = { ...(sp.missOf || {}), [child]: { parent, berth: bk, label: pl } };
+    P[gKey] = { ...P[gKey] };
+  }
+  P[sKey] = sp; P[gKey][child] = null;
+  S.groupOfCache = new WeakMap(); S.cache.clear();
+  P[gKey][child] = missStart(child, mode, P);
+  S.sub = child; S.berth = null; S.offset = null; S.splitDraft = null; S.preview = null; S.cache.clear();
+  S.dirty = true; render(); saveNow();
+}
+function putBack() {
+  const mode = S.mode, P = S.logic[S.dir][S.type], gKey = mode === 'close' ? 'groups' : 'openGroups', sKey = mode === 'close' ? 'split' : 'openSplit';
+  const old = adopted(S.dir, S.type, mode), child = S.sub, mo = old && old.missOf && old.missOf[child]; if (!mo) return;
+  const sp = JSON.parse(JSON.stringify(old)), parent = mo.parent;
+  sp.groups = sp.groups.filter(g => g !== child); delete sp.conds[child]; delete sp.labels[child]; delete sp.missOf[child];
+  sp.conds[parent] = (sp.conds[parent] || []).filter(x => x.fact !== `passes:${mo.berth}`);
+  if (mo.label != null) sp.labels[parent] = mo.label;
+  const gs = { ...P[gKey] }; delete gs[child];
+  if (!Object.keys(sp.missOf).length) delete sp.missOf;
+  if (sp.byRoute && !sp.missOf) {   // the split was only for these trains: back to one setting, with what A holds now
+    const a = gs[parent] || {}, lk = { ...(P.locked || {}) };
+    if (mode === 'close') { P.close = a.close ? { ...a.close } : P.close; P.lead = a.lead != null ? a.lead : P.lead; for (const f of ['close', 'lead']) { if (a.locked && a.locked[f]) lk[f] = true; else delete lk[f]; } }
+    else { P.open = a.open ? { ...a.open } : P.open; if (a.locked && a.locked.open) lk.open = true; else delete lk.open; }
+    P.locked = lk; delete P[sKey]; delete P[gKey];
+  } else {
+    if (!sp.missOf && sp.fromFact) { const f = sp.fromFact; delete sp.conds; delete sp.fromFact; sp.kind = f.kind;
+      for (const x of ['fact', 'fid', 'bins', 'assign']) if (f[x] !== undefined) sp[x] = f[x]; }
+    P[sKey] = sp; P[gKey] = gs;
+  }
+  S.groupOfCache = new WeakMap(); S.cache.clear();
+  S.sub = (P[sKey] && parent) || null; S.berth = null; S.offset = null; S.dirty = true; render(); saveNow();
+}
+
+function splitBuilder() {
+  if (S.mode !== 'close' && S.mode !== 'open') return '';
+  const sp = adopted(S.dir, S.type), mb = missBox();
+  if (sp) return mb + `<p class="note" style="margin-top:10px">These trains are split for ${S.mode === 'close' ? 'barrier down' : 'barrier up'} (${esc(sp.title.toLowerCase())}). Choose a group from the train types above; to change it, remove the split from the line under the stats and make it again.${S.mode === 'open' ? ' A closure is in the group of the <b>last</b> train to cross.' : ''}</p>`;
+  return mb + '<div class="splitbox" id="propBox"></div><div class="splitbox" id="splitBox"></div>';
+}
+
+// ---- the proposal
+function propKey() { return `${S.dir}|${S.type}|${S.mode}|${S.berth}|${S.ctx ? 1 : 0}|${S.anomKey || ''}`; }
+function renderPropBox() {
+  const box = $('propBox'); if (!box) return;
+  const P = S.proposal && S.proposal.key === propKey() ? S.proposal.P : null;
+  const tr = c => (S.mode === 'close' ? c[3] : (c[4] || c[3]));
+  const out = anomaliesOut(), nOut = S.D.closures.filter(c => (c[8] & 5) && tr(c) && tr(c)[0] === dirIdx(S.dir) && tr(c)[1] === S.D.types.indexOf(S.type)).length;
+  let body = `<p class="note" style="margin:4px 0 0">The grouping rules look for groups of these trains whose timing differs enough to need their own setting, trying every fact the app knows by the time the train reaches its berth.${S.mode === 'open' ? ' Barrier up is grouped on its own, separately from barrier down: a closure goes by the last train to cross.' : ''}</p>`;
+  if (P) body = proposalHtml(P);
+  box.innerHTML = `<div class="row" style="margin-top:14px"><h2 style="flex:1;margin:0">Proposed grouping</h2>
+      <button class="btn${P ? '' : ' primary'}" type="button" id="propRun">${P ? 'Work it out again' : 'Work out the proposal'}</button></div>${body}
+    <details style="margin-top:8px"><summary class="note">Unusual closures left out: ${S.D.closures.filter(c => (c[8] & 5) && out.has(c[0])).length} of ${S.D.closures.filter(c => c[8] & 5).length} (rule 2)${nOut ? ` · ${nOut} of these trains' type` : ''}</summary>${anomalyList()}</details>`;
+  $('propRun').onclick = () => { $('propRun').textContent = 'Working…'; $('propRun').disabled = true; setTimeout(() => { runProposal(); renderPropBox(); renderSplitBox(); refreshLive(); }, 30); };
+  // Compare options: show any option on the plot (as lanes), or keep it.
+  const pick = id => { if (id === 'one') { S.preview = null; S.splitDraft = null; }
+    else if (id === 'tree' || id.startsWith('two:')) { S.preview = id; S.splitDraft = null; }
+    else if (id.startsWith('fact:')) { S.preview = null; S.splitDraft = draftFromFact(id.slice(5)); } };
+  for (const det of box.querySelectorAll('details[data-inside]')) det.addEventListener('toggle', () => {
+    if (!det.open || !P) return; const V = rankedView(P), o = V.opts[V.rec], leaf = o.leaves && o.leaves[+det.dataset.inside]; if (!leaf || leaf.triedInside || leaf._inside) return;
+    det.querySelector('summary').textContent = 'Working…';
+    setTimeout(() => { const items = rulesItems();
+      const r = RULES.insideOf(leaf.items, factsHere(items), leaf.conds.map(c => c.fact), RULES.groupBase(leaf.items, S.mode, clearTo(S.dir), P.baseline), { mode: S.mode, clearBerth: clearTo(S.dir), b: S.berth, N: P.N });
+      leaf._inside = r.tried; leaf._insideBest = r.best;
+      det.querySelector('summary').textContent = insideSummary(leaf._inside, leaf._insideBest); det.querySelector('.insideBody').innerHTML = insideTable(leaf._inside); }, 30); });
+  for (const bt of box.querySelectorAll('button[data-show]')) bt.onclick = () => {
+    const id = bt.dataset.show, V = rankedView(P), on = V.onPlot[V.opts.findIndex(o => o.id === id)];
+    pick(on && id !== 'one' ? 'one' : id); renderSplitBox(); refreshLive(); renderPropBox(); };
+  for (const bt of box.querySelectorAll('button[data-keep]')) bt.onclick = () => { if (bt.dataset.keep !== 'mine') pick(bt.dataset.keep); adoptSplit(); };
+  for (const cb of box.querySelectorAll('input[data-anom]')) cb.onchange = () => { S.anomaliesIn = S.anomaliesIn || {}; if (cb.checked) S.anomaliesIn[cb.dataset.anom] = true; else delete S.anomaliesIn[cb.dataset.anom];
+    S.anomKey = Object.keys(S.anomaliesIn).sort().join(','); S.proposal = null; S.dirty = true; renderPropBox(); saveNow(); };
+}
+function runProposal() {
+  const items = rulesItems(), facts = factsHere(items), set = setting();
+  const baseline = savedBaseline(set);
+  const P = RULES.propose(items, facts, { mode: S.mode, berth: S.berth, clearBerth: clearTo(S.dir), baseline });
+  if (!P.none) buildOptions(P, items, facts);
+  S.proposal = { key: propKey(), P }; S.evalCache = new Map(); S.rankCache = null;
+}
+// Every option the Compare table ranks: one setting, the rules' own grouping (built level by level with the order of
+// importance), each fact on its own, and two-step options from the four best facts.
+const sigOf = ls => ls.map(l => l.conds.map(c => `${c.fact}:${c.keys.slice().sort().join('/')}`).join('&')).sort().join('|');
+function treeName(leaves) {
+  const lv = []; for (const g of leaves) g.conds.forEach((c, d) => { (lv[d] = lv[d] || new Set()).add(c.fact); });
+  return lv.map((st, d) => [...st].map(id => (d ? lowTitle : shortTitle)(RULES.factById(id))).join(' / ')).join(', then ');
+}
+function buildOptions(P, items, facts) {
+  const cb = clearTo(S.dir), seen = new Set();
+  const one = { id: 'one', kind: 'one', name: 'One setting', leaves: [{ conds: [], items }], groups: [{ items, own: P.baseline }] };
+  one.jr = { groups: one.groups, harms: false };
+  const opts = [one];
+  if (P.leaves.length > 1) { const o = { id: 'tree', kind: 'tree', name: treeName(P.leaves), leaves: P.leaves, jr: P.overall, groups: P.overall.groups }; opts.push(o); seen.add(sigOf(o.leaves)); }
+  for (const t of P.tried) {
+    if (!t.gf || !t.jr) continue;
+    const leaves = t.gf.groups.map(g => ({ conds: [{ fact: t.fact, keys: g.rows.map(r => r.k), bins: t.gf.bins || null, kept: g.keptAll ? g.keptAll.why : null }], items: g.items }));
+    const sg = sigOf(leaves); if (seen.has(sg)) { const tr = opts.find(o => o.kind === 'tree'); if (tr && !tr.alsoFact) tr.alsoFact = t.fact; continue; } seen.add(sg);
+    opts.push({ id: 'fact:' + t.fact, kind: 'fact', fact: t.fact, name: shortTitle(RULES.factById(t.fact)), leaves, jr: t.jr, groups: t.jr.groups, vsWhole: t.vsWhole });
+  }
+  P.ctx = RULES.rankCtx(items, S.mode);
+  const r1 = RULES.rankOptions(P.ctx, opts, 8);
+  const tops = r1.order.map(i => opts[i]).filter(o => (o.kind === 'fact' || o.alsoFact) && !o.jr.harms).slice(0, 4).map(o => P.tried.find(t => t.fact === (o.fact || o.alsoFact)));
+  RULES.twoStep(tops, facts, { mode: S.mode, clearBerth: cb, b: S.berth, N: P.N, baseline: P.baseline }).forEach((t, k) => {
+    const sg = sigOf(t.leaves); if (seen.has(sg)) return; seen.add(sg);
+    const jr = RULES.judge(t.leaves.map(l => ({ items: l.items })), P.baseline, S.mode, cb, P.N), top = P.tried.find(x => x.fact === t.fact);
+    opts.push({ id: 'two:' + k, kind: 'two', fact: t.fact, name: treeName(t.leaves), leaves: t.leaves, jr, groups: jr.groups, steps: [{ first: true, fact: t.fact, vsWhole: top && top.vsWhole }, ...t.steps] });
+  });
+  P.options = opts;
+}
+function condText(cd) {
+  const f = RULES.factById(cd.fact), title = factTitle(f).replace(/\s*\(.*\)$/, '');
+  const real = cd.keys.filter(k => k !== 'none'), hasNone = real.length < cd.keys.length;
+  let txt;
+  if (f.kind === 'num' && real.length > 1) {   // numbers group as ranges
+    const sorted = cd.bins ? real.slice().sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))) : real.slice().sort((a, b) => Number(a) - Number(b));
+    if (cd.bins) { const k0 = Number(sorted[0].slice(1)), k1 = Number(sorted[sorted.length - 1].slice(1));
+      const lo = k0 > 0 ? cd.bins[k0 - 1] : null, hi = k1 < cd.bins.length ? cd.bins[k1] : null, r = v => Math.round(v);
+      txt = lo != null && lo >= 9999 ? keyLabel(f, sorted[0], cd.bins) : `${lo == null ? `under ${r(hi)}` : hi == null || hi >= 9999 ? `${r(lo)} or more` : `${r(lo)} to ${r(hi)}`} ${UNIT[f.id] || 's'}`; }
+    else txt = `${keyLabel(f, sorted[0], null)} to ${keyLabel(f, sorted[sorted.length - 1], null)}`;
+  } else { const names = real.map(k => keyLabel(f, k, cd.bins)); txt = names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', '); }
+  if (hasNone) txt = txt ? `${txt}, or ${keyLabel(f, 'none', cd.bins)}` : keyLabel(f, 'none', cd.bins);
+  return `${title}: ${txt}`;
+}
+const judgeWords = P => (/last 30/.test(P.how || '') ? 'the last 30 days' : 'the judging days (alternate days)');
+const shortTitle = f => factTitle(f).replace(/\s*\(.*\)$/, '');
+const lowTitle = f => { const t = shortTitle(f); return t.charAt(0).toLowerCase() + t.slice(1); };
+const condValues = cd => { const t = shortTitle(RULES.factById(cd.fact)) + ': ', x = condText(cd); return x.startsWith(t) ? x.slice(t.length) : x; };
+// The agreed definitions, shown with the table.
+const LEVEL_NOTES = {
+  early30: '% of closures where the barrier came down more than 30 s before the predicted time (the countdown still had over 30 s to go)',
+  gap: 'the average size of the difference between the predicted and the actual time, early or late, in seconds',
+  late60: '% of closures where the barrier came down more than 60 s after the predicted time (the countdown ran out over a minute early)',
+  late10: '% of closures where the barrier was still down more than 10 s after the predicted time (the page said clear too soon)',
+  early10: '% of closures where the barrier went up more than 10 s before the predicted time (people waited for nothing)',
+};
+const amountText = v => (v.pct ? `${Math.abs(v.d).toFixed(1)} points ${v.d < 0 ? 'lower' : 'higher'}` : `${Math.abs(v.d).toFixed(1)} s ${v.d < 0 ? 'lower' : 'higher'}`);
+// How an option (B) compares with something simpler (A), in words.
+function vsText(v, what) {
+  if (!v) return '';
+  if (v.winner === 'B') return `better than ${what} at ${v.name.toLowerCase()} (${amountText(v)})`;
+  if (v.winner === 'A' && (v.level === 'groups' || v.level === 'smallest')) return `no measure differs from ${what} by more than a small amount, so ${what} (simpler) wins`;
+  if (v.winner === 'A') return `worse than ${what} at ${v.name.toLowerCase()} (${amountText(v)})`;
+  return `tied with ${what} on everything`;
+}
+
+// The ranking shown: P.options plus your split, ranked by the order of importance (top 7), plus one setting and your
+// split if they rank lower. The recommendation is the best option that passes the checks (not your split).
+function mineOption(P) {
+  const d = S.splitDraft; if (!d || S.preview) return null;
+  const shown = P.options.find(x => (x.kind === 'fact' && x.fact === d.fact) || x.alsoFact === d.fact), changed = JSON.stringify(d.assign) !== JSON.stringify(d.assign0) || Object.keys(d.sub || {}).length;
+  if (shown && !changed) return null;
+  const grp = activeGroups(); if (!grp) return null;
+  return { id: 'mine', kind: 'mine', name: grp.title, tag: 'Your split', groups: grp.judged.groups, jr: grp.judged, labels: grp.order, steps: grp.steps, desc: grp.order.map(g => grp.names[g]) };
+}
+function rankedView(P) {
+  const mine = mineOption(P), key = `${propKey()}|${mine ? JSON.stringify([S.splitDraft.assign, subSig(S.splitDraft)]) : ''}|${S.preview || ''}`;
+  if (S.rankCache && S.rankCache.key === key && S.rankCache.P === P) return S.rankCache.val;
+  const opts = mine ? [...P.options, mine] : P.options.slice();
+  const R = RULES.rankOptions(P.ctx, opts, 7), order = R.order.slice();
+  const shown = [...order, ...[0, mine ? opts.length - 1 : -1].filter(i => i >= 0 && !order.includes(i))];
+  const checks = opts.map((o, i) => (shown.includes(i) ? checksOf(o, evalOf(o, P), P) : null));
+  const rec = order.find(i => opts[i].kind !== 'mine' && !checks[i].gate) ?? 0;
+  const d = S.splitDraft, onPlot = i => { const o = opts[i]; if (o.kind === 'mine') return true; if (S.preview) return S.preview === o.id;
+    if (d && !mine) return (o.kind === 'fact' && o.fact === d.fact) || o.alsoFact === d.fact; return o.kind === 'one' && !d; };
+  const val = { opts, R, order, shown, checks, rec, onPlot: opts.map((o, i) => onPlot(i)) };
+  S.rankCache = { key, P, val }; return val;
+}
+function evalOf(o, P) {
+  const key = `${propKey()}|${o.id}|${o.kind === 'mine' ? JSON.stringify([S.splitDraft.assign, subSig(S.splitDraft)]) : ''}`;
+  S.evalCache = S.evalCache || new Map();
+  if (!S.evalCache.has(key)) S.evalCache.set(key, { ...RULES.evaluate(o.groups, P.baseline, S.mode), drift: o.groups.map(g => RULES.drift(g.items, g.own.b)) });
+  return S.evalCache.get(key);
+}
+// The checks an option must pass to be recommended (rule 12: no group more than 10 s further off than with one setting;
+// rule 7 for your split: big enough groups) and the warnings (rule 13 drift, rule 10 no own trigger berth).
+function checksOf(o, e, P) {
+  const L = k => (o.labels ? o.labels[k] : LETTERS[k]), gs = o.jr.groups, warns = []; let gate = null;
+  if (o.kind === 'one') return { gate: null, warns };
+  if (o.jr.harms) { let k = 0, w = -Infinity; gs.forEach((g, i) => { if (g.judgeN >= 10 && g.splitMiss - g.baseMiss > w) { w = g.splitMiss - g.baseMiss; k = i; } });
+    gate = `rule 12: group ${L(k)} ends up ${Math.round(w)} s further off than with one setting (10 s allowed)`; }
+  if (o.kind === 'mine') { const k = gs.findIndex(g => g.items.filter(i => !i.judge).length < 30 || g.items.filter(i => i.judge).length < 10);
+    if (k >= 0 && !gate) gate = `rule 7: group ${L(k)} is too small (30 trains to fit and 10 judged needed)`; }
+  e.drift.forEach((dr, k) => { if (dr.range > P.N) warns.push(`group ${L(k)}'s 30-day median moved ${Math.round(dr.range)} s over time (rule 13 wants it within ${Math.round(P.N)} s)`); });
+  gs.forEach((g, k) => { if (g.own.fallback) warns.push(`group ${L(k)}: no berth passes rule 10, so it uses the type's berth`); });
+  return { gate, warns };
+}
+const descOf = o => o.desc || o.leaves.map(l => l.conds.map(condValues).join(' · ') || 'all these trains');
+function stepsHtml(o) {
+  if (!o.steps) return '–';
+  return o.steps.map(st => { const f = esc(shortTitle(RULES.factById(st.fact)));
+    if (st.first) return `<b>Step 1</b>, by ${f}: ${esc(vsText(st.vsWhole, 'one setting') || '–')}`;
+    const ls = (o.labels || LETTERS).slice(st.leaves[0], st.leaves[1] + 1);
+    return `<b>Step 2</b>, ${esc(ls.join(' / '))} by ${f}: ${esc(vsText(st.vsWhole, 'leaving that group whole') || '–')}`; }).join('<br>');
+}
+
+function proposalHtml(P) {
+  if (P.none) return `<p class="note">${esc(P.none)}.</p>`;
+  const V = rankedView(P), o = V.opts[V.rec], lv = P.ctx.levels, one = V.opts[0], fmt = (L, v) => (v == null ? '–' : L.pct ? `${v.toFixed(1)}%` : `±${v.toFixed(1)} s`);
+  const head = o.kind === 'one'
+    ? '<b>Recommended: one setting (no split).</b> No split that passes the checks ranks above it under the order of importance.'
+    : `<b>Recommended: ${esc(o.name)}</b> (${o.groups.length} groups), the best-ranked option that passes the checks. One setting → this: ${lv.map((L, li) => `${esc(L.name.toLowerCase())} ${fmt(L, V.R.values[0][li])} → ${fmt(L, V.R.values[V.rec][li])}`).join('; ')}.`;
+  let list = '';
+  if (o.kind !== 'one') {
+    const e = evalOf(o, P), labels = o.labels || LETTERS;
+    list = `<ol style="list-style:none;padding:0;margin:4px 0 0">${o.jr.groups.map((g, k) => {
+      const leaf = o.leaves ? o.leaves[k] : null, dr = e.drift[k], spark = dr && dr.series.length > 1 ? sparkline(dr.series, P.N) : '';
+      const label = leaf ? leaf.conds.map(condText).join(' · ') : (o.desc || [])[k] || '';
+      return `<li style="margin-top:6px"><span class="sw" style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(${colorOf(k)})"></span><b>${esc(labels[k])}</b> · ${esc(label)}<br><span class="note">${g.items.length} trains (${g.fitN} to fit, ${g.judgeN} judged). Trigger ${esc(berthShort(g.own.b))} ${fmtS(Math.round(g.own.offset))}${g.own.fallback ? ' (no berth passes rule 10: 90% of trains and 60 s warning; uses the type\'s berth)' : ''}.${dr && dr.range > P.N ? ` <span class="warn">Drifting: its 30-day median moved ${Math.round(dr.range)} s (noise ${Math.round(P.N)} s). Find out why before keeping it (rule 13).</span>` : ''}</span>${spark}${leaf ? insideHtml(leaf, k, P) : ''}</li>`; }).join('')}</ol>`;
+  }
+  const tried = P.tried.slice().sort((a, b) => (a.verdict === 'better than leaving them whole' ? 0 : a.opt ? 1 : 2) - (b.verdict === 'better than leaving them whole' ? 0 : b.opt ? 1 : 2));
+  return `<p style="margin:8px 0 0">${head}</p>${list}${compareHtml(P)}
+    <details style="margin-top:8px"><summary class="note">How the rules' own grouping was built: ${esc(P.how)}; noise level ${Math.round(P.N)} s; ${P.tried.length} facts tried at the first level</summary>
+      <table class="vals"><thead><tr><th>Fact</th><th class="num">Groups</th><th>Against one setting, by the order of importance</th></tr></thead><tbody>${tried.map(t => {
+        const f = RULES.factById(t.fact); return `<tr><td>${esc(f ? factTitle(f) : t.fact)}</td><td class="num">${t.groups || '–'}</td><td>${esc(t.verdict === 'harms a group' ? 'not allowed: a group ends up more than 10 s further off (rule 12)' : t.vsWhole ? vsText(t.vsWhole, 'one setting') : 'no groups that differ')}</td></tr>`; }).join('')}</tbody></table></details>`;
+}
+// What splitting a recommended group again would do: every other fact against leaving the group whole (rule 9). Worked
+// out when opened, unless the rules' own grouping already did it.
+function insideHtml(leaf, k, P) {
+  if (leaf.insideNote) return `<p class="note" style="margin:2px 0 0">Not split further: ${esc(leaf.insideNote)}.</p>`;
+  const tr = leaf.triedInside || leaf._inside;
+  return `<details style="margin-top:4px" data-inside="${k}"><summary class="note">${tr ? insideSummary(tr, leaf.triedInside ? null : leaf._insideBest) : 'Tried inside this group (open to work it out)'}</summary><div class="insideBody">${tr ? insideTable(tr) : ''}</div></details>`;
+}
+// best: the fact the order of importance would split this group by (null = leave it whole).
+function insideSummary(tr, best) {
+  const c = tr.filter(t => t.opt), better = c.filter(t => t.verdict === 'better than leaving them whole').length;
+  if (!c.length) return `Tried inside this group: none of the ${tr.length} other facts separates these trains`;
+  const verdict = best ? `the order of importance would split it again by ${lowTitle(RULES.factById(best))}`
+    : better ? `${better} beat${better === 1 ? 's' : ''} leaving it whole head to head, but loses to another split that ties with leaving it whole (a circle); leaving it whole has the fewest head-to-head losses, so it stays whole`
+    : 'none is better than leaving it whole';
+  return `Tried inside this group: ${c.length} fact${c.length === 1 ? '' : 's'} split it; ${verdict}${tr.length - c.length ? `. ${tr.length - c.length} more don't separate these trains` : ''}`;
+}
+function insideTable(tr) {
+  const c = tr.filter(t => t.opt); if (!c.length) return '';
+  return `<div class="legwrap"><table class="vals"><thead><tr><th>Fact</th><th class="num">Groups</th><th>Against leaving this group whole, by the order of importance</th></tr></thead><tbody>${c.map(t =>
+    `<tr><td>${esc(shortTitle(RULES.factById(t.fact)))}</td><td class="num">${t.groups}</td><td>${esc(t.verdict === 'harms a group' ? 'not allowed: part of the group ends up more than 10 s further off (rule 12)' : vsText(t.vsWhole, 'leaving it whole'))}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function compareHtml(P) {
+  const V = rankedView(P), { opts, R } = V, close = S.mode === 'close', lv = P.ctx.levels, n = x => x.toLocaleString('en-GB'), r = Math.round;
+  const cols = V.shown.map(i => ({ i, o: opts[i], rank: V.order.includes(i) ? V.order.indexOf(i) + 1 : null }));
+  if (cols.length < 2) return '';
+  const ev = cols.map(c => evalOf(c.o, P)), ck = cols.map(c => V.checks[c.i]);
+  // Shading per ranked row: darker = better; anything within a small difference of the best is shaded as the best.
+  const tint = t => (t == null ? '' : ` style="background:rgba(11, 92, 120, ${(0.03 + 0.30 * t).toFixed(3)})"`);
+  const levelT = lv.map((L, li) => {
+    const vals = cols.map(c => R.values[c.i][li]), ok = vals.filter(v => v != null); if (!ok.length) return cols.map(() => null);
+    const best = Math.min(...ok), worst = Math.max(...ok), bi = cols[vals.indexOf(best)].i;
+    return cols.map((c, k) => (vals[k] == null ? null : c.i === bi || RULES.compareAt(P.ctx, opts[bi], c.o, L).small ? 1 : worst > best ? 0.85 * (worst - vals[k]) / (worst - best) : 1));
+  });
+  const spread = (vals, lowBetter) => { const lo = Math.min(...vals), hi = Math.max(...vals); return vals.map(v => (hi === lo ? 1 : lowBetter ? (v === lo ? 1 : 0.85 * (hi - v) / (hi - lo)) : (v === hi ? 1 : 0.85 * (v - lo) / (hi - lo)))); };
+  const groupsT = spread(cols.map(c => c.o.nGroups), true), smallT = spread(cols.map(c => Math.log(Math.max(1, c.o.smallest))), false);   // log: 76 vs 12,455 trains
+  const weeksT = (() => { const v = cols.map((c, k) => (c.o.kind === 'one' || !ev[k].weeks.total ? null : ev[k].weeks.better / ev[k].weeks.total)), ok = v.filter(x => x != null); if (!ok.length) return v; const s = spread(ok, false); let j = 0; return v.map(x => (x == null ? null : s[j++])); })();
+  const fmt = (L, v) => (v == null ? '–' : L.pct ? `${v.toFixed(1)}%` : `±${v.toFixed(1)} s`);
+  const sw = (o, k) => `<span class="sw" style="background:var(${colorOf(o.labels && !o.steps && LETTERS.includes(o.labels[k]) ? LETTERS.indexOf(o.labels[k]) : k)})"></span>`;
+  const mv = f => (k) => { const o = cols[k].o, e = ev[k]; return o.kind === 'one' || !e.moved.n ? '–' : `${f(e.moved.before)} → ${f(e.moved.after)}`; };
+  const lostText = (k) => { const c = cols[k], l = R.lost[c.i];
+    if (c.rank === 1) return 'First: no other option beats it head to head.';
+    if (!c.rank) return 'Not in the top 7.';
+    const up = `rank ${c.rank - 1}`;
+    if (!l) return '–';
+    if (l.level === 'groups') return `Ties ${up} on measures 1–${lv.length}; more groups (${l.d > 0 ? '+' : ''}${l.d}).`;
+    if (l.level === 'smallest') return `Ties ${up} on measures 1–${lv.length} and groups; smaller smallest group (${n(Math.abs(l.d))} fewer trains).`;
+    if (l.level === 'tie') return `Tied with ${up} on everything.`;
+    if (l.level === 'circle') return `Beats ${up} at ${esc(l.name.toLowerCase())}, but loses to more of the other options head to head (a circle).`;
+    return `Behind ${up} at ${esc(l.name.toLowerCase())}: ${esc(amountText({ d: l.d, pct: l.pct }))}.`; };
+  const label = (name, note, num) => `<th${num ? '' : ' class="sub"'}>${num ? `${num}. ` : ''}${esc(name)}${note ? `<span class="tagline">${esc(note)}</span>` : ''}</th>`;
+  const row = (head, cell, tints) => `<tr>${head}${cols.map((c, k) => `<td${tints ? tint(tints[k]) : ''}>${cell(k)}</td>`).join('')}</tr>`;
+  const sec = t => `<tr class="sec"><th colspan="${cols.length + 1}">${esc(t)}</th></tr>`;
+  const ranked = [
+    ...lv.map((L, li) => row(label(L.name, LEVEL_NOTES[L.id], li + 1), k => fmt(L, R.values[cols[k].i][li]), levelT[li])),
+    row(label('Groups', 'how many groups the option splits these trains into (1 = no split); fewer is better', lv.length + 1), k => { const o = cols[k].o, ds = descOf(o);
+      return o.kind === 'one' ? `1 · ${n(o.groups[0].items.length)} trains` : `<b>${o.groups.length}</b><br>${o.groups.map((g, j) => `${sw(o, j)}<b>${esc((o.labels || LETTERS)[j])}</b> ${n(g.items.length)} · ${esc(ds[j] || '')}`).join('<br>')}`; }, groupsT),
+    row(label('Smallest group', 'trains on file in the option\'s smallest group; larger is better', lv.length + 2), k => `${n(cols[k].o.smallest)} trains`, smallT),
+    row(label('Why this rank', ''), k => lostText(k)),
+    row(label('Can it be recommended', 'it must not leave any group more than 10 s further off than one setting (rule 12)'), k => { const c = ck[k]; return `${c.gate ? `✗ No: ${esc(c.gate)}` : '✓ Yes'}${c.warns.length ? `<br>${c.warns.map(w => `⚠ ${esc(w)}`).join('<br>')}` : ''}`; }),
+  ];
+  const info = close ? [
+    row(label(`Trains whose predicted time moves by ${RULES.MOVE_SECS} s or more`, 'closures whose predicted time differs from one setting\'s by 15 s or more, per judging day; the rows below are for those closures only, one setting → this option'), k => { if (cols[k].o.kind === 'one') return '–'; const e = ev[k], pd = e.days ? e.moved.n / e.days : 0; return `${pd >= 1 ? r(pd) : pd > 0 ? 'under 1' : '0'} a day<span class="tagline">${n(e.moved.n)} in ${e.days} judging days</span>`; }),
+    row(label('their early by more than 30 s'), mv(m => pct(m.early30))),
+    row(label('their average gap'), mv(m => `±${r(m.gap)} s`)),
+    row(label('their late by more than 60 s'), mv(m => pct(m.late60))),
+    row(label('their full 90 s of Closing soon'), mv(m => pct(m.full))),
+    row(label('Earlier than predicted, by any amount', '% of all closures counted; about half by design, because each offset is the middle value'), k => pct(ev[k].all.after.early)),
+    row(label('Got the full 90 s of Closing soon', '% of all closures counted: the train entered the trigger berth 90 s or more before, and the barrier came down no earlier than predicted'), k => pct(ev[k].all.after.full)),
+  ] : [
+    row(label(`Trains whose predicted time moves by ${RULES.MOVE_SECS} s or more`, 'closures whose predicted time differs from one setting\'s by 15 s or more, per judging day; the rows below are for those closures only'), k => { if (cols[k].o.kind === 'one') return '–'; const e = ev[k], pd = e.days ? e.moved.n / e.days : 0; return `${pd >= 1 ? r(pd) : pd > 0 ? 'under 1' : '0'} a day<span class="tagline">${n(e.moved.n)} in ${e.days} judging days</span>`; }),
+    row(label('their still down more than 10 s after'), mv(m => pct(m.late10))),
+    row(label('their average gap'), mv(m => `±${r(m.gap)} s`)),
+    row(label('their up more than 10 s before'), mv(m => pct(m.early10))),
+    row(label('Still down after the predicted time, by any amount', '% of all closures counted; about half by design'), k => pct(ev[k].all.after.late)),
+    row(label('Within 10 s of the prediction', '% of all closures counted'), k => pct(ev[k].all.after.w10)),
+  ];
+  info.push(row(label('Better than one setting, week by week', 'each week judged with settings worked out from all the other weeks; weeks where this option\'s average gap is lower'), k => { const o = cols[k].o, e = ev[k];
+    return o.kind === 'one' || !e.weeks.total ? '–' : `${e.weeks.better} of ${e.weeks.total} weeks${e.weeks.worse ? `<span class="tagline">worse in ${e.weeks.worse}</span>` : ''}`; }, weeksT));
+  info.push(row(label('How it was built', 'two-step options and your split: each step against something simpler'), k => stepsHtml(cols[k].o)));
+  const head = cols.map((c, k) => { const o = c.o, isRec = c.i === V.rec, on = V.onPlot[c.i];
+    return `<th${on ? ' class="on"' : ''}><span class="tagline">${c.rank ? `Rank ${c.rank}` : 'Below the top 7'}${isRec ? ' · Recommended' : ''}${o.tag ? ` · ${esc(o.tag)}` : ''}</span>${esc(o.name)}${o.kind === 'one' ? `<span class="tagline">${esc(berthShort(P.baseline.b))} ${fmtS(r(P.baseline.offset))}</span>` : ''}${on ? '<span class="tagline">● on the plot</span>' : ''}</th>`; }).join('');
+  const btns = cols.map((c, k) => { const o = c.o, on = V.onPlot[c.i];
+    const show = o.kind === 'mine' ? '<span class="tagline">On the plot; change it with the letters below</span>' : `<button class="btn" type="button" data-show="${esc(o.id)}"${o.kind === 'one' && on ? ' disabled' : ''}>${on ? (o.kind === 'one' ? 'On the plot' : 'Hide from the plot') : 'Show on the plot'}</button>`;
+    const keep = o.kind !== 'one' ? `<button class="btn${c.i === V.rec ? ' primary' : ''}" type="button" data-keep="${esc(o.id)}">Keep this</button>` : '';
+    return `<td>${show}${keep}</td>`; }).join('');
+  const floorPct = P.ctx.perDay ? 100 / P.ctx.perDay : 100;
+  return `<h3 style="margin:14px 0 0;font-size:15px">Compare options</h3>
+    <p class="note" style="margin:2px 0 0">Ranked by the order of importance, best first. Every option is judged on ${judgeWords(P)}, with its ${close ? 'triggers and offsets' : 'berths and lags'} worked out on the days before. Two options are compared head to head down the numbered rows: the first row where they differ by more than a small amount decides; small = within chance, or under 1 closure a day (${floorPct.toFixed(1)} points here) or ${lv.find(L => L.id === 'gap').floor} s of average gap. If no measure differs, the simpler option wins. Rank 1 is the option no other option beats. Shading on the numbered rows: darker = better; as dark as the best = within a small difference of it.</p>
+    <div class="cmpwrap"><table class="cmp"><thead><tr><th></th>${head}</tr></thead><tbody>${sec('Ranked by, most important first')}${ranked.join('')}${sec('For information (not used to rank)')}${info.join('')}<tr><th></th>${btns}</tr></tbody></table></div>
+    <p class="note" style="margin:4px 0 0">Keep this: each group becomes its own ${close ? 'barrier-down' : 'barrier-up'} train type above, starting from its own ${close ? 'trigger and offset' : 'lag'} (not locked in). Barrier-down and barrier-up groups are kept separately. Any option can be kept; "Can it be recommended" says where it falls short.</p>`;
+}
+function sparkline(series, N) {
+  const W = 220, H = 36, xs = series.map(p => p[0]), ys = series.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys, y0 + 1);
+  const X = v => 4 + (v - x0) / Math.max(1, x1 - x0) * (W - 8), Y = v => H - 4 - (v - y0) / (y1 - y0) * (H - 8);
+  return `<svg style="display:block;margin-top:4px" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Rolling 30-day median, ${Math.round(y0)} to ${Math.round(y1)} s"><polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${series.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ')}"/><text x="${W - 2}" y="10" font-size="9" text-anchor="end" fill="var(--faint)">${Math.round(y1)} s</text><text x="${W - 2}" y="${H - 2}" font-size="9" text-anchor="end" fill="var(--faint)">${Math.round(y0)} s</text></svg>`;
+}
+function anomalyList() {
+  const keep = S.anomaliesIn || {}, F = c => [c[8] & 1 ? 'barrier down far longer than usual' : null, c[8] & 4 ? 'signalling-data gap' : null].filter(Boolean).join(', ');
+  const rows = S.D.closures.filter(c => c[8] & 5).sort((a, b) => b[1] - a[1]);
+  const when = c => new Date(c[0] * 1000).toLocaleString('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return `<div class="legwrap"><table class="vals"><thead><tr><th>When</th><th class="num">Down for</th><th class="num">Trains</th><th>Why flagged</th><th>Keep in</th></tr></thead><tbody>${rows.map(c => `<tr><td>${esc(when(c))}</td><td class="num">${esc(mins(c[1]))}</td><td class="num">${c[2]}</td><td>${esc(F(c))}${S.research && S.research[c[0]] ? `<br><span class="note">${esc(S.research[c[0]])}</span>` : ''}</td><td><input type="checkbox" data-anom="${c[0]}" ${keep[c[0]] ? 'checked' : ''} aria-label="Keep this closure in"></td></tr>`).join('')}</tbody></table></div>`;
+}
+
+// ---- the manual "Split by" (same facts and rules, one fact at a time)
+function renderSplitBox() {
+  const box = $('splitBox'); if (!box) return;
+  const items = rulesItems(), facts = factsHere(items), P = S.proposal && S.proposal.key === propKey() ? S.proposal.P : null;
+  // Ranks from the Compare options table (★ = ranks above one setting and passes the checks).
+  const V = P && !P.none ? rankedView(P) : null, oneRank = V ? V.order.indexOf(0) : -1;
+  const rankOf = id => { if (!V) return null; const k = V.order.findIndex(i => (V.opts[i].kind === 'fact' && V.opts[i].fact === id) || V.opts[i].alsoFact === id); return k < 0 ? null : k; };
+  const starOf = id => { const k = rankOf(id); return k != null && (oneRank < 0 || k < oneRank) && !V.checks[V.order[k]].gate; };
+  const opts = facts.map(f => ({ f, rank: rankOf(f.id), star: starOf(f.id) })).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9));
+  const d = S.splitDraft;
+  let table = '';
+  if (d) {
+    const fact = RULES.factById(d.fact), rows = d.rows;
+    const letters = [...new Set(Object.values(d.assign))].sort(); const more = LETTERS[letters.length];
+    table = `<p class="note" style="margin:8px 0 0">Starting groups follow the grouping rules for this one fact; move any value to another group with the letters (the last letter starts a new group). Medians at ${esc(berthShort(S.berth))}, fitting days.</p>
+      <div class="legwrap"><table class="vals"><thead><tr><th>Value</th><th class="num">Trains</th><th class="num">Median</th><th>Group</th><th>Why</th></tr></thead><tbody>${rows.map(r => {
+        const g = d.assign[r.k];
+        return `<tr><td>${esc(keyLabel(fact, r.k, d.bins))}</td><td class="num">${r.items.length}</td><td class="num">${r.st.n ? Math.round(r.st.med) + ' s' : '–'}</td>
+          <td><span class="gb">${[...letters, more].filter(Boolean).map(x => `<button type="button" data-k="${esc(r.k)}" data-g="${x}" aria-pressed="${g === x}" style="--gc:var(${colorOf(LETTERS.indexOf(x))})" aria-label="Group ${x}">${x}</button>`).join('')}</span></td>
+          <td class="note">${esc(d.notes[r.k] || '')}</td></tr>`; }).join('')}</tbody></table></div>`;
+  }
+  // Split a group further: a second fact inside one of your groups (rule 9 by hand).
+  let subUi = '';
+  const topLetters = d ? [...new Set(Object.values(d.assign))].sort() : [];
+  if (d && topLetters.length > 1) {
+    d.sub = d.sub || {}; const sel = topLetters.includes(S.subSel) ? S.subSel : topLetters[topLetters.length - 1]; S.subSel = sel;
+    const cur = d.sub[sel], sfacts = facts.filter(f => f.id !== d.fact);
+    subUi = `<div class="row" style="margin-top:12px"><span class="note">Split a group further: group</span>
+      <select class="berth" id="subG" style="width:auto">${topLetters.map(g => `<option value="${g}" ${g === sel ? 'selected' : ''}>${g}${d.sub[g] ? ' (split)' : ''}</option>`).join('')}</select>
+      <span class="note">by</span>
+      <select class="berth" id="subF" style="width:auto;max-width:100%"><option value="">no further split</option>${sfacts.map(f => `<option value="${esc(f.id)}" ${cur && cur.fact === f.id ? 'selected' : ''}>${esc(factTitle(f))}</option>`).join('')}</select></div>
+      ${Object.entries(d.sub).map(([g, sd]) => subTable(g, sd)).join('')}`;
+  }
+  box.innerHTML = `<div class="field" style="margin-top:12px"><label for="splitBy">Or look at one fact yourself: split these trains into groups by…</label>
+    <select class="berth" id="splitBy"><option value="">No split</option>${opts.map(o => `<option value="${esc(o.f.id)}" ${d && d.fact === o.f.id ? 'selected' : ''}>${o.star ? '★ ' : ''}${esc(factTitle(o.f))}${o.rank != null ? ` — rank ${o.rank + 1}` : ''}</option>`).join('')}</select>
+    <p class="note" style="margin:2px 0 0">${V ? '★ = ranks above one setting in the Compare options table and passes the checks. Ranked facts first.' : 'Work out the proposal above to rank these.'}</p></div>${table}${subUi}`;
+  const redraw = () => { renderSplitBox(); refreshLive(); renderPropBox(); };
+  if ($('subG')) $('subG').onchange = ev => { S.subSel = ev.target.value; renderSplitBox(); };
+  if ($('subF')) $('subF').onchange = ev => { const g = S.subSel; if (!ev.target.value) delete S.splitDraft.sub[g]; else { const sd = subDraft(g, ev.target.value); if (sd) S.splitDraft.sub[g] = sd; else delete S.splitDraft.sub[g]; } redraw(); };
+  for (const bt of box.querySelectorAll('.sgb button')) bt.onclick = () => { S.splitDraft.sub[bt.dataset.sp].assign[bt.dataset.sk] = bt.dataset.sg; redraw(); };
+  $('splitBy').onchange = ev => { S.preview = null; S.splitDraft = ev.target.value ? draftFromFact(ev.target.value) : null; renderSplitBox(); refreshLive(); renderPropBox(); };
+  for (const bt of box.querySelectorAll('.gb:not(.sgb) button')) bt.onclick = () => { const k = bt.dataset.k, old = S.splitDraft.assign[k]; S.splitDraft.assign[k] = bt.dataset.g;
+    if (S.splitDraft.sub && old !== bt.dataset.g) { delete S.splitDraft.sub[old]; delete S.splitDraft.sub[bt.dataset.g]; } renderSplitBox(); refreshLive(); renderPropBox(); };
+}
+
+// A second fact's grouping inside group g of your split (sub-letters g1, g2, …); the rows are that group's trains.
+function subDraft(g, factId) {
+  const d = S.splitDraft, items = rulesItems(), fact = RULES.factById(factId); if (!d || !fact) return null;
+  const its = d.rows.filter(r => d.assign[r.k] === g).flatMap(r => r.items);
+  const gf = RULES.groupFact(its, fact, ctxRun(items)); if (!gf) return null;
+  const assign = {}, notes = {}, rows = [];
+  gf.groups.forEach((x, gi) => { for (const r of x.rows) { assign[r.k] = `${g}${gi + 1}`; rows.push(r); } });
+  for (const [k, v] of gf.notes) notes[k] = v;
+  if (fact.kind === 'num') rows.sort((x, y) => (x.k === 'none') - (y.k === 'none') || (gf.bins ? Number(x.k.slice(1)) - Number(y.k.slice(1)) : Number(x.k) - Number(y.k)));
+  return { fact: fact.id, bins: gf.bins, assign, notes, rows };
+}
+function subTable(g, sd) {
+  const fact = RULES.factById(sd.fact), letters = [...new Set(Object.values(sd.assign))].sort((a, b) => a.length - b.length || a.localeCompare(b)), more = `${g}${letters.length + 1}`;
+  const grp = activeGroups(), col = x => colorOf(grp && grp.order.includes(x) ? grp.order.indexOf(x) : 9);
+  return `<p class="note" style="margin:10px 0 0"><b>Group ${esc(g)}</b> split by ${esc(factTitle(fact))}${letters.length < 2 ? ': under the grouping rules these values all make one group; move one to another letter to compare anyway' : ''}.</p>
+    <div class="legwrap"><table class="vals"><thead><tr><th>Value</th><th class="num">Trains</th><th class="num">Median</th><th>Group</th><th>Why</th></tr></thead><tbody>${sd.rows.map(r => `<tr><td>${esc(keyLabel(fact, r.k, sd.bins))}</td><td class="num">${r.items.length}</td><td class="num">${r.st.n ? Math.round(r.st.med) + ' s' : '–'}</td>
+      <td><span class="gb sgb">${[...letters, more].map(x => `<button type="button" data-sp="${esc(g)}" data-sk="${esc(r.k)}" data-sg="${esc(x)}" aria-pressed="${sd.assign[r.k] === x}" style="--gc:var(${col(x)})" aria-label="Group ${esc(x)}">${esc(x)}</button>`).join('')}</span></td>
+      <td class="note">${esc(sd.notes[r.k] || '')}</td></tr>`).join('')}</tbody></table></div>`;
+}
+// A fact's grouping under the rules, as a draft the letters can change (assign0 = as the rules made it).
+function draftFromFact(id) {
+  const items = rulesItems(), fact = RULES.factById(id); if (!fact) return null;
+  const gf = RULES.groupFact(items, fact, ctxRun(items)); if (!gf) return null;
+  const assign = {}, notes = {}, rows = [];
+  gf.groups.forEach((g, gi) => { for (const r of g.rows) { assign[r.k] = LETTERS[gi]; rows.push(r); } });
+  for (const [k, v] of gf.notes) notes[k] = v;
+  gf.groups.forEach(g => { if (g.keptAll) for (const r of g.rows) notes[r.k] = g.keptAll.why; });
+  if (fact.kind === 'num') rows.sort((x, y) => (x.k === 'none') - (y.k === 'none') || (gf.bins ? Number(x.k.slice(1)) - Number(y.k.slice(1)) : Number(x.k) - Number(y.k)));
+  return { fact: fact.id, bins: gf.bins, assign, assign0: { ...assign }, notes, rows };
+}
+
+// The groups to draw (a manual draft, or the proposal when shown): lanes, colours, closure -> lane, how to save it.
+function activeGroups() {
+  const key = JSON.stringify([S.sub, S.preview, propKey(), S.splitDraft && S.splitDraft.fact, S.splitDraft && S.splitDraft.assign, subSig(S.splitDraft)]);
+  if (S.agCache && S.agCache.key === key && S.agCache.P === (S.proposal && S.proposal.P)) return S.agCache.val;
+  const val = activeGroupsNow(); S.agCache = { key, P: S.proposal && S.proposal.P, val }; return val;
+}
+function activeGroupsNow() {
+  if (S.sub != null) return null;
+  const items = rulesItems(), N = ctxRun(items).N;
+  const P = S.proposal && S.proposal.key === propKey() ? S.proposal.P : null;
+  if (S.preview && P && P.options) { const o = P.options.find(x => x.id === S.preview); if (o && o.leaves.length > 1) return leafView(o.leaves, o.jr, o.name); }
+  const d = S.splitDraft; if (!d) return null;
+  if (Object.keys(d.sub || {}).length) { const v = draftLeafView(d, items, N); if (v) return v; }
+  const fact = RULES.factById(d.fact), order = [...new Set(Object.values(d.assign))].sort(); if (order.length < 2) return null;
+  const sizes = order.map(g => d.rows.filter(r => d.assign[r.k] === g).reduce((n, r) => n + r.items.length, 0));
+  const rest = order[sizes.indexOf(Math.max(...sizes))];
+  const idx = new Map(); for (const r of d.rows) for (const it of r.items) idx.set(it.c, order.indexOf(d.assign[r.k]));
+  const names = Object.fromEntries(order.map(g => { const ks = d.rows.filter(r => d.assign[r.k] === g).map(r => keyLabel(fact, r.k, d.bins)); return [g, ks.length > 3 ? `${ks.slice(0, 2).join(', ')} and ${ks.length - 2} more` : ks.join(', ')]; }));
+  const groups = order.map(g => ({ items: d.rows.filter(r => d.assign[r.k] === g).flatMap(r => r.items) }));
+  const baseline = savedBaseline() || { b: S.berth, offset: RULES.statsOf(items.filter(i => !i.judge && i.x.has(S.berth)).map(i => i.x.get(S.berth))).med };
+  return { order, colors: order.map((g, k) => colorOf(LETTERS.indexOf(g))), index: c => Math.max(0, idx.get(c) ?? order.indexOf(rest)), label: k => `${order[k]} · ${names[order[k]]}`, names,
+    judged: RULES.judge(groups, baseline, S.mode, clearTo(S.dir), N),
+    saveAs: () => ({ kind: 'fact', fact: d.fact, bins: d.bins || null, assign: { ...d.assign }, rest, atBerth: S.D.berths[S.berth], groups: order, labels: names, title: factTitle(fact) }), title: shortTitle(fact) };
+}
+// Groups given as leaves with conditions (the proposal, a two-step option, a draft split further): saved as 'rules'.
+function leafView(leaves, judged, title, labels, rest, steps) {
+  const order = labels || leaves.map((g, k) => LETTERS[k]), idx = new Map(); leaves.forEach((g, k) => { for (const it of g.items) idx.set(it.c, k); });
+  const names = Object.fromEntries(leaves.map((g, k) => [order[k], g.name || g.conds.map(condText).join(' · ') || 'all']));
+  return { order, colors: order.map((g, k) => colorOf(k)), index: c => idx.get(c) ?? Math.max(0, order.indexOf(rest)), label: k => `${order[k]} · ${names[order[k]]}`, names, own: judged.groups.map(g => g.own), judged, title, steps,
+    saveAs: () => ({ kind: 'rules', atBerth: S.D.berths[S.berth], groups: order, conds: Object.fromEntries(leaves.map((g, k) => [order[k], g.conds.map(c => ({ fact: c.fact, keys: c.keys, bins: c.bins || null }))])), labels: names, title, ...(rest ? { rest } : {}) }) };
+}
+const subSig = d => (d && d.sub ? Object.entries(d.sub).map(([g, sd]) => [g, sd.fact, sd.assign]) : null);
+// Your split with some groups split again (d.sub[letter] = a second fact's grouping inside that group).
+function draftLeafView(d, items, N) {
+  const fact = RULES.factById(d.fact), top = [...new Set(Object.values(d.assign))].sort(), leaves = [], labels = [], steps = [], tops = [];
+  const valNames = (f, ks, bins) => condValues({ fact: f.id, keys: ks, bins: bins || null });
+  const P = S.proposal && S.proposal.key === propKey() ? S.proposal.P : null;
+  const baseline = P ? P.baseline : savedBaseline() || { b: S.berth, offset: RULES.statsOf(items.filter(i => !i.judge && i.x.has(S.berth)).map(i => i.x.get(S.berth))).med };
+  for (const g of top) {
+    const rows = d.rows.filter(r => d.assign[r.k] === g), its = rows.flatMap(r => r.items), cond = { fact: d.fact, keys: rows.map(r => r.k), bins: d.bins || null }, gName = valNames(fact, cond.keys, d.bins);
+    tops.push({ items: its });
+    const sd = d.sub && d.sub[g], sl = sd ? [...new Set(Object.values(sd.assign))].sort() : [];
+    if (sd && sl.length > 1) {
+      const sf = RULES.factById(sd.fact), first = leaves.length, subGroups = [];
+      for (const x of sl) { const rs = sd.rows.filter(r => sd.assign[r.k] === x), si = rs.flatMap(r => r.items);
+        leaves.push({ items: si, conds: [cond, { fact: sd.fact, keys: rs.map(r => r.k), bins: sd.bins || null }], name: `${gName} · ${valNames(sf, rs.map(r => r.k), sd.bins)}` }); labels.push(x); subGroups.push({ items: si }); }
+      const gBase = RULES.groupBase(its, S.mode, clearTo(S.dir), baseline), sj = RULES.judge(subGroups, gBase, S.mode, clearTo(S.dir), N);
+      steps.push({ fact: sd.fact, leaves: [first, leaves.length - 1], jr: sj, vsWhole: RULES.pairwise(RULES.rankCtx(its, S.mode), { groups: [{ items: its, own: gBase }] }, { groups: sj.groups }) });
+    } else { leaves.push({ items: its, conds: [cond], name: gName }); labels.push(g); }
+  }
+  if (leaves.length < 2) return null;
+  const judged = RULES.judge(leaves.map(l => ({ items: l.items })), baseline, S.mode, clearTo(S.dir), N);
+  const sizes = leaves.map(l => l.items.length), rest = labels[sizes.indexOf(Math.max(...sizes))];
+  const tj = top.length > 1 ? RULES.judge(tops, baseline, S.mode, clearTo(S.dir), N) : null;
+  const allSteps = [{ first: true, fact: d.fact, jr: tj, vsWhole: tj ? RULES.pairwise(P && P.ctx ? P.ctx : RULES.rankCtx(items, S.mode), { groups: [{ items, own: baseline }] }, { groups: tj.groups }) : null }, ...steps];
+  const subFacts = [...new Set(Object.values(d.sub).filter(x => new Set(Object.values(x.assign)).size > 1).map(x => lowTitle(RULES.factById(x.fact))))];
+  return leafView(leaves, judged, `${shortTitle(fact)}, then ${subFacts.join(' / ')}`, labels, rest, allSteps);
+}
+function groupValues(e, grp) { const by = grp.order.map(() => []); for (let i = 0; i < e.xs.length; i++) by[grp.index(e.refs[i])].push(e.xs[i]); return by; }
+function hexA(hex, a) { const h = hex.replace('#', ''); const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16); return `rgba(${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}, ${a})`; }
+function splitLegend(v, e) {
+  const grp = activeGroups();
+  if (!grp && S.splitDraft && !S.sub && !S.preview) return '<p class="note" style="margin-top:10px">Under the grouping rules these values all make one group: none differs enough from the rest. Move a value to another letter to compare anyway.</p>';
+  if (!grp || !e || S.preview) return '';
+  const J = grp.judged, by = groupValues(e, grp), secs = x => (x == null ? '–' : mins(Math.round(x)));
+  const lines = grp.order.map((g, k) => { const xs = by[k], m = xs.length ? q(xs.slice().sort((a, b) => a - b), .5) : null, t = J.groups[k];
+    return `<li><b>${esc(grp.label(k))}</b>: ${xs.length} trains on the dates shown, median <b>${m == null ? '–' : Math.round(m) + ' s'}</b> at ${esc(berthShort(S.berth))}. Its own trigger: ${esc(berthShort(t.own.b))} ${fmtS(Math.round(t.own.offset))}${t.own.fallback ? ' (no berth passes rule 10)' : ''}. Judged (${t.judgeN} trains): average gap ${secs(t.baseMiss)} with one setting, ${secs(t.splitMiss)} with its own.</li>`; }).join('');
+  return `<div class="explain" style="margin-top:12px"><h2>What this split would change</h2><ul style="margin:6px 0 0;padding-left:20px;font-size:14px">${lines}</ul>
+    <p>All these trains on the judging days: average gap <b>${secs(J.baseMiss)}</b> with one setting, <b>${secs(J.splitMiss)}</b> with these groups.${S.proposal && S.proposal.key === propKey() ? ' The Compare options table above ranks it beside the other options.' : ''} ${J.harms ? '<b>Can\'t be recommended</b>: a group ends up more than 10 s further off than with one setting (rule 12).' : ''}</p>
+    <div class="row" style="margin-top:10px"><button class="btn primary" type="button" id="adoptSplit">Keep this split${S.mode === 'open' ? ' for barrier up' : ''}: set each group separately</button></div></div>`;
+}
+
+// ---------------------------------------------------------------- explainer
+function explainer() {
+  const v = view(), rec = v.rec || {};
+  const name = b => `${esc(berthShort(b))}${berthName(b) ? ` (${esc(berthName(b))})` : ''}`;
+  if (rec.none) return `<h2>No suggestion</h2><p>${esc(rec.none)}</p>${(rec.alt || []).length ? `<p>Closest: berths with 60 s to spare that only some of these trains pass (the rest would fall back to the lead):</p>
+    <ul>${rec.alt.map(x => `<li>${name(x.b)}: ${pct(x.cov)} of trains, median ${fmtS(x.p50)}, middle half ${Math.round(x.iqr)} s wide</li>`).join('')}</ul>` : ''}
+    <dl class="kv"><dt>Closures</dt><dd>${v.n} (${S.win === 'all' ? 'all days' : 'last 30 days'})</dd>${S.mode === 'close' ? `<dt>Lead before the trigger</dt><dd>median ${v.lead != null ? Math.round(v.lead) + ' s' : '–'} from the barrier coming down to the train crossing</dd>` : ''}</dl>`;
+  if (S.mode === 'open') {
+    return `<h2>Suggestion: ${name(rec.b)} ${fmtS(rec.offset)}</h2>
+      <p>The barrier rises by itself once the train has cleared the track past the road, so the best anchor is the clear step: the strike into ${name(rec.b)}.</p>
+      <p>Across ${rec.n} closures of these trains the barrier was fully up a median <b>${Math.round(rec.offset)} s</b> after it (middle half ${Math.round(rec.spread[0])}–${Math.round(rec.spread[1])} s). That median is the suggestion.</p>`;
+  }
+  const okList = (rec.ok || []).slice().sort((a, b) => a.iqr - b.iqr).slice(0, 5).map(x => `<li>${name(x.b)}: middle half ${Math.round(x.p25)}–${Math.round(x.p75)} s (${Math.round(x.iqr)} s wide), 95% at least ${Math.round(x.p5)} s</li>`).join('');
+  return `<h2>Suggestion: ${name(rec.b)} ${fmtS(rec.offset)}</h2>
+    <ol>
+      <li>Berths at least 90% of these trains pass (rule 10): ${(rec.pool || []).length}.</li>
+      <li>Of those, the ones struck at least <b>60 s</b> before the barrier comes down in 95% of closures (so there is time to warn): ${(rec.ok || []).length}.</li>
+      <li>Pick the one with the tightest middle half, because its strike says the most about when the barrier comes down:<ul>${okList}</ul></li>
+      <li>Set the offset to its median, <b>${Math.round(rec.offset)} s</b>: half the closures start earlier, half later, and the average miss is smallest.</li>
+      <li>If warning matters more than accuracy, <b>${Math.round(rec.offset90)} s</b> (the 10th percentile) gives 90% of closures the barrier no earlier than predicted.</li>
+    </ol>
+    <dl class="kv"><dt>Closures</dt><dd>${v.n} (${S.win === 'all' ? 'all days' : 'last 30 days'})</dd><dt>Lead before the trigger</dt><dd>median ${v.lead != null ? Math.round(v.lead) + ' s' : '–'} from the barrier coming down to the train crossing</dd></dl>`;
+}
+
+// ---------------------------------------------------------------- the page
+function renderA(main) {
+  main.innerHTML = `<div class="grid2"><section class="panel" id="plotPanel"><h2>${esc(curLabel())} · ${esc(dirLabel(S.dir))} · ${S.mode === 'close' ? 'barrier down' : 'barrier up'}</h2>
+    <p class="hint">One dot per closure, placed at the seconds from the train entering the chosen berth to the barrier ${S.mode === 'close' ? 'coming down' : 'being fully up'}. Drag on the plot or type a number to set the ${S.mode === 'close' ? 'offset' : 'lag'}; hover a dot to see the train.</p><div id="pc"></div></section>
+    <aside class="panel explain" id="ex">${explainer()}</aside></div>
+    <section class="panel" id="timingPanel" style="margin-top:16px"></section>
+    <section class="panel" id="groupPanel" style="margin-top:16px"></section>`;
+  plotCard($('pc'));
+  renderTimings();
+}
+
+// ---------------------------------------------------------------- frame
+function renderControls() {
+  $('dirSeg').innerHTML = S.D.dirs.map(d => `<button type="button" data-dir="${d.key}" aria-pressed="${d.key === S.dir}">${esc(dirLabel(d.key))} <span class="note">from ${esc(stationName(d.key))}</span></button>`).join('');
+  for (const b of $('dirSeg').querySelectorAll('button')) b.onclick = () => { S.dir = b.dataset.dir; S.sub = null; S.splitDraft = null; S.berth = null; S.offset = null; render(); };
+  for (const b of $('modeSeg').querySelectorAll('button')) { b.setAttribute('aria-pressed', b.dataset.mode === S.mode); b.onclick = () => { S.mode = b.dataset.mode; S.sub = null; S.splitDraft = null; S.preview = null; S.berth = null; S.offset = null; render(); }; }
+  for (const b of $('winSeg').querySelectorAll('button')) { b.setAttribute('aria-pressed', b.dataset.win === S.win); b.onclick = () => { S.win = b.dataset.win; S.offset = null; render(); }; }
+  const mark = n => (lockedIn(n, S.mode) ? '<span class="mk ok" title="Locked in">✓</span>' : '<span class="mk q" title="Not locked in yet">?</span>');
+  const mm = missMap(), flag = (t, g) => { const e = mm.get(`${t}|${g == null ? '' : g}`);
+    if (e && e.after) return ` <span class="warn" data-after="1" title="The ${whatOf(S.mode)} is reached only after crossing: choose a berth before the crossing">⚑ trigger after the crossing</span>`;
+    if (e && e.off) return ` <span class="warn" data-off="1" title="The trigger isn't on the crossing's routes: the app can't time trains there. Choose a berth on the routes">⚑ trigger off the routes</span>`;
+    return e && e.miss ? ` <span class="warn" data-miss="${e.miss}" title="${e.miss} of ${e.n} closures on all days on file ${S.mode === 'close' ? 'began with a train' : 'ended with a last train'} that never passed this ${whatOf(S.mode)}: choose it to give them their own group">⚑ ${e.miss / e.n < 0.01 ? '<1' : Math.round(100 * e.miss / e.n)}% miss the ${whatOf(S.mode)}</span>` : ''; };
+  $('typeChips').innerHTML = S.D.types.map(t => {
+    const sp = adopted(S.dir, t);
+    if (!sp) { const v = view(S.dir, S.mode, t, S.win, null); return `<button class="chip" type="button" data-t="${t}" aria-pressed="${t === S.type && S.sub == null}">${mark(setting(S.dir, t, null))} ${esc(typeLabel(t))}${flag(t, null)}<span class="n num">${v.n}</span></button>`; }
+    return sp.groups.map(g => { const v = view(S.dir, S.mode, t, S.win, g);
+      return `<button class="chip" type="button" data-t="${t}" data-g="${esc(g)}" aria-pressed="${t === S.type && S.sub === g}">${mark(setting(S.dir, t, g))} ${esc(typeLabel(t))} · ${esc(g)} · ${esc(sp.labels[g] || '')}${flag(t, g)}<span class="n num">${v.n}</span></button>`; }).join('');
+  }).join('');
+  for (const b of $('typeChips').querySelectorAll('.chip')) b.onclick = () => { S.type = b.dataset.t; S.sub = b.dataset.g != null ? b.dataset.g : null; S.berth = null; S.offset = null; S.splitDraft = null; render(); };
+}
+function render() {
+  if (!S.D) return;
+  const sp = adopted(S.dir, S.type);
+  if (sp && !sp.groups.includes(S.sub)) { S.sub = sp.groups[0]; S.berth = null; S.offset = null; } else if (!sp) S.sub = null;
+  renderControls();
+  renderA($('main'));
+}
+window.addEventListener('resize', () => { if (S.D) drawPlotOnly(); });
+
+// ---------------------------------------------------------------- saving (db)
+// Every change ("Use as…", keeping or removing a split) is saved to the page store at once, as one document per
+// crossing (settings/<id>), so it survives a reload and Claude reads it back. One write at a time; a change made while
+// a write is running is saved straight after it.
+let saving = false, saveAgain = false, saveError = null;
+function renderSaved() {
+  const el = $('savedState'), btn = $('saveBtn');
+  btn.hidden = !(saveError && S.db);
+  if (!S.db) { el.textContent = S.capsKnown ? 'Saving is unavailable in this view: open the page from claude.ai to save' : 'Connecting to the store…'; return; }
+  if (S.loadError) { el.innerHTML = `<b>Couldn't read your saved settings</b> (${esc(S.loadError)}): starting values shown and saving is off, so nothing is overwritten. Reload the page.`; btn.hidden = true; return; }
+  if (saving) { el.textContent = 'Saving…'; return; }
+  if (saveError) { el.innerHTML = `<b>Not saved</b>: ${esc(saveError)}`; return; }
+  const when = S.savedAt ? new Date(S.savedAt).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null;
+  const ck = savedChecks(), short = b => String(b).split(':').pop();
+  const offTxt = ck.off.map(o => `${short(o.b)} (${dirLabel(o.k)} · ${typeLabel(o.t, o.k)}${o.g ? ` · ${o.g}` : ''}${o.at ? ': where its groups are decided' : ''})`);
+  el.innerHTML = (S.dirty ? '<b>Waiting to save</b>' : when ? `All changes saved · ${esc(when)}` : 'Draft settings shown: nothing locked in yet')
+    + (ck.off.length ? ` · <b>Check:</b> ${esc(offTxt.join(', '))} ${ck.off.length === 1 ? 'isn\'t' : 'aren\'t'} on the crossing's routes: the app can't time trains there, so ${ck.off.length === 1 ? 'that setting' : 'those settings'} can't work live` : '')
+    + (ck.gone.length ? ` · <b>Check:</b> no train in this data passed ${esc(ck.gone.map(short).join(', '))}, which your settings name (renamed or taken out by resignalling?)` : '');
+}
+// What in the saved settings the app couldn't act on (ticket 21): a barrier-down trigger, or the berth a split decides
+// its groups at, off the direction's routes (the app can't time a train there); and any other berth they name that no
+// train in this data passed. Every berth on the routes is in every build, so a trigger missing from the data is off
+// the routes too; a barrier-up berth (after the crossing) or a berth named in a condition can only be missing if the
+// railway changed. A data file built before 4 Dec doesn't record the routes: only the second check runs.
+function savedChecks() {
+  const out = { off: [], gone: [] };
+  if (!S.D || !S.logic) return out;
+  const gone = new Set(), seen = b => { if (typeof b === 'string' && RULES.berthPos(S.D, b) == null) gone.add(b); };
+  for (const [k, ts] of Object.entries(S.logic)) {
+    const di = dirIdx(k); if (di < 0) continue;
+    for (const [t, n] of Object.entries(ts || {})) {
+      if (!n) continue;
+      const trig = (b, g, at) => { if (typeof b === 'string' && !RULES.canTimeId(S.D, di, b)) out.off.push({ b, k, t, g, at }); };
+      trig(n.close && n.close.berth, null);
+      for (const [g, x] of Object.entries(n.groups || {})) trig(x && x.close && x.close.berth, g);
+      if (n.split) trig(n.split.atBerth, null, true);
+      seen(n.open && n.open.berth);
+      for (const x of Object.values(n.openGroups || {})) seen(x && x.open && x.open.berth);
+      for (const sp of [n.split, n.openSplit]) { if (!sp) continue; if (sp === n.openSplit) seen(sp.atBerth);
+        for (const cs of Object.values(sp.conds || {})) for (const c of cs) if (c.fact.startsWith('passes:')) seen(c.fact.slice(7));
+        for (const m of Object.values(sp.missOf || {})) seen(m.berth); }
+    }
+  }
+  const offB = new Set(out.off.map(o => o.b));
+  out.gone = [...gone].filter(b => !offB.has(b));
+  return out;
+}
+async function saveNow() {
+  if (!S.db || S.loadError) { renderSaved(); return; }
+  if (saving) { saveAgain = true; return; }
+  saving = true; saveError = null; renderSaved();
+  const at = new Date().toISOString();
+  try {
+    const g = S.D.generated || {};   // which build of the data the settings were last saved with
+    await S.db.doc('settings/' + S.entry.id).set({ crossing: S.entry.id, logic: JSON.parse(JSON.stringify(S.logic)), anomaliesIn: S.anomaliesIn || {}, savedAt: at, version: SETTINGS_VERSION,
+      data: { builtAt: g.at || null, from: g.from || null, to: g.to || null, contentSha256: g.contentSha256 || null } });
+    S.savedAt = at; S.dirty = false;
+  } catch (e) { saveError = `${e && (e.message || e.code) ? (e.message || e.code) : 'the store refused the write'}. Your changes are still on this page; press Retry saving.`; }
+  saving = false;
+  if (saveAgain) { saveAgain = false; return saveNow(); }
+  renderSaved(); if ($('curLine')) refreshLive();
+}
+$('saveBtn').onclick = () => saveNow();
+
+// ---------------------------------------------------------------- add a crossing (drawer)
+function openDrawer() {
+  const cands = (S.idx.candidates || []);
+  $('drawerHost').innerHTML = `<div class="scrim" id="scrim"></div><aside class="drawer" role="dialog" aria-label="Add a crossing">
+    <div class="row"><h2 style="flex:1">Add a crossing</h2><button class="btn" type="button" id="closeDrawer">Close</button></div>
+    <p class="note">A request is built on Rich's Mac when you tell Claude "build requested crossings". It checks the crossing's settings, at least 200 real closures and 14 days of berth logs, then adds it here; if a check fails, the reason shows below.</p>
+    <div class="seg" style="margin-top:12px" role="group"><button type="button" id="tabFeed" aria-pressed="true">From the signalling feed</button><button type="button" id="tabFile" aria-pressed="false" ${S.assets ? '' : 'disabled title="Uploads are unavailable in this view"'}>Upload barrier times</button></div>
+    <form id="fFeed"><div class="field"><label for="cand">Crossing with a confirmed barrier signal</label>
+      <select id="cand">${cands.map((c, i) => `<option value="${i}">${esc(c.name)} · ${esc(c.between)} · ${esc(c.area)} · ~${Math.round(c.closuresPerDay)} closures a day</option>`).join('')}</select></div>
+      <div class="field"><label for="noteF">Note (optional)</label><input id="noteF" type="text"></div>
+      <div class="row" style="margin-top:12px"><button class="btn primary" type="submit" ${S.db ? '' : 'disabled'}>Request this crossing</button></div></form>
+    <form id="fFile" hidden><div class="field"><label for="cname">Crossing name</label><input id="cname" type="text" placeholder="Portslade"></div>
+      <div class="field"><label for="cfile">Barrier times file (CSV: one closure per line, with when the lights came on and when the barrier was fully up)</label><input id="cfile" type="file" accept=".csv,.txt,.json,text/csv"></div>
+      <div class="field"><label for="noteU">Note (optional)</label><input id="noteU" type="text" placeholder="e.g. Network Rail EIR reply, 28 days"></div>
+      <div class="row" style="margin-top:12px"><button class="btn primary" type="submit">Upload and request</button></div></form>
+    <p class="note" id="reqMsg" style="margin-top:8px"></p>
+    <h2 style="margin-top:20px;font-size:15px">Requests</h2><div id="reqList"></div></aside>`;
+  const close = () => { $('drawerHost').innerHTML = ''; };
+  $('scrim').onclick = close; $('closeDrawer').onclick = close;
+  const tab = f => { $('tabFeed').setAttribute('aria-pressed', f); $('tabFile').setAttribute('aria-pressed', !f); $('fFeed').hidden = !f; $('fFile').hidden = f; };
+  $('tabFeed').onclick = () => tab(true); $('tabFile').onclick = () => tab(false);
+  $('fFeed').onsubmit = async ev => { ev.preventDefault(); const c = cands[Number($('cand').value)];
+    await addRequest({ kind: 'feed', crossing: c.name, number: c.number, area: c.area, signals: c.signals, between: c.between, note: $('noteF').value || '' }); };
+  $('fFile').onsubmit = async ev => { ev.preventDefault();
+    const f = $('cfile').files[0], name = $('cname').value.trim();
+    if (!name) { $('reqMsg').textContent = 'Give the crossing a name.'; return; }
+    if (!f) { $('reqMsg').textContent = 'Choose the barrier times file.'; return; }
+    $('reqMsg').textContent = 'Uploading…';
+    try { const up = await S.assets.upload(f); await addRequest({ kind: 'file', crossing: name, assetId: up.id, fileName: f.name, note: $('noteU').value || '' }); }
+    catch (e) { $('reqMsg').textContent = `Upload failed: ${e && e.message ? e.message : 'try again'}.`; } };
+  renderReqs();
+}
+async function addRequest(r) {
+  if (!S.db) return;
+  try {
+    const uid = S.user ? await S.user.id() : null;
+    await S.db.collection('requests').add({ ...r, status: 'waiting', why: '', createdAt: new Date().toISOString(), createdBy: uid });
+    $('reqMsg').textContent = `Requested ${r.crossing}. Ask Claude to "build requested crossings".`;
+  } catch (e) { $('reqMsg').textContent = `Not requested: ${e && e.message ? e.message : 'the store refused the write'}.`; }
+}
+function renderReqs() {
+  const el = $('reqList'); if (!el) return;
+  if (!S.db) { el.innerHTML = '<p class="note">Requests are unavailable in this view.</p>'; return; }
+  if (!S.reqs.length) { el.innerHTML = '<p class="note">No requests yet. Pick a crossing above to add the first.</p>'; return; }
+  el.innerHTML = S.reqs.map(r => `<div class="req"><div class="row"><b style="flex:1">${esc(r.crossing || '?')}</b><span class="st ${esc(r.status || '')}">${esc(r.status || 'waiting')}</span></div>
+    <div class="note">${r.kind === 'file' ? `File ${esc(r.fileName || '')}` : `Signalling feed, area ${esc(r.area || '')}`} · ${esc(new Date(r.createdAt || 0).toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</div>
+    ${r.why ? `<div class="note ${r.status === 'failed' ? 'warn' : ''}">${esc(r.why)}</div>` : ''}</div>`).join('');
+}
+$('addBtn').onclick = openDrawer;
+
+// ---------------------------------------------------------------- boot
+async function loadCrossing(id) {
+  S.entry = S.idx.crossings.find(c => c.id === id) || S.idx.crossings[0];
+  $('main').innerHTML = `<p class="loading">Loading ${esc(S.entry.name)}'s closures…</p>`;
+  const res = await fetch(S.entry.file); if (!res.ok) throw new Error(`${S.entry.file}: ${res.status}`);
+  // A data file built past its fit date (logic-data --fit-until; Yapton ticket 25 part 5) carries its later days only for
+  // Darwin's board steps: everything the tool shows reads the fitted view (later closures blanked, timings.js fitView);
+  // the board steps also read the whole file (S.full), as tools/write-logic.js does. Without a fit date both are the file.
+  S.full = await res.json(); S.D = TM.fitView(S.full); S.cache.clear(); S.splitDraft = null; S.proposal = null; S.preview = null; S.ctx = null; S.groupOfCache = new WeakMap();
+  S.research = null;
+  if (S.entry.notes) fetch(S.entry.notes).then(r => (r.ok ? r.json() : null)).then(x => { if (x) { S.research = x.notes; if ($('propBox')) renderPropBox(); } }).catch(() => {});
+  if (S.entry.ctx) fetch(S.entry.ctx).then(r => (r.ok ? r.json() : null)).then(x => { if (x) { S.ctx = x; S.groupOfCache = new WeakMap(); S.cache.clear(); render(); } }).catch(() => {});
+  S.lastStart = S.D.fitLast != null ? S.D.fitLast : S.D.closures.reduce((m, c) => Math.max(m, c[0]), 0);
+  S.dir = S.D.dirs[0].key; S.berth = null; S.offset = null;
+  S.logic = draftLogic(); S.savedAt = null; S.dirty = false;
+  S.loadError = null;
+  if (S.db) { try { const snap = await S.db.doc('settings/' + S.entry.id).get(); if (snap.exists) { const d = snap.data(); if (d && d.logic) takeSaved(d); } } catch (e) { S.loadError = errText(e); } }
+  renderSaved(); render();
+}
+(async function boot() {
+  try {
+    const res = await fetch('data/index.json'); S.idx = await res.json();
+    $('crossing').innerHTML = S.idx.crossings.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+    $('crossing').onchange = ev => loadCrossing(ev.target.value).catch(err => { $('main').innerHTML = `<p class="loading warn">Could not load: ${esc(err.message)}</p>`; });
+    await loadCrossing(S.idx.crossings[0].id);
+  } catch (e) { $('main').innerHTML = `<p class="loading warn">Could not load the crossing data: ${esc(e.message)}. Reload the page to try again.</p>`; }
+  // Capabilities light up later; the page works without them (read-only).
+  if (window.claude && window.claude.use) {
+    const [db, assets, user] = await Promise.all(['db', 'assets', 'user'].map(n => window.claude.use(n).catch(() => null)));
+    S.db = db; S.assets = assets; S.user = user; S.capsKnown = true;
+    if (S.db && S.entry) {
+      let got = false;
+      try { const snap = await S.db.doc('settings/' + S.entry.id).get(); S.loadError = null; if (snap.exists && !S.dirty) { const d = snap.data(); if (d && d.logic) { takeSaved(d); S.cache.clear(); got = true; } } } catch (e) { S.loadError = errText(e); }
+      if (got) { try { render(); } catch (e) { S.loadError = `drawing the page: ${errText(e)}`; console.error(e); } }
+      try { S.db.collection('requests').orderBy('createdAt', 'desc').limit(50).onSnapshot(snap => { S.reqs = snap.docs.map(d => ({ id: d.id, ...d.data() })); renderReqs(); }, () => {}); } catch (e) { /* no list */ }
+    }
+    renderSaved();
+    if (S.db && S.dirty) saveNow();             // changes made before the store connected
+  } else { S.capsKnown = true; renderSaved(); }
+})();
+</script>
