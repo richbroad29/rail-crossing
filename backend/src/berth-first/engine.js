@@ -62,7 +62,6 @@ const RECOVERY_SETTLE_MS = 120e3;
 
 // The real barrier (live-barrier.js; rules agreed by Rich 2 Dec 2026).
 const CLOSE_FINISH_MS = 10e3;          // rule 2: a close countdown with less than this left when the barrier comes down finishes
-const OPEN_FINISH_MS = 7e3;            // rule 4: an open countdown with less than this left when the barrier starts up finishes
 const LINK_MS = 5 * 60e3;              // rules 2, 6: the closure the barrier came down for is due within this (else: no train expected)
 // Rules 5 and S2's holds, which decide the trains the real closure is down for, are per crossing and measured: the
 // definition's liveBarrier.holdForNextSecs (this.holdBeforeUpMs, this.holdOverdueMs; Yapton's from 6 Dec, see its
@@ -133,7 +132,6 @@ class BerthFirstEngine {
       this.holdOverdueMs = h.overdue * 1e3;
     }
     this.real = null;                 // the closure the real barrier is down for: { start, ids, end, trains, holdingOpen }
-    this.ending = null;               // the one it has just come up from, while its open countdown finishes (rule 4)
     // Unlinked trains, steps 2 and 3 (unlinked.js, ticket 26 part 4): the history of this crossing's runs (loadRunHistory,
     // at startup, from the run log), the runs open now (one per train and direction), and where each ended run goes
     // (runLog: a function, set by index.js; null = kept in the history only). One decision per train per berth.
@@ -261,14 +259,14 @@ class BerthFirstEngine {
     const now = Date.now();
     this._barrierFeedCheck(now);
     const wasTrusted = this.barrier.trusted;
-    // The countdowns the page is being shown at this moment, before the event changes them (rules 2 and 4).
+    // The countdowns the page is being shown at this moment, before the event changes them (rule 2).
     const before = this._countdowns(now);
     const r = this.barrier.event(ev, now);
     if (!r) return false;
     if (this.groups) this.groups.changed();   // the barrier's last up / down is a fact now (ticket 11)
     if (this.barrier.trusted && (r.changed || !wasTrusted)) {
       if (this.barrier.state === 'down') this._barrierDown(now, before);
-      else this._barrierUp(now, before);
+      else this._barrierUp();
     }
     this._recompute();
     return true;
@@ -279,15 +277,13 @@ class BerthFirstEngine {
     const c = before.close;
     const start = c != null && c > now && c - now < CLOSE_FINISH_MS ? c : now;
     this.real = { start, ids: new Set(), end: null, trains: [], holdingOpen: false };
-    this.ending = null;
   }
 
-  // Rule 4: Crossing clear at once, unless the open countdown had under OPEN_FINISH_MS left: then at its end. The
-  // trains that crossed are dropped from the timing (_select); one that has not stays, as the next closure.
-  _barrierUp(now, before) {
-    const R = this.real, o = before.open;
-    const end = o != null && o > now && o - now < OPEN_FINISH_MS ? o : now;
-    this.ending = R && end > now ? { start: R.start, end, trains: R.trains } : null;
+  // Rule 4: Crossing clear at once, however little the open countdown had left. The trains that crossed are dropped
+  // from the timing (_select); one that has not stays, as the next closure. (Until 11 Dec 2026 a countdown with under
+  // 7 s left finished first; with barrier-up timed to the raise start (Yapton ticket 07, fix 1) that held the page DOWN
+  // after the barrier had started rising on 2 closures in 3: 8.2 min a day over 26-29 Nov, 0.9 without it. Rich agreed.)
+  _barrierUp() {
     this.real = null;
   }
 
@@ -317,7 +313,7 @@ class BerthFirstEngine {
 
   _barrierDistrust(reason, now) {
     if (this.barrier.distrust(reason, now)) {
-      this.real = null; this.ending = null;
+      this.real = null;
       this.barrierDistrusts = (this.barrierDistrusts || []).concat({ reason, at: new Date(now).toISOString() }).slice(-20);
     }
   }
@@ -326,7 +322,6 @@ class BerthFirstEngine {
   // crossing with no barrier in the feed). Each carries `barrier`, which the page reads (shared/predict.js):
   //   'down'     the real closure: current from `start` until the backend says otherwise, whatever the clock says of
   //              `end` (rule 5); `openUnknown` when no train is expected (rule 6);
-  //   'up'       the real closure just ended, while its open countdown finishes (rule 4): current until `end`;
   //   'awaiting' a closure the estimates expect: never current by the clock, only Closing soon (rule 3).
   _served(now) {
     const B = this.barrier;
@@ -343,8 +338,6 @@ class BerthFirstEngine {
       const mine = this._absorb(this.real, all, now);
       rest = all.filter(p => !mine.includes(p));
       out.push(this._realPeriod(this.real, now));
-    } else if (this.ending && this.ending.end > now) {
-      out.push(this._period(this.ending.start, this.ending.end, this.ending.trains, { barrier: 'up' }));
     }
     for (const p of rest) out.push({ ...p, barrier: 'awaiting' });
     return out;
@@ -994,8 +987,7 @@ class BerthFirstEngine {
 
   // The page's closures and the fields derived from them, from the real barrier's view (_served).
   _serveReal(api, sv, now, limit) {
-    const cur = sv.find(p => (p.barrier === 'down' && Date.parse(p.start) <= now)
-      || (p.barrier === 'up' && Date.parse(p.start) <= now && now <= Date.parse(p.end))) || null;
+    const cur = sv.find(p => p.barrier === 'down' && Date.parse(p.start) <= now) || null;
     const nxt = sv.find(p => p !== cur) || null;
     const lim = Number.isFinite(limit) ? limit : sv.length;
     Object.assign(api, {

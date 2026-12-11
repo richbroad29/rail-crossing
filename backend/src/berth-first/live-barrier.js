@@ -8,8 +8,9 @@
 //   2. Counting down to a close and the barrier comes down: Barriers down at once, unless the countdown had under 10 s
 //      left, which is then allowed to finish.
 //   3. The close countdown runs out and the barrier has not come down: the page stays on Closing soon.
-//   4. Counting down to an open and the barrier starts raising: Crossing clear at once, unless the countdown had under
-//      7 s left, which is then allowed to finish. A train in that closure that has not crossed becomes the next closure.
+//   4. Counting down to an open and the barrier starts raising: Crossing clear at once. A train in that closure that
+//      has not crossed becomes the next closure. (Until 11 Dec 2026 a countdown with under 7 s left was allowed to
+//      finish: removed with barrier-up timed to the raise start, Rich agreed, Yapton ticket 07.)
 //   5. The open countdown runs out and the barrier is still down: the page stays on Barriers down, counting to the next
 //      train's barrier-up if one is due (the signaller is holding the barrier for it), else "Any moment".
 //   6. The barrier comes down with no train expected: Barriers down, open time unknown until a train appears.
