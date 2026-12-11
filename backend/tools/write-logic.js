@@ -41,7 +41,10 @@
  *                    `to` } — the live departure board's step
  *   timings.crossing barrier down: { share, before, after } — where the train crosses between the timing points booked
  *                    either side (TIPLOCs): booked(before) + share x (booked(after) - booked(before)) is its crossing
- *   timings.from     what they were measured on: the group's closures in the window, how many berths came from where,
+ *   timings.after    barrier down: { berth id: seconds from entering it to the barrier coming down } for berths entered
+ *                    AFTER the trigger, before crossing (may be negative): a train's close is never later than the newest
+ *                    one it has entered says (timings.js pastTrigger; the engine's guard, Portslade 11 Dec)
+ *   timings.from    what they were measured on: the group's closures in the window, how many berths came from where,
  *                    how many the check switched to the type's
  * A split's groups carry their own; a type without a split carries its own under the type (`timings.down` / `.up`).
  * Refuses (exit 1) settings that are not complete and locked, or that name what the data file doesn't have.
@@ -163,6 +166,10 @@ function timingsFor(D, { di, ti, mode, inGroup, skip, set, full = null }) {
     if (darwin) out.boardFrom = how;
     const X = TM.crossingPoint(D, pops, { lead: set.lead });
     out.crossing = X.source ? { share: Math.round(X.share * 1000) / 1000, before: D.tiplocs[X.tpBefore], after: D.tiplocs[X.tpAfter] } : null;
+    // berths past the trigger: the latest a train's close may be once it has entered one (timings.js pastTrigger)
+    const after = {};
+    for (const r of TM.pastTrigger(D, pops, { target: T, canTime })) after[D.berths[r.b]] = r.secs;
+    out.after = after;
   }
   out.from = { closures: pops.group.length, days: TM.WINDOW_DAYS, berths: sources, switched: L.switched, ...(routes ? { byRoute: routes } : {}) };
   return out;
@@ -241,6 +248,20 @@ function buildBlock({ saved, D: full, CX, holidays }) {
         T[name] = { split: sp, groups, est: estimatesFor(D, fit, sp) };
       }
       out.types[type] = T;
+    }
+    // A type-wide lead the app requires (src/groups/logic.js) but the tool leaves unset (Portslade, 11 Dec): a type that
+    // is split (every train gets a group, so its own trigger and lead are never read) takes its largest group's; a type
+    // with no trains on record (nothing to set it on) takes the lead of this direction's busiest type. Said in a note.
+    const leadOf = T => (typeof T.lead === 'number' ? T.lead : null);
+    for (const [type, T] of Object.entries(out.types)) {
+      if (leadOf(T) != null || !T.down || !T.down.groups) continue;
+      const big = Object.values(T.down.groups).filter(g => typeof g.lead === 'number').sort((a, b) => (b.trains || 0) - (a.trains || 0))[0];
+      if (big) { T.lead = big.lead; notes.push(`${k} ${type}: no lead of its own (split): its largest group's, ${big.lead} s, written (never read while every train gets a group)`); }
+    }
+    const busiest = Object.entries(out.types).filter(([, T]) => leadOf(T) != null && T.trains).sort((a, b) => b[1].trains - a[1].trains)[0];
+    for (const [type, T] of Object.entries(out.types)) {
+      if (leadOf(T) != null || T.trains || !busiest) continue;
+      T.lead = busiest[1].lead; notes.push(`${k} ${type}: no lead and no trains on record: ${busiest[0]}'s, ${T.lead} s, written`);
     }
   }
   return { block, problems, notes };

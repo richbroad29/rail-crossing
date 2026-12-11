@@ -318,6 +318,33 @@
       meas: measureAt(st.med), halfway: measureAt(0.5) };
   }
 
-  const API = { MIN_TRAINS, WINDOW_DAYS, HARMS_SECS, measure, populations, fitView, darwinPopulations, berthLadder, departureOf, platformMap, boardStep, crossingPoint };
+  // Past the trigger (barrier down; Portslade, 11 Dec): every berth the app can time trains in that the population's
+  // trains entered AFTER their first strike of the trigger and before crossing, with the median seconds from entering it
+  // to the barrier coming down (negative: it had usually come down before). The engine never lets a train's close be
+  // later than the newest such berth it has entered says, so a train that leaves its trigger sooner than usual is not
+  // timed as if it were still standing there (Portslade 22 Nov-1 Dec: four eastbound trains through Southwick's berth in
+  // 46-48 s against a group's 113-168 s, closed after they had crossed). Same population steps as the berth timings
+  // (this group's last WINDOW_DAYS, all days, then the type's, then all trains'), at least MIN_TRAINS a berth.
+  // o: { target (the trigger's position), canTime(pos) }. Rows: [{ b, secs, n, source }].
+  function pastTrigger(D, pops, o) {
+    const T = o.target, per = new Map();
+    for (const [k] of SOURCES) for (const ci of pops[k] || []) {
+      const c = D.closures[ci], t = c[3]; if (!t) continue;
+      const st = strikesOf(t), sT = st.get(T); if (sT == null || sT > t[3]) continue;
+      for (const [b, s] of st) {
+        if (b === T || s <= sT || s >= t[3] || !o.canTime(b)) continue;
+        let m = per.get(b); if (!m) per.set(b, m = {});
+        (m[k] || (m[k] = [])).push(-s);
+      }
+    }
+    const rows = [];
+    for (const [b, m] of per) {
+      const [source, xs] = pickSource(MIN_TRAINS, SOURCES.filter(([k]) => m[k]).map(([k, name]) => [name, m[k]]));
+      if (xs) rows.push({ b, secs: quart(xs).med, n: xs.length, source });
+    }
+    return rows.sort((a, b) => a.b - b.b);
+  }
+
+  const API = { MIN_TRAINS, WINDOW_DAYS, HARMS_SECS, measure, populations, fitView, darwinPopulations, berthLadder, departureOf, platformMap, boardStep, crossingPoint, pastTrigger };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.GROUP_TIMINGS = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
