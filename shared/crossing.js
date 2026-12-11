@@ -18,6 +18,10 @@ var closuresVisible = 3;
 // old the last payload is — the latter bounds how long we'll honour a holdingOpen period,
 // so a device that has lost the backend can't sit on BARRIERS DOWN forever.
 var closureTotal = 0;
+// Forecast trains (Yapton ticket 25, part 6; design §6): trains the signalling has not seen yet, from the backend's
+// berthFirst.forecast (PREDICT.parseForecast), and how many it has. None on a crossing whose backend sends none.
+var forecastRows = [];
+var forecastTotal = 0;
 var lastPayloadAt = 0;
 var payloadAgeMs = Infinity;
 // Whether the page has live data to describe (2026-11-23). An empty closure list means one of
@@ -129,6 +133,12 @@ function gapToNextCloseAfter(time, exclude, periods) {
   }
   return best === null ? null : best - time;
 }
+// A forecast train (design §6) that brings the barrier down after `time` and before the closure gapToNextCloseAfter
+// found (gapMs from `time`, or null: none): then the open period runs until around ITS time, which has no countdown,
+// so the card says "Open until around 10:26" instead of "Open for …".
+function forecastBeforeGap(time, gapMs, fcs) {
+  return PREDICT.forecastNext(fcs, Date.now(), time, gapMs == null ? null : time + gapMs);
+}
 // ---- the two-slot event timeline ------------------------------------------------------
 // Must match the .55s transition on .cards-track in crossing.css.
 var CARD_SHIFT_MS = 550;
@@ -137,11 +147,16 @@ var cardShiftEnd = 0;      // while now < this, an animation owns the DOM; don't
 
 // One card = one upcoming event: when it happens, over how long the state it starts lasts.
 function buildEventCard(kind, pr, closedForMs, openForMs) {
+  // The next close is a forecast train (design §6): no open time is known after it, and the close is a clock time
+  // "around" it, or "Not yet seen".
+  if (pr.fc && kind === 'open' && pr.status !== 'CLOSED') return { kind: 'open', at: null };
+  if (pr.fc && kind === 'close') return { kind: 'close', forecast: pr.fc.look, at: pr.fc.f.at };
   if (kind === 'open') {
     // The real barrier (PREDICT.derive): still down past its open estimate -> "Any moment"; down with no train
     // expected -> no open time at all ("Unknown").
     return { kind: 'open', at: pr.nextOpenTime, held: pr.openHeld, awaiting: pr.openAwaiting, unknown: pr.openUnknown,
              sub: pr.openHeld ? 'until train clears'
+                              : pr.openUntilFc ? (pr.openUntilFc.look === 'forecast' ? 'Open until around ' + PREDICT.fmtShort(pr.openUntilFc.f.at) : '')
                               : (openForMs > 0 ? 'Open for ' + fmtDownFor(openForMs) : '') };
   }
   // The real barrier: the close estimate has passed and it is not down yet -> "Closing soon".
@@ -159,6 +174,17 @@ function buildEventCard(kind, pr, closedForMs, openForMs) {
 function fillEventCard(slot, ev, t, heldT) {
   $('c' + slot + 'label').textContent = ev ? (ev.kind === 'open' ? 'Next Open' : 'Next Close') : '';
   var v = $('c' + slot + 'value');
+  setClock(v, !!(ev && ev.forecast === 'forecast'));
+  setWord(v, !!(ev && (ev.forecast === 'notYetSeen' || ev.unknown || (ev.awaiting && ev.at))));
+  if (ev && ev.forecast) {
+    // A forecast train: its barrier-down time as a clock time, not ticking; "Not yet seen" in the grey of a held
+    // train (it is not about to happen: it cannot reach the crossing until the signalling has it).
+    var seen = ev.forecast === 'forecast';
+    v.textContent = seen ? PREDICT.fmtShort(ev.at) : 'Not yet seen';
+    setValueTone(v, seen ? 'cv-close' : 'cv-held');
+    $('c' + slot + 'sub').textContent = seen ? 'Expected around then' : '';
+    return;
+  }
   if (ev && ev.unknown) { v.textContent = 'Unknown'; setValueTone(v, 'cv-idle'); $('c' + slot + 'sub').textContent = 'no train expected'; return; }
   if (ev && ev.awaiting && ev.at) {
     v.textContent = ev.kind === 'open' ? 'Any moment' : 'Closing soon';
@@ -230,6 +256,11 @@ function setStatusTone(st) {
     st === 'CLOSED' ? 'st-closed' : st === 'CLOSING_SOON' ? 'st-closing' : st === 'OPEN' ? 'st-open' : 'st-none');
 }
 function setValueTone(el, tone) { setTone(el, VALUE_TONES, tone); }
+// A clock time in a countdown's place (a forecast train's "10:26"): normal figures, not the countdown's tabular ones,
+// whose colon is digit-wide ("10 : 26").
+function setClock(el, on) { if (on) el.classList.add('cv-clock'); else el.classList.remove('cv-clock'); }
+// A word in a countdown's place: set smaller so it stays on one line (crossing.css .cv-word).
+function setWord(el, on) { if (on) el.classList.add('cv-word'); else el.classList.remove('cv-word'); }
 // The barrier drawing: null puts it back to the page's own LOADING look (grey booms).
 function setBarrierTone(st) {
   setTone($('barrierWrap'), BARRIER_TONES,
@@ -275,6 +306,8 @@ function takeData(data) {
   vpsClosures = data.upcomingClosures || [];
   // How many the backend HAS, which is no longer the same as how many it sent.
   closureTotal = typeof data.closureCount === 'number' ? data.closureCount : vpsClosures.length;
+  forecastRows = PREDICT.parseForecast(data.berthFirst && data.berthFirst.forecast);
+  forecastTotal = data.berthFirst && typeof data.berthFirst.forecastCount === 'number' ? data.berthFirst.forecastCount : forecastRows.length;
   payloadAgeMs = 0;
   lastPayloadAt = Date.now();
   liveData = 'ok';
@@ -393,6 +426,11 @@ function shownPeriods() {
   var age = lastPayloadAt ? Date.now() - lastPayloadAt : 0;
   return PREDICT.slideMinimums ? PREDICT.slideMinimums(closurePeriods, age) : closurePeriods;
 }
+// The forecast trains as shown at this moment: a minimum moved on by the payload's age, as a closure's.
+function shownForecasts() {
+  var age = lastPayloadAt ? Date.now() - lastPayloadAt : 0;
+  return PREDICT.slideForecast(forecastRows, age);
+}
 
 function renderClosures(periods) {
   // Before the first poll returns, leave the page's placeholder cards alone: rendering an empty
@@ -406,25 +444,27 @@ function renderClosures(periods) {
   }
   var now = new Date();
   periods = periods || shownPeriods();
+  var fcs = shownForecasts();
   var relevant = CLOSURE_CARD.relevant(periods, now);
-  if (!relevant.length) {
+  if (!relevant.length && !fcs.length) {
     $('closureList').innerHTML = '<div class="empty">No upcoming closures</div>';
     $('showMoreBtn').classList.add('hidden');
     return;
   }
   $('closureList').innerHTML = CLOSURE_CARD.listHtml(periods, now, closuresVisible,
-    PREDICT.heldRef(now.getTime(), payloadAgeMs), { layout: 'rows' });
+    PREDICT.heldRef(now.getTime(), payloadAgeMs), { layout: 'rows', forecast: fcs });
   // "Are there more?" is now the BACKEND's count, not the length of what it sent — the
   // response is capped at what we asked for, so `relevant.length` can no longer answer it
-  // and Show More would have hidden itself the moment the cap bound.
-  var haveMore = Math.max(closureTotal, relevant.length);
+  // and Show More would have hidden itself the moment the cap bound. Forecast trains are
+  // rows of the same list, so they count too.
+  var haveMore = Math.max(closureTotal, relevant.length) + Math.max(forecastTotal, fcs.length);
   if (haveMore > closuresVisible) {
     $('showMoreBtn').textContent = 'Show more closures';
     $('showMoreBtn').classList.remove('hidden');
     $('showMoreBtn').disabled = false;
     $('showMoreBtn').style.opacity = '';
     $('showMoreBtn').style.cursor = '';
-  } else if (closuresVisible > 3 && closuresVisible >= haveMore && relevant.length > 0) {
+  } else if (closuresVisible > 3 && closuresVisible >= haveMore && (relevant.length > 0 || fcs.length > 0)) {
     $('showMoreBtn').textContent = 'Return later for further closures';
     $('showMoreBtn').classList.remove('hidden');
     $('showMoreBtn').disabled = true;
@@ -460,6 +500,7 @@ function showNoLiveData() {
   for (var i = 0; i < 2; i++) {
     $('c' + i + 'label').textContent = '';
     $('c' + i + 'value').textContent = '--'; setValueTone($('c' + i + 'value'), 'cv-idle');
+    setClock($('c' + i + 'value'), false); setWord($('c' + i + 'value'), false);
     $('c' + i + 'sub').textContent = '';
   }
   cardLeftKind = null;   // so the first good poll fills the cards in place, not with a slide
@@ -478,6 +519,10 @@ function updateStatus() {
   var status = pr.status, msg = '';
   var currentClosure = pr.current, upcoming = pr.upcoming;
   nextCloseTime = pr.nextCloseTime; nextOpenTime = pr.nextOpenTime;
+  // Forecast trains (design §6): the next close is a forecast train's when one comes before the next closure
+  // (PREDICT.forecastFirst: { f, look } or null).
+  var fcs = shownForecasts();
+  pr.fc = PREDICT.forecastFirst(pr, fcs, t);
   if (currentClosure) {
     var openMs = currentClosure.end.getTime() - t;
     // One headline and one countdown line, the same shape in every state — the card used to
@@ -509,6 +554,10 @@ function updateStatus() {
       else if (status === 'CLOSING_SOON') { msg = ms <= 0 ? 'Closing soon' : 'Closing in ' + fmtCountdown(ms); }
       else { msg = 'Next closure in ' + fmtCountdown(ms); }
     } else { msg = 'No more closures expected today'; }
+    // A forecast train first (design §6): "Open until around 10:26", a clock time that does not tick; or, for one the
+    // signalling should have shown by now, "Next train not yet seen". With nothing ahead but overdue trains, the same.
+    if (pr.fc) msg = pr.fc.look === 'forecast' ? 'Open until around ' + PREDICT.fmtShort(pr.fc.f.at) : 'Next train not yet seen';
+    else if (!upcoming && PREDICT.forecastOverdue(fcs)) msg = 'Next train not yet seen';
   }
   setStatusTone(status);
   $('statusTitle').textContent = status === 'CLOSED' ? 'BARRIERS DOWN' : status === 'CLOSING_SOON' ? 'CLOSING SOON' : 'CROSSING CLEAR';
@@ -542,6 +591,9 @@ function updateStatus() {
   // which always precedes its own end, would be the answer every time.
   var openForMs = nextOpenTime
     ? gapToNextCloseAfter(nextOpenTime.getTime(), currentClosure || upcoming, shown) : null;
+  // ...unless a forecast train comes first: then the open period runs until around its time (no countdown).
+  pr.openUntilFc = nextOpenTime && !pr.openHeld && !(pr.fc && status !== 'CLOSED')
+    ? forecastBeforeGap(nextOpenTime.getTime(), openForMs, fcs) : null;
   renderEventCards(pr, t, closedForMs, openForMs);
   renderClosures(shown);
 

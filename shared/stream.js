@@ -3,14 +3,17 @@
  * replay harness runs this exact code.
  *
  * The server sends, on one connection per page:
- *   snapshot  everything the page reads: { t, age, closures, count, positions, unavailable }
- *   change    only what changed: { t, age, c: [{ i, ...fields }], n, count, p: [moved trains], gone: [ids], unavailable }
- *             a closure entry with `trains` is the whole closure; without, only its changed fields (null = removed)
+ *   snapshot  everything the page reads: { t, age, closures, count, positions, unavailable, forecast, fcount }
+ *   change    only what changed: { t, age, c: [{ i, ...fields }], n, count, p: [moved trains], gone: [ids], unavailable,
+ *             forecast, fcount }
+ *             a closure entry with `trains` is the whole closure; without, only its changed fields (null = removed);
+ *             `forecast` is the whole list of forecast trains (Yapton ticket 25, part 6), `fcount` how many there are
  *   hb        nothing changed: { t }
  *
  * Times that move on with the clock: a minimum (startMin / closeMin / openMin) and a held bound (closePending / holdingOpen) are
  * "now + X" on the server, worked out again on every recompute, and the server sends one only when X changes. So the
- * page moves them on itself: everything it holds is brought up to the moment of each message (shift), and a value in
+ * page moves them on itself: everything it holds is brought up to the moment of each message (shift; a forecast train's
+ * barrier-down time likewise when it is a minimum, closeMin), and a value in
  * a message is placed `age` ms on from when it was computed. Between messages, predict.js slideMinimums moves the
  * minimums on by the payload's age, and a held bound stays pinned at the payload's time, as with a poll.
  */
@@ -31,7 +34,14 @@
     return c;
   }
 
-  function create() { return { closures: [], count: 0, positions: {}, unavailable: null, at: null, ready: false }; }
+  // A forecast train's barrier-down time that is a minimum (a passed Darwin departure with no actual) moves on likewise.
+  function shiftForecast(list, ms) {
+    if (ms) list.forEach(function (f) { if (f.closeMin && f.expectedClose) f.expectedClose = later(f.expectedClose, ms); });
+    return list;
+  }
+  function copyRows(rows) { return (rows || []).map(function (f) { var o = {}; for (var k in f) o[k] = f[k]; return o; }); }
+
+  function create() { return { closures: [], count: 0, positions: {}, unavailable: null, forecast: [], fcount: 0, at: null, ready: false }; }
 
   // Apply one message of `type` received at page time nowMs. Returns false when there is nothing to show yet (a change
   // or heartbeat before the first snapshot).
@@ -42,6 +52,8 @@
       st.positions = {};
       (msg.positions || []).forEach(function (p) { st.positions[p.id] = p; });
       st.unavailable = msg.unavailable || null;
+      st.forecast = shiftForecast(copyRows(msg.forecast), msg.age || 0);
+      st.fcount = typeof msg.fcount === 'number' ? msg.fcount : st.forecast.length;
       st.at = nowMs; st.ready = true;
       return true;
     }
@@ -49,11 +61,14 @@
     // Bring everything held up to now: the server's values have moved on by as much.
     var d = nowMs - st.at;
     st.closures.forEach(function (c) { shift(c, d); });
+    shiftForecast(st.forecast, d);
     st.at = nowMs;
     if (type !== 'change') return true;
     var age = msg.age || 0;
     if ('unavailable' in msg) st.unavailable = msg.unavailable || null;
     if (typeof msg.count === 'number') st.count = msg.count;
+    if (msg.forecast) st.forecast = shiftForecast(copyRows(msg.forecast), age);
+    if (typeof msg.fcount === 'number') st.fcount = msg.fcount;
     (msg.c || []).forEach(function (x) {
       var f = {};
       for (var k in x) if (k !== 'i') f[k] = x[k];
@@ -68,10 +83,12 @@
     return true;
   }
 
-  // What the page's poll would have returned (crossing.js reads upcomingClosures and closureCount).
+  // What the page's poll would have returned (crossing.js reads upcomingClosures, closureCount, berthFirst.forecast and
+  // berthFirst.forecastCount).
   function data(st) {
     return { upcomingClosures: st.closures, closureCount: st.count, unavailable: st.unavailable,
-      positions: Object.keys(st.positions).map(function (k) { return st.positions[k]; }) };
+      positions: Object.keys(st.positions).map(function (k) { return st.positions[k]; }),
+      berthFirst: { forecast: st.forecast, forecastCount: st.fcount } };
   }
 
   root.STREAM = { create: create, apply: apply, data: data, shift: shift };
