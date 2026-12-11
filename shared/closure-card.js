@@ -234,13 +234,40 @@
     return html + '</div>';
   }
 
-  // `opts.layout`: 'rows' for the public app, anything else (the observer) for the cards.
-  function listHtml(periods, now, limit, heldT, opts) {
-    var rel = relevant(periods, now, limit);
-    if (!rel.length) return '<div class="empty">No upcoming closures</div>';
-    var one = opts && opts.layout === 'rows' ? rowHtml : cardHtml;
-    return rel.map(function (p) { return one(p, now, heldT); }).join('');
+  // A FORECAST train as a row (Yapton ticket 25, part 6; design §6): one the signalling has not seen yet, from
+  // PREDICT.parseForecast. One per row, never merged with another, and never a countdown: its barrier-down time as a
+  // clock time, "around" it; or "Not yet seen", with no time (PREDICT.forecastLook). No "Closed for": how long the
+  // barrier will be down is not known until the train is on the signalling.
+  function forecastRowHtml(f, now) {
+    var seen = P.forecastLook(f, now.getTime()) === 'forecast';
+    var html = '<div class="cr-row cr-forecast">';
+    html += '<span class="cr-when' + (seen ? '' : ' cr-held') + '">' + esc(seen ? P.fmtShort(f.at) : '—') + '</span>';
+    html += '<span class="cr-trains"><span class="cr-train">' + esc(f.origin) + ' → ' + esc(f.destination) + esc(typeLabel(f)) + '</span></span>';
+    if (!seen) html += '<span class="cr-pill">Not yet seen</span>';
+    html += '<span class="cr-under">' + esc(seen ? 'Expected around ' + P.fmtShort(f.at) : 'Time not known yet') + '</span>';
+    return html + '</div>';
   }
 
-  root.CLOSURE_CARD = { cardHtml: cardHtml, rowHtml: rowHtml, listHtml: listHtml, relevant: relevant, typeLabel: typeLabel };
+  // `opts.layout`: 'rows' for the public app, anything else (the observer) for the cards. `opts.forecast` (the public
+  // app, where the backend sends them): forecast trains, listed among the closures by time, each on its own row.
+  function listHtml(periods, now, limit, heldT, opts) {
+    var fc = (opts && opts.layout === 'rows' && opts.forecast) || [];
+    var rel = relevant(periods, now, fc.length ? 0 : limit);
+    if (!rel.length && !fc.length) return '<div class="empty">No upcoming closures</div>';
+    var one = opts && opts.layout === 'rows' ? rowHtml : cardHtml;
+    if (!fc.length) return rel.map(function (p) { return one(p, now, heldT); }).join('');
+    // By time: a closure by its close (the current one first), a forecast train by its barrier-down time.
+    var t = now.getTime(), items = [];
+    rel.forEach(function (p, i) {
+      var cur = p.barrier ? P.barrierCurrent(p, t) : t >= p.start.getTime();
+      items.push({ k: cur ? -Infinity : (p.predictedStart || p.start).getTime(), i: i, html: function () { return one(p, now, heldT); } });
+    });
+    fc.forEach(function (f, i) { items.push({ k: f.at.getTime(), i: rel.length + i, html: function () { return forecastRowHtml(f, now); } }); });
+    items.sort(function (a, b) { return a.k - b.k || a.i - b.i; });
+    if (limit) items = items.slice(0, limit);
+    return items.map(function (x) { return x.html(); }).join('');
+  }
+
+  root.CLOSURE_CARD = { cardHtml: cardHtml, rowHtml: rowHtml, forecastRowHtml: forecastRowHtml, listHtml: listHtml,
+    relevant: relevant, typeLabel: typeLabel };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
