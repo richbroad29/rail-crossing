@@ -147,6 +147,30 @@ console.log('B. A train from Barnham\'s bay platform');
     [v.state, new RealDate(e.timing._closeTimeInfo(row, new Date()).at.getTime()).toISOString().slice(11, 19)], ['possible', '10:06:43']);
 }
 
+console.log('B2. A group\'s own offset, under the crossing\'s 10 s guard (Yapton ticket 07, Rich\'s 2 Dec design: strike + offset)');
+{
+  // Real shapes: up test B (BH74 - 31 s) and up stopping A4 (BH74 + 1 s) are trains that never reach their parent's
+  // trigger; the barrier usually comes down before (or as) they reach their own. The guard minAfterStrikeSecs (10 s,
+  // Portslade's, for an offset derived from transit - lead) must not move a group's offset later.
+  const g = JSON.parse(JSON.stringify(GROUPS));
+  g.dirs.up.types.none.down.groups.A2.close = close('BM:BH20', -31);
+  const e = engine(g), step = stepper(e);
+  step('R013', 'R014', '10:00:00', '1A98');
+  step('R014', 'BH40', '10:01:00', '1A98');
+  step('BH40', 'BH20', '10:02:00', '1A98');
+  const v = e.view.find(x => x.headcode === '1A98');
+  const row = { bfId: v.id, headcode: '1A98', direction: 'up', trainType: 'passenger', source: 'berth', bestTime: new Date(at('10:10:00')) };
+  check('group A2 at BH20 - 31 s: close = the strike - 31 s (10:01:29), not the guard\'s strike + 10 s (10:02:10)',
+    [groupOf(e, '1A98').close.offsetSecs, new RealDate(e.timing._closeTimeInfo(row, new Date()).at.getTime()).toISOString().slice(11, 19)], [-31, '10:01:29']);
+  g.dirs.up.types.none.down.groups.A2.close = close('BM:BH20', 1);
+  const e2 = engine(g), step2 = stepper(e2);
+  step2('R013', 'R014', '10:00:00', '1A97'); step2('R014', 'BH40', '10:01:00', '1A97'); step2('BH40', 'BH20', '10:02:00', '1A97');
+  const v2 = e2.view.find(x => x.headcode === '1A97');
+  const row2 = { ...row, bfId: v2.id, headcode: '1A97' };
+  check('...and + 1 s is + 1 s (10:02:01), not + 10 s', new RealDate(e2.timing._closeTimeInfo(row2, new Date()).at.getTime()).toISOString().slice(11, 19), '10:02:01');
+  check('the draft (no groups) keeps the guard for its own classes', draft.timing.closeTrigger.up.minAfterStrikeSecs, 10);
+}
+
 console.log('C. Time to the booked departure (a timetable fact)');
 {
   const e = engine(), step = stepper(e);
