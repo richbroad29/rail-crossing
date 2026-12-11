@@ -3,7 +3,8 @@
 //   A. LiveBarrier: which way a moving barrier is going, trust only after "fully down", the up bit's history.
 //   B. Rule 2: down with the close countdown far off -> Barriers down at once; under 10 s left -> the countdown finishes.
 //   C. Rule 3: the close countdown has run out and the barrier is still up -> the closure only awaits it.
-//   D. Rule 4: up with the open countdown far off -> clear at once; under 7 s left -> it finishes.
+//   D. Rule 4: up -> clear at once, however little the open countdown had left (its 7 s finish removed 11 Dec 2026,
+//      Rich, Yapton ticket 07: with barrier-up timed to the raise start, the finish held the page DOWN after it).
 //   E. Rule 5: its last train past the crossing, or past its barrier-up estimate still down -> held for a train due within
 //      the crossing's overdue hold, else open time passed; S2: before it, a later closure due within its beforeUp hold
 //      stays (the definition's holds).
@@ -96,7 +97,7 @@ function engine(periods, { live = true, holds = null } = {}) {
 }
 const feed = (e, ev, s) => { NOW = at(s); return e.recordBarrierEvent(ev); };
 // The barrier trusted and up at 09:59:00 (a closure before, fully down at 09:57).
-function trustedUp(e) { feed(e, UP, '09:55:00'); feed(e, MID, '09:56:40'); feed(e, DN, '09:57:00'); feed(e, MID, '09:58:00'); feed(e, UP, '09:58:06'); e.real = null; e.ending = null; }
+function trustedUp(e) { feed(e, UP, '09:55:00'); feed(e, MID, '09:56:40'); feed(e, DN, '09:57:00'); feed(e, MID, '09:58:00'); feed(e, UP, '09:58:06'); e.real = null; }
 const served = (e, s) => { NOW = at(s); return e._served(NOW); };
 const cd = (e, s) => { NOW = at(s); const c = e._countdowns(NOW); return { close: hms(c.close), open: hms(c.open) }; };
 
@@ -154,8 +155,9 @@ console.log('D. Rule 4: the barrier starts up');
   feed(e, MID, '10:00:00'); feed(e, DN, '10:00:18');
   feed(e, MID, '10:02:25');
   const sv = served(e, '10:02:26');
-  check('5 s left: the closure is served to 10:02:30, as "up"', [sv[0].barrier, hms(sv[0].start), hms(sv[0].end)], ['up', '10:00:00', '10:02:30']);
-  check('...and gone after it', served(e, '10:02:31').filter(p => p.barrier === 'up').length, 0);
+  check('5 s left: clear at once too (no closure served as current; the countdown does not finish)', sv.filter(p => p.barrier !== 'awaiting').length, 0);
+  const api = (() => { NOW = at('10:02:26'); return e.getApiState(); })();
+  check('api at 10:02:26: no current closure, not CLOSED', [api.currentClosure, api.state === 'CLOSED'], [null, false]);
 }
 
 console.log('E. Rule 5: past its barrier-up estimate, still down');
