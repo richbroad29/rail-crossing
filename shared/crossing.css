@@ -70,6 +70,12 @@ h1.hdr-title{margin:6px 0 0}
 .card-value{font-size:30px;font-weight:800;letter-spacing:-.6px;line-height:1.1;font-variant-numeric:tabular-nums}
 .card-value.cv-idle{color:var(--rc-idle-text)}.card-value.cv-open{color:var(--rc-open-text)}
 .card-value.cv-close{color:var(--rc-close-text)}.card-value.cv-held{color:var(--rc-held-text)}
+/* A forecast train's clock time in the countdown's place (design §6): normal figures, as every clock time on the site
+   ("10 : 26" with tabular ones). */
+.card-value.cv-clock{font-variant-numeric:normal}
+/* A word in the countdown's place ("Closing soon", "Any moment", "Unknown", "Not yet seen"): smaller, so it stays on one
+   line at a 390px phone width, in the same 33px line as a figure (30px x 1.1), so the cards never change height. */
+.card-value.cv-word{font-size:22px;line-height:1.5;letter-spacing:-.3px;white-space:nowrap}
 /* The "Open for" / "Closed for" line: the second fact about the event, a step below the
    countdown in size so the countdown still leads. */
 .card-sub{font-size:13px;font-weight:500;color:var(--rc-dim);font-variant-numeric:tabular-nums}

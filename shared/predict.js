@@ -282,6 +282,66 @@
     });
   }
 
+  // ---- Forecast trains (Yapton ticket 25, part 6; design §6, D12) ------------------------
+  // A train the signalling has not seen yet: the backend lists it on its own (berth-first engine.js, forecast rows; the
+  // stream sends the earliest 6, backend push.js), never as a closure. It is shown "around" its barrier-down time, a
+  // clock time that does not tick: a countdown appears only once the train causing it is on the signalling. Within 90 s
+  // of that time, or once the backend says the signalling should have shown it by now (state 'notYetSeen'), it is
+  // "Not yet seen", with no time: a train the signalling has not seen cannot reach the crossing that fast (99.4% of
+  // 8,798 crossings over 47 days had the train on the signalling at least 90 s before the barrier came down).
+  var NOT_SEEN_MS = 90000;
+  // The rows as the page uses them: `at` its barrier-down time; rows without one left out.
+  function parseForecast(rows) {
+    var out = [];
+    for (var i = 0; i < (rows || []).length; i++) {
+      var r = rows[i], at = r && r.expectedClose ? new Date(r.expectedClose) : null;
+      if (!at || isNaN(at.getTime())) continue;
+      out.push({ at: at, state: r.state || 'forecast', closeMin: !!r.closeMin, direction: r.direction || null,
+        origin: r.origin || '', destination: r.destination || '', trainType: r.trainType || 'passenger',
+        runsAsRequired: !!r.runsAsRequired, recentRunRate: typeof r.recentRunRate === 'number' ? r.recentRunRate : null });
+    }
+    return out.sort(function (a, b) { return a.at - b.at; });
+  }
+  // A passed forecast departure with no actual moves on with the clock (closeMin), as a closure's minimum does.
+  function slideForecast(list, ageMs) {
+    if (!(ageMs > 0) || !isFinite(ageMs) || !list) return list;
+    var any = false;
+    for (var i = 0; i < list.length; i++) if (list[i].closeMin) { any = true; break; }
+    if (!any) return list;
+    return list.map(function (f) { return f.closeMin ? Object.assign({}, f, { at: new Date(f.at.getTime() + ageMs) }) : f; });
+  }
+  // 'notYetSeen' or 'forecast': how the page shows this train at t.
+  function forecastLook(f, t) { return f.state === 'notYetSeen' || f.at.getTime() - t <= NOT_SEEN_MS ? 'notYetSeen' : 'forecast'; }
+  // The first forecast train to bring the barrier down after `after` (ms), if it comes before `before` (ms, or null:
+  // no closure to beat): { f, look } or null. A row whose time has passed is skipped (the backend keeps it listed 10 min
+  // past its crossing, "Not yet seen"): the replays that scored this (ticket 25, 4-7 Dec) took the earliest time ahead.
+  function forecastNext(list, t, after, before) {
+    for (var i = 0; i < (list || []).length; i++) {
+      var f = list[i], a = f.at.getTime();
+      if (a <= after) continue;
+      if (before != null && a >= before) return null;
+      return { f: f, look: forecastLook(f, t) };
+    }
+    return null;
+  }
+  // The forecast train, if any, that is the page's next close (design §6), given derive()'s answer `pr` at t: one that
+  // brings the barrier down before the next closure: while the crossing is clear, or, while the barriers are down, after
+  // this closure ends (not while its end is held or unknown). Never while CLOSING SOON: that comes only from a train on
+  // the signalling, 90 s or less away. { f, look } or null.
+  function forecastFirst(pr, fcs, t) {
+    var before = pr.upcoming && pr.nextCloseTime ? pr.nextCloseTime.getTime() : null;
+    if (pr.status === 'OPEN') return forecastNext(fcs, t, t, before);
+    if (pr.status === 'CLOSED' && pr.nextOpenTime && !pr.openHeld && !pr.openUnknown) {
+      return forecastNext(fcs, t, Math.max(t, pr.nextOpenTime.getTime()), before);
+    }
+    return null;
+  }
+  // Is any listed forecast train overdue (the backend says the signalling should have shown it by now)?
+  function forecastOverdue(list) {
+    for (var i = 0; i < (list || []).length; i++) if (list[i].state === 'notYetSeen') return true;
+    return false;
+  }
+
   function heldRef(t, payloadAgeMs) {
     return t - Math.min(payloadAgeMs > 0 ? payloadAgeMs : 0, HELD_FRESH_MS);
   }
@@ -746,6 +806,8 @@
     fmtTime: fmtTime, fmtShort: fmtShort, fmtCountdown: fmtCountdown, fmtUncertainty: fmtUncertainty,
     fmtCountdownRough: fmtCountdownRough, fmtWhen: fmtWhen, fmtSoon: fmtSoon,
     fmtHeld: fmtHeld, fmtEta: fmtEta, heldRef: heldRef, barrierCurrent: barrierCurrent, slideMinimums: slideMinimums,
+    NOT_SEEN_MS: NOT_SEEN_MS, parseForecast: parseForecast, slideForecast: slideForecast, forecastLook: forecastLook,
+    forecastNext: forecastNext, forecastFirst: forecastFirst, forecastOverdue: forecastOverdue,
     fmtDuration: fmtDuration, fmtDownFor: fmtDownFor,
     buildClosures: buildClosures, getWindowTier: getWindowTier, parseTrains: parseTrains,
     derive: derive, stateLabel: stateLabel,
