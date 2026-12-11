@@ -94,5 +94,21 @@ console.log('F. Where the board does not apply');
   check('a crossing without groups: rows as before (no timeFrom), whatever the board holds', plain.forecast.filter(f => 'timeFrom' in f || 'group' in f).length, 0);
 }
 
+console.log('G. Darwin\'s "delayed" with the departure still ahead: a minimum that stays put, not moved on with the clock');
+{
+  // Real: 5 Dec 16:39:30, 1N41 (Barnham 16:46, "delayed") and 4 more such rows were served as moving with the clock; the
+  // page moved them on and the stream put them back every second (ticket 25 part 6, 11 Dec). Here 1N16 at 09:05:30 with
+  // its Ford row marked delayed, as Darwin does for an unknown delay.
+  const e = engine(); NOW = at('09:05:30'); quiet(() => e.updateScheduleTrains(TT));
+  const t = new T.DarwinTable(); for (const j of lines) if (RealDate.parse(j.rx) <= NOW) t.apply(j.d, RealDate.parse(j.rx));
+  const st = t.answer(['FORD', 'BRHM', 'ANGMRNG', 'LTLHMPT'], 0).stations;
+  for (const r of st.FORD || []) r.delayed = true;
+  quiet(() => e.updateDarwinBoard(st)); quiet(() => e.timing._recompute());
+  check('the same time (09:31:00 - 143 + 78 = 09:29:55), not moving: no closeMin', show(row(e, '1N16')).slice(0, 7),
+    ['board', 'FORD', '09:31:00', 'forecast', '09:29:55', '09:31:58', false]);
+  const f = e._forecastTimes(TT.find(x => x.headcode === '1N16'), 'down', NOW);
+  check('...still a minimum to the forecast itself (min), but it does not slide', [f.min, f.slides], [true, false]);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
