@@ -1,9 +1,11 @@
 'use strict';
 // Server push (src/push.js; Rich 3-4 Dec 2026): what the page is sent, and when.
-//   A. pageView: only what the page reads (no forecast list, no fields it never reads), absent = null = false.
+//   A. pageView: only what the page reads (no fields it never reads), absent = null = false; the forecast trains (Yapton
+//      ticket 25, part 6): the earliest 6 by barrier-down time, only what the page reads, and how many there are.
 //   B. diff: nothing the page reads changed -> nothing sent; a time that moves on with the clock (a minimum, a held
 //      bound) is a change only when its distance from "now" changes; a changed closure goes as its changed fields, or
-//      whole when its trains changed; trains that moved berth; the count; the outage.
+//      whole when its trains changed; trains that moved berth; the count; the outage; the forecast trains, whole, when
+//      any of them changed (a passed forecast moving on with the clock is not a change).
 //   C. CrossingStream: a snapshot on connect, a change the moment it happens (the engine's onChange), a heartbeat
 //      after 10 s of nothing, a snapshot every 60 s; the pages already watching catch up before a newcomer's snapshot;
 //      the last page leaving stops the engine telling it; a page too far behind is dropped.
@@ -39,8 +41,30 @@ console.log('A. pageView');
   check('closure: only what the page reads; false and null left out', Object.keys(v.closures[0]), ['start', 'predictedStart', 'end', 'barrier', 'closeMin', 'trains']);
   check('train: only what the page reads', Object.keys(v.closures[0].trains[0]), ['headcode', 'direction', 'origin', 'destination', 'trainType', 'bestTime', 'etaText', 'source', 'tdSeen']);
   check('positions: id, label, direction, berth, state', v.positions, [{ id: 3, label: '1N19', direction: 'up', berth: 'BH76', state: 'approaching' }]);
-  check('no forecast list, the count, computedAt', [JSON.stringify(v).includes('xxxx'), v.closureCount, v.ref], [false, 1, T0]);
+  check('a forecast row with no barrier-down time left out, the count, computedAt', [JSON.stringify(v).includes('xxxx'), v.forecast, v.forecastCount, v.closureCount, v.ref], [false, [], 0, 1, T0]);
   check('at most 6 closures', pageView(api(Array.from({ length: 9 }, (_, i) => closure(60 + i * 300, 180 + i * 300)))).closures.length, 6);
+}
+
+// The forecast trains, as the engine lists them (engine.js _forecastRow): 4 Dec, 1N16 off Darwin's board at Ford (booked
+// 09:21, Darwin 09:31 at 09:05; real barrier down 09:30:54), 1C13 off the timetable.
+const fc = (hc, close, extra) => ({ headcode: hc, uid: 'C' + hc, direction: 'down', source: 'cif', expectedCrossing: close ? iso(Date.parse(close) + 60e3) : null,
+  expectedClose: close, state: 'forecast', origin: 'London Victoria', destination: 'Bognor Regis', trainType: 'passenger', group: 'stopping B',
+  groupHow: 'most', timeFrom: 'board', boardStation: 'FORD', boardDeparture: '2026-12-04T09:31:00.000Z', boardKind: 'forecast', ...extra });
+const F0 = Date.parse('2026-12-04T09:05:00Z');
+const fapi = (rows, extra) => api([], { computedAt: F0, closureCount: 0, berthFirst: { forecast: rows, trains: [] }, ...extra });
+{
+  const v = pageView(fapi([fc('1C13', '2026-12-04T09:48:10.000Z', { direction: 'up', timeFrom: 'timetable', origin: 'Bognor Regis', destination: 'London Victoria' }),
+    fc('1N16', '2026-12-04T09:30:40.000Z'), fc('6Y84', null), fc('2Y81', '2026-12-04T09:41:00.000Z', { state: 'notYetSeen', closeMin: true, trainType: 'freight', runsAsRequired: true, recentRunRate: 0.4 })]));
+  check('forecast trains: earliest first, no time left out, only what the page reads', v.forecast, [
+    { direction: 'down', origin: 'London Victoria', destination: 'Bognor Regis', trainType: 'passenger', expectedClose: '2026-12-04T09:30:40.000Z', state: 'forecast' },
+    { direction: 'down', origin: 'London Victoria', destination: 'Bognor Regis', trainType: 'freight', runsAsRequired: true, recentRunRate: 0.4,
+      expectedClose: '2026-12-04T09:41:00.000Z', state: 'notYetSeen', closeMin: true },
+    { direction: 'up', origin: 'Bognor Regis', destination: 'London Victoria', trainType: 'passenger', expectedClose: '2026-12-04T09:48:10.000Z', state: 'forecast' }]);
+  check('...and how many there are', v.forecastCount, 3);
+  const many = pageView(fapi(Array.from({ length: 9 }, (_, i) => fc('1N' + (20 + i), iso(F0 + (9 - i) * 300e3)))));
+  check('at most 6 forecast trains, the earliest, with the count', [many.forecast.length, many.forecast[0].expectedClose, many.forecastCount], [6, iso(F0 + 300e3), 9]);
+  const capped = fapi([fc('1N16', '2026-12-04T09:30:40.000Z')]); capped.berthFirst.forecastCount = 270;
+  check('...the engine\'s count when it sent fewer than it has (getApiState(6))', pageView(capped).forecastCount, 270);
 }
 
 console.log('B. diff');
@@ -81,6 +105,22 @@ console.log('B. diff');
   check('a train gone from the area: its id', diff(a, pageView(gone), T0), { gone: [3] });
   const out = pageView(api([], { unavailable: { reason: 'feed', since: iso(T0), message: 'm', areas: ['BM'] }, closureCount: 0 }));
   check('the feed out: the outage, the count, n', diff(a, out, T0), { unavailable: { reason: 'feed', since: iso(T0), message: 'm' }, count: 0, n: 0 });
+  // forecast trains
+  const f1 = fapi([fc('1N16', '2026-12-04T09:30:40.000Z'), fc('1C13', '2026-12-04T09:48:10.000Z', { direction: 'up' })]);
+  check('forecast trains unchanged: nothing sent', diff(pageView(f1), pageView(later(f1, 5)), F0 + 5000), null);
+  check('...a field the page doesn\'t read changed (Darwin\'s departure, its group): nothing sent', diff(pageView(f1), pageView(later(f1, 5, b => {
+    b.berthFirst.forecast[0].boardDeparture = '2026-12-04T09:31:30.000Z'; b.berthFirst.forecast[0].group = 'stopping A'; })), F0 + 5000), null);
+  const f2 = later(f1, 10, b => { b.berthFirst.forecast[0].expectedClose = '2026-12-04T09:31:10.000Z'; });
+  check('Darwin moved 1N16 on 30 s: the forecast trains, whole', diff(pageView(f1), pageView(f2), F0 + 10000), { forecast: pageView(f2).forecast });
+  const f3 = later(f1, 10, b => { b.berthFirst.forecast.push(fc('1B33', '2026-12-04T10:02:00.000Z')); });
+  check('a forecast train added: the list and the count', diff(pageView(f1), pageView(f3), F0 + 10000), { forecast: pageView(f3).forecast, fcount: 3 });
+  // A passed forecast departure with no actual moves on with the clock (forecast.js: closeMin): a minimum, as a closure's.
+  const fm = fapi([fc('1N16', '2026-12-04T09:32:20.000Z', { closeMin: true, state: 'notYetSeen' })], { computedAt: Date.parse('2026-12-04T09:31:00Z') });
+  check('a passed forecast moved on with the clock: nothing sent', diff(pageView(fm), pageView(later(fm, 6, b => {
+    b.berthFirst.forecast[0].expectedClose = '2026-12-04T09:32:26.000Z'; })), Date.parse('2026-12-04T09:31:06Z')), null);
+  check('...the same time with the clock 6 s on (it stopped moving): sent', diff(pageView(fm), pageView(later(fm, 6, b => {
+    b.berthFirst.forecast[0].closeMin = undefined; })), Date.parse('2026-12-04T09:31:06Z')),
+    { forecast: [{ direction: 'down', origin: 'London Victoria', destination: 'Bognor Regis', trainType: 'passenger', expectedClose: '2026-12-04T09:32:20.000Z', state: 'notYetSeen' }] });
 }
 
 console.log('C. CrossingStream');
@@ -94,6 +134,7 @@ console.log('C. CrossingStream');
   s.add(r1, T0);
   check('connect: retry, then a snapshot of everything', [r1.out[0].startsWith('retry: 5000'), events(r1)], [true, ['snapshot']]);
   check('the snapshot: closures, count, positions, age since computed', [data(r1, 0).closures.length, data(r1, 0).count, data(r1, 0).positions.length, data(r1, 0).age], [1, 1, 1, 0]);
+  check('...and the forecast trains, with their count', [data(r1, 0).forecast, data(r1, 0).fcount], [[], 0]);
   check('the engine tells the stream when it recomputes', typeof eng.fn, 'function');
   s.check(T0 + 1000);
   check('nothing changed: nothing sent', events(r1), ['snapshot']);
@@ -138,6 +179,19 @@ console.log('C2. The pages\' copy, kept exactly');
   s.check(T0 + 2000);
   check('X up 0.8 s: sent, that close only', [sent(), JSON.parse(r.out.slice(-1)[0].split('\n')[1].slice(6)).c], [1, [{ i: 0, predictedStart: iso(T0 + 62800) }]]);
   check('the copy of the closure not sent: its open moved on with the clock (as on the page)', s.last.closures[1].end, iso(T0 + 702e3));
+  // The same for a forecast train's minimum (1N16 past Darwin's 09:31 with no actual), and a forecast not sent stays as sent.
+  const r3 = { out: [], writableLength: 0, write(t) { this.out.push(t); return true; } };
+  const M0 = Date.parse('2026-12-04T09:31:00Z');
+  const mf = (k, close) => fapi([fc('1N16', iso(close), { closeMin: true }), fc('1C13', '2026-12-04T09:48:10.000Z', { direction: 'up' })], { computedAt: M0 + k * 1000 });
+  const e3 = { a: mf(0, M0 + 80e3), getApiState() { return this.a; } };
+  const s3 = new CrossingStream('yapton', e3);
+  s3.add(r3, M0);
+  const sent3 = () => r3.out.join('').split('\n\n').filter(x => x.startsWith('event: change')).length;
+  e3.a = mf(1, M0 + 81400); s3.check(M0 + 1000);
+  check('a forecast minimum 0.4 s ahead of the clock: not yet sent', [sent3(), s3.last.forecast[0].expectedClose], [0, iso(M0 + 81e3)]);
+  e3.a = mf(2, M0 + 82800); s3.check(M0 + 2000);
+  check('0.8 s ahead: the forecast trains sent; the copy is what was sent', [sent3(), s3.last.forecast[0].expectedClose, s3.last.forecast[1].expectedClose],
+    [1, iso(M0 + 82800), '2026-12-04T09:48:10.000Z']);
 }
 
 console.log('D. PushHub');
