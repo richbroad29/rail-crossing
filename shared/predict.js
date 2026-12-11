@@ -315,12 +315,15 @@
   // The first forecast train to bring the barrier down after `after` (ms), if it comes before `before` (ms, or null:
   // no closure to beat): { f, look } or null. A row whose time has passed is skipped (the backend keeps it listed 10 min
   // past its crossing, "Not yet seen"): the replays that scored this (ticket 25, 4-7 Dec) took the earliest time ahead.
-  function forecastNext(list, t, after, before) {
+  // `aroundOnly`: only a train shown "around" a time, passing over those shown as "Not yet seen".
+  function forecastNext(list, t, after, before, aroundOnly) {
     for (var i = 0; i < (list || []).length; i++) {
       var f = list[i], a = f.at.getTime();
       if (a <= after) continue;
       if (before != null && a >= before) return null;
-      return { f: f, look: forecastLook(f, t) };
+      var look = forecastLook(f, t);
+      if (aroundOnly && look !== 'forecast') continue;
+      return { f: f, look: look };
     }
     return null;
   }
@@ -328,13 +331,19 @@
   // brings the barrier down before the next closure: while the crossing is clear, or, while the barriers are down, after
   // this closure ends (not while its end is held or unknown). Never while CLOSING SOON: that comes only from a train on
   // the signalling, 90 s or less away. { f, look } or null.
+  // A "Not yet seen" train never takes the place of a time the page has (Rich, 11 Dec: "agreed"): a closure from a train
+  // on the signalling, or another forecast train "around" a time, comes first and the unseen train stays a row in the
+  // list. Only with no other time ahead is the next close "Not yet seen". Measured 4-7 Dec (ticket 25 part 6): of 23
+  // trains that would otherwise have hidden a closure from trains on the signalling (1,563 s, about 6 1/2 min a day),
+  // 5 were the train that next brought the barrier down, each seen within 1-6 s.
   function forecastFirst(pr, fcs, t) {
-    var before = pr.upcoming && pr.nextCloseTime ? pr.nextCloseTime.getTime() : null;
-    if (pr.status === 'OPEN') return forecastNext(fcs, t, t, before);
-    if (pr.status === 'CLOSED' && pr.nextOpenTime && !pr.openHeld && !pr.openUnknown) {
-      return forecastNext(fcs, t, Math.max(t, pr.nextOpenTime.getTime()), before);
-    }
-    return null;
+    var before = pr.upcoming && pr.nextCloseTime ? pr.nextCloseTime.getTime() : null, after;
+    if (pr.status === 'OPEN') after = t;
+    else if (pr.status === 'CLOSED' && pr.nextOpenTime && !pr.openHeld && !pr.openUnknown) after = Math.max(t, pr.nextOpenTime.getTime());
+    else return null;
+    var x = forecastNext(fcs, t, after, before, true);
+    if (x || before != null) return x;
+    return forecastNext(fcs, t, after, null);
   }
   // Is any listed forecast train overdue (the backend says the signalling should have shown it by now)?
   function forecastOverdue(list) {
