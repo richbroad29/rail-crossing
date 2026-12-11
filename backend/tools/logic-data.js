@@ -11,7 +11,8 @@
  *
  * usage: node tools/logic-data.js <crossing> <from-date> <to-date> --out FILE
  *          [--barrier CODE]      closures from the decoded barrier log (logs/sclass/barrier-*): "up" bit off .. "up" bit on
- *          [--closures FILE]     or from any source: JSONL lines {start, end} (ISO or epoch ms)
+ *          [--closures FILE]     or from any source: JSONL lines {start, end} (ISO or epoch ms), optionally `raise` (when
+ *                                the barrier started rising): generated.barrierRise, which write-logic takes off the lags
  *          [--logs DIR]          root holding td-all/, sclass/, td/ (default backend/data/logs)
  *          [--cif FILE]          a full CIF extract for train types (default: newest data/schedule/archive/cif-full-*)
  *          [--def FILE]          the definition whose current settings are shown (default <id>.json, else <id>.draft.json)
@@ -57,27 +58,44 @@ function parseArgs(argv) {
 const readMaybeGz = p => (p.endsWith('.gz') ? zlib.gunzipSync(fs.readFileSync(p)).toString() : fs.readFileSync(p, 'utf8')).split('\n').filter(Boolean);
 const toMs = v => (typeof v === 'number' ? v : Date.parse(v));
 
-// Real closures from the decoded barrier log: LOWER_START ("up" bit off = lights on) .. OPEN ("up" bit on).
+// Real closures from the decoded barrier log: LOWER_START ("up" bit off = lights on) .. OPEN ("up" bit on), each with
+// the moment the barrier started rising (RAISE_START, "down" bit off) when the log has it: `raise` (Yapton ticket 07).
 function closuresFromBarrier(sclassDir, code, dates) {
   const ev = [];
   for (const d of dates) {
     const f = [`barrier-${d}.jsonl.gz`, `barrier-${d}.jsonl`].map(x => path.join(sclassDir, x)).find(fs.existsSync);
     if (!f) continue;
     for (const l of readMaybeGz(f)) { let o; try { o = JSON.parse(l); } catch (e) { continue; }
-      if (o.crossing === code && (o.phase === 'LOWER_START' || o.phase === 'OPEN')) ev.push({ t: Date.parse(o.feedTime || o.ts), phase: o.phase }); }
+      if (o.crossing === code && (o.phase === 'LOWER_START' || o.phase === 'RAISE_START' || o.phase === 'OPEN')) ev.push({ t: Date.parse(o.feedTime || o.ts), phase: o.phase }); }
   }
   ev.sort((a, b) => a.t - b.t);
-  const out = []; let open = null;
+  const out = []; let open = null, raise = null;
   for (const e of ev) {
-    if (e.phase === 'LOWER_START') open = e.t;
-    else if (open !== null) { out.push({ start: open, end: e.t }); open = null; }
+    if (e.phase === 'LOWER_START') { open = e.t; raise = null; }
+    else if (e.phase === 'RAISE_START') { if (open !== null) raise = e.t; }
+    else if (open !== null) { out.push(raise !== null ? { start: open, end: e.t, raise } : { start: open, end: e.t }); open = null; raise = null; }
   }
   return out;
 }
 
+// Closures from any source: JSONL {start, end} (+ optional `raise`, when the barrier started rising), ISO or epoch ms.
 function closuresFromFile(file) {
-  return readMaybeGz(file).map(l => JSON.parse(l)).map(o => ({ start: toMs(o.start), end: toMs(o.end) }))
-    .filter(c => Number.isFinite(c.start) && Number.isFinite(c.end) && c.end > c.start).sort((a, b) => a.start - b.start);
+  return readMaybeGz(file).map(l => JSON.parse(l)).map(o => {
+    const c = { start: toMs(o.start), end: toMs(o.end) };
+    if (o.raise != null && Number.isFinite(toMs(o.raise))) c.raise = toMs(o.raise);
+    return c;
+  }).filter(c => Number.isFinite(c.start) && Number.isFinite(c.end) && c.end > c.start).sort((a, b) => a.start - b.start);
+}
+
+// The barrier's rise: seconds from starting to rise to fully up, over the closures that say when it started rising (and
+// start before `untilMs`, the fit date's end): { secs (median, nearest rank), p05, p95, n }, or null when none do.
+// The page says Crossing clear when the barrier STARTS rising (Rich, 4 Dec); the tool's barrier-up lags are measured to
+// fully up, so tools/write-logic.js writes each lag minus this (Yapton ticket 07: 6 s, 5-7 s in 95%).
+function barrierRise(closures, untilMs = Infinity) {
+  const r = closures.filter(c => c.raise != null && c.start < untilMs && c.end >= c.raise).map(c => (c.end - c.raise) / 1000).sort((a, b) => a - b);
+  if (!r.length) return null;
+  const q = p => Math.round(r[Math.max(0, Math.ceil(p * r.length) - 1)]);
+  return { secs: q(0.5), p05: q(0.05), p95: q(0.95), n: r.length };
 }
 
 // The station a direction's stopping trains call at: the crossing's own (one TIPLOC, or one per direction), else the
@@ -390,7 +408,9 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
       // the timings are fitted on closures before this moment (epoch s: the London midnight after --fit-until); later
       // closures are kept for Darwin's board steps (src/groups/timings.js fitView)
       ...(fitUntil ? { fitUntil: Math.round(parseLondonWallClock(`${shiftDateStamp(fitUntil, 1)}T00:00:00`).getTime() / 1000) } : {}),
-      ...(darwinDir ? { darwin: path.basename(darwinDir) } : {}) },
+      ...(darwinDir ? { darwin: path.basename(darwinDir) } : {}),
+      // seconds from the barrier starting to rise to fully up (closures to the fit date): write-logic takes it off the lags
+      barrierRise: barrierRise(closures, fitUntil ? parseLondonWallClock(`${shiftDateStamp(fitUntil, 1)}T00:00:00`).getTime() : Infinity) },
     types: TYPES, dirs: dirInfo, berths, headcodes: hcs, tiplocs, codes, current: currentLogic(def),
     tiplocNames: tiplocNames(corpusFile, [...tiplocs, ...dirInfo.map(d => d.station).filter(Boolean), ...dirInfo.flatMap(d => d.platforms.map(p => p.station))]),
     bankHolidays,
@@ -440,5 +460,5 @@ async function main() {
   console.log(JSON.stringify(c.byType));
 }
 
-module.exports = { build, darwinActuals, timetablePoints, routeBerths, onRouteOf, closuresFromBarrier, closuresFromFile, typeOf, stationOf, currentLogic, contentHash, TYPES };
+module.exports = { build, darwinActuals, timetablePoints, routeBerths, onRouteOf, closuresFromBarrier, closuresFromFile, barrierRise, typeOf, stationOf, currentLogic, contentHash, TYPES };
 if (require.main === module) main().catch(e => { console.error(e.stack || e.message); process.exit(1); });
