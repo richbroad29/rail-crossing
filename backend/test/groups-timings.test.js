@@ -97,5 +97,28 @@ console.log('a junction ahead (ticket 17, Rich 5 Dec)');
   check('no timetable entries: nothing to say which way, no split', T.berthLadder(unl, T.populations(unl, { dirIdx: 0, typeIdx: 0, mode: 'close' }), { mode: 'close', target: 3, add: 50, canTime: b => b < 3 }).rows.find(r => r.b === 0).route, null);
 }
 
+console.log('past the trigger (the guard, Portslade 11 Dec)');
+{
+  // Berths 0 TRIG, 1 PROT (the last berth before the crossing), 2 X (past it), 3 OFF (off the routes). Group P: the
+  // barrier comes down 30 s after the TRIG strike, the train enters PROT 70 s after it (40 s after the barrier), OFF on
+  // its way in, crosses at +100. Group Q: only 4 trains of its own (under MIN_TRAINS), which enter PROT 10 s after TRIG
+  // (barrier down 60 s after TRIG): too few, so the type's (P and Q together) is used. One train never reaches TRIG.
+  const P = { berths: ['BM:TRIG', 'BM:PROT', 'BM:X', 'BM:OFF'], tiplocs: [], types: ['stopping'], headcodes: ['1A00'],
+    dirs: [{ key: 'up', clear: { from: 'BM:PROT', to: 'BM:X' }, onRoute: { 'BM:TRIG': 2, 'BM:PROT': 1 } }], closures: [] };
+  const grp = [];
+  const padd = (i, g, trig, prot) => { const t = trig == null ? [0, 0, 0, 100, 1, 1, prot, 2, 100] : [0, 0, 0, 100, 1, 0, trig, 3, prot - 5, 1, prot, 2, 100];
+    P.closures.push([T0 + i * 600, 200, 1, t, 0, null, 0, 0, 0]); grp.push(g); };
+  for (let i = 0; i < 20; i++) padd(i, 'P', -30, 40);
+  for (let i = 0; i < 4; i++) padd(20 + i, 'Q', -60, -50);
+  padd(30, 'P', null, 40);
+  const rows = g => T.pastTrigger(P, T.populations(P, { dirIdx: 0, typeIdx: 0, mode: 'close', inGroup: (c, ci) => grp[ci] === g }), { target: 0, canTime: b => b < 2 });
+  const rp = rows('P');
+  check('P: PROT, entered after the trigger, 40 s after the barrier came down: -40 s, from the group\'s 20 trains (the one that missed TRIG not counted)',
+    rp.map(r => [r.b, r.secs, r.n, r.source]), [[1, -40, 20, 'group']]);
+  check('...X (the clear step\'s berth) and OFF (off the routes) are not listed', rp.some(r => r.b === 2 || r.b === 3), false);
+  const rq = rows('Q');
+  check('Q (4 trains): the type\'s, 24 trains, median -40 s', rq.map(r => [r.b, r.secs, r.n, r.source]), [[1, -40, 24, 'type']]);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

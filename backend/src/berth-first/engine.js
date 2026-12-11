@@ -161,6 +161,9 @@ class BerthFirstEngine {
       project: (id, berth, nowMs) => engine._project(id, berth, nowMs),
       // Has tracked train `id` stood in `berthKey` since `ts` or before (it is there now and entered no later)?
       stoodIn: (id, berthKey, ts) => { const e = engine.tracker.byId(id); return !!e && e.key === engine.tracker.canon(berthKey) && e.enteredAt <= ts; },
+      // The berths tracked train `id` has entered after `ms`, oldest first: [[berth key, entered ms], ...] ([] if none,
+      // null if it isn't tracked). The past-trigger guard reads it (timing.js _pastTriggerCap).
+      stepsSince: (id, ms) => { const e = engine.tracker.byId(id); return e ? e.path.filter(([, t]) => t > ms) : null; },
       // A timetable entry the berths have not seen, on a crossing with groups: when it should cross by its board or
       // timetable time (ticket 25, part 4), unmoved; the timing keeps it listed until then, not its booked time. null
       // elsewhere (the timing's own rules, unchanged).

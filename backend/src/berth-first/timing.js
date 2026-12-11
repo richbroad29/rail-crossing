@@ -1609,6 +1609,24 @@ class CrossingState {
     return this.bf.group(t.bfId);
   }
 
+  // The past-trigger guard (crossings with groups; Portslade, 11 Dec). A group's close is its trigger strike + offset,
+  // and the offset carries the group's usual time in the trigger berth. A train that leaves the trigger berth sooner than
+  // usual was being timed as if it were still standing there: four eastbound trains went through Southwick's berth
+  // (0006) in 46-48 s against their groups' 113 and 168 s, so the page said closed only after they had crossed, or never
+  // (replay 22 Nov-1 Dec against Network Rail's barrier log). Once the train has entered a berth past its trigger, its
+  // close is no later than the group's measured time from entering that berth to the barrier coming down (timings.after,
+  // written from the data by tools/write-logic.js), the newest such berth deciding. It only ever brings a close forward;
+  // a projected strike (the trigger not reached yet) and a held bound are left alone.
+  _pastTriggerCap(t, struck, info) {
+    if (!struck || struck.projected || info.held || !this.bf || !this.bf.stepsSince || t.bfId == null) return info;
+    const g = this._groupFor(t), after = g && g.timings && g.timings.down && g.timings.down.after;
+    if (!after || !after.size) return info;
+    let cap = null;
+    for (const [key, ms] of this.bf.stepsSince(t.bfId, struck.ts) || []) { const s = after.get(key); if (s != null) cap = ms + s * 1000; }
+    if (cap == null || cap >= info.at.getTime()) return info;
+    return { ...info, at: new Date(cap), pastTrigger: true };
+  }
+
   // The close-anchor spec { berth, offsetSecs } for a train, or null when the crossing
   // isn't using per-class anchors (legacy single-berth config).
   _closeAnchor(t) {
@@ -1880,7 +1898,10 @@ class CrossingState {
     const anchor = this._closeAnchor(t);
     if (anchor) {
       const struck = this._strikeOrProjection(t, anchor.berth, now);
-      if (struck) return queued(anchored(struck, anchor.offsetSecs, anchor.group ? NO_FLOOR : c.minAfterStrikeSecs));
+      if (struck) {
+        const info = anchored(struck, anchor.offsetSecs, anchor.group ? NO_FLOOR : c.minAfterStrikeSecs);
+        return queued(anchor.group ? this._pastTriggerCap(t, struck, info) : info);
+      }
     } else {
       // Legacy single-berth settings: one approach berth, class picked by type only. Projected
       // too, so a crossing on the older config shape gets the same sharpening.

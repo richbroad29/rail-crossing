@@ -340,5 +340,34 @@ console.log('J. Waiting at the last signal for the barrier (ticket 17, Rich 5 De
   check('entering BH73 after the barrier is down: its berth timing, 08:33:20 + 55 + 24', hhmmss(e2.timing._openPred(rowOf(e2, '2Y10'), new Date()).getTime()), '08:34:39');
 }
 
+console.log('K. Past the trigger (the guard, Portslade 11 Dec): a train that leaves its trigger berth sooner than usual');
+{
+  // Group A2 closes at its BH20 strike + 283 s (the usual long stand in Barnham's bay). Its timings say the barrier
+  // comes down 20 s after a train enters BH74, the next berth in.
+  const g = JSON.parse(JSON.stringify(GROUPS));
+  g.dirs.up.types.none.down.groups.A2.timings.after = { 'BM:BH74': 20 };
+  const closeOf = (e, hc) => { const v = e.view.find(x => x.headcode === hc);
+    const row = { bfId: v.id, headcode: hc, direction: 'up', trainType: 'passenger', source: 'berth', bestTime: new Date(at('10:10:00')) };
+    return new RealDate(e.timing._closeTimeInfo(row, new Date()).at.getTime()).toISOString().slice(11, 19); };
+  const runIn = (e, hc, outAt) => { const step = stepper(e); step('R013', 'R014', '10:00:00', hc); step('R014', 'BH40', '10:01:00', hc); step('BH40', 'BH20', '10:02:00', hc);
+    const before = closeOf(e, hc); if (outAt) step('BH20', 'BH74', outAt, hc); return [before, closeOf(e, hc)]; };
+  check('in BH20: strike + 283 s (10:06:43); leaves for BH74 at 10:03:00, after 60 s: the close comes forward to 10:03:20',
+    runIn(engine(g), '1A96', '10:03:00'), ['10:06:43', '10:03:20']);
+  check('...leaving at 10:06:30 (BH74 says 10:06:50, later): the close stays 10:06:43', runIn(engine(g), '1A95', '10:06:30'), ['10:06:43', '10:06:43']);
+  check('...a block written before the guard (no past-trigger timings): unchanged, 10:06:43', runIn(engine(GROUPS), '1A94', '10:03:00'), ['10:06:43', '10:06:43']);
+  {
+    const e = engine(g), step = stepper(e);
+    step('R013', 'R014', '10:00:00', '1A93'); step('R014', 'BH40', '10:01:00', '1A93');
+    const v = e.view.find(x => x.headcode === '1A93');
+    const row = { bfId: v.id, headcode: '1A93', direction: 'up', trainType: 'passenger', source: 'berth', bestTime: new Date(at('10:10:00')) };
+    const info = e.timing._closeTimeInfo(row, new Date());
+    check('...not yet at its trigger (projected, or the timetable lead): no cap', !!info.pastTrigger, false);
+  }
+  const bad = JSON.parse(JSON.stringify(g)); bad.dirs.up.types.none.down.groups.A2.timings.after = { 'BM:BH73': 20, 'BM:BH74': 'x' };
+  const p = compileLogic(withGroups(bad), routes).problems;
+  check('the loader: a past-trigger berth off the routes, a non-number: each refused', [p.length, p.some(x => /past-trigger timing from BM:BH73, which is not on the up learned routes/.test(x)), p.some(x => /past-trigger timing "BM:BH74": "x"/.test(x))], [2, true, true]);
+  check('...compiled to a look-up by berth', compileLogic(withGroups(g), routes).logic.dirs.up.types.none.down.groups.A2.timings.after.get('BM:BH74'), 20);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
