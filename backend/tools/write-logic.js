@@ -16,7 +16,8 @@
  *   --def          the definition to add the block to; --out where to write the result (the definition is not changed
  *                  in place unless --out names it)
  *
- * Written per direction and train type: the type's own trigger, offset, lead and barrier-up lag; each kept split
+ * Written per direction and train type: the type's own trigger, offset, lead and barrier-up lag (to the moment the
+ * barrier STARTS rising: the tool's lag minus the crossing's measured rise, ticket 07; openAtRaise); each kept split
  * (barrier down: `down`, barrier up: `up`) as saved, each group's settings and size (closures on record whose every
  * condition it holds: the fallback ranks by it), and the estimate tables for reading a train's group before it reaches
  * the split's berth (src/groups/facts.js LIVE CONTEXT), measured on the data file's closures (anomalies left out, as
@@ -167,6 +168,16 @@ function timingsFor(D, { di, ti, mode, inGroup, skip, set, full = null }) {
   return out;
 }
 
+// A barrier-up setting as written: the tool's lag is measured to the barrier FULLY up; the page says Crossing clear when
+// it STARTS rising (Rich, 4 Dec), so the lag is written minus the crossing's measured rise (the data file's
+// generated.barrierRise, tools/logic-data.js), never below 0, the tool's own value kept as toolLag (Yapton ticket 07).
+// The berth timings are untouched: they are seconds to the barrier-up berth and are checked against fully up with the
+// tool's lag, as the tool shows them. No rise measured (a closures file without raise times): written as the tool has it.
+function openAtRaise(open, rise) {
+  if (!open || typeof open.lag !== 'number' || !rise) return open;
+  return { ...open, lag: Math.max(0, open.lag - rise.secs), toolLag: open.lag };
+}
+
 function buildBlock({ saved, D: full, CX, holidays }) {
   if (!(saved.version >= 4)) throw new Error(`settings version ${saved.version}: they name positions in one data file (translate them first)`);
   // Fitted up to a date (logic-data --fit-until): everything on the closures before it, as if the file ended there;
@@ -176,6 +187,7 @@ function buildBlock({ saved, D: full, CX, holidays }) {
   const anomaliesOut = c => (c[8] & 5) && !(saved.anomaliesIn || {})[c[0]];
   const skip = new Set(D.closures.filter(anomaliesOut).map(c => c[0]));   // left out of the timings, as the tool leaves them
   const durs = D.closures.filter(c => c[2] && !anomaliesOut(c)).map(c => c[1]);
+  const rise = (full.generated && full.generated.barrierRise) || null;
   const block = {
     _comment: 'Written by tools/write-logic.js from the logic tool\'s saved settings and data file — never edit by hand (rerun it). Read by src/groups/logic.js (checks) and src/berth-first/groups.js (each train\'s group, at every berth).',
     format: 2,
@@ -183,6 +195,8 @@ function buildBlock({ saved, D: full, CX, holidays }) {
       settings: { crossing: saved.crossing, version: saved.version, savedAt: saved.savedAt, data: saved.data || null },
       data: { crossing: D.crossing, from: D.generated.from, to: D.generated.to, contentSha256: D.generated.contentSha256 || null, routesLearned: D.generated.routesLearned || null } },
     closureSecs: med(durs),
+    // barrier-up lags are written to the moment the barrier starts rising: the tool's lag (to fully up) minus this
+    barrierRise: rise,
     holidays: holidays || [],
     dirs: {}
   };
@@ -201,7 +215,7 @@ function buildBlock({ saved, D: full, CX, holidays }) {
       if (nClose && !(n.split && n.groups) && !(lk.close && lk.lead)) problems.push(`${where}: the type's trigger and lead are not locked`);
       if (nOpen && !(n.openSplit && n.openGroups) && !lk.open) problems.push(`${where}: the type's barrier-up lag is not locked`);
       if (!nClose && !nOpen) notes.push(`${where}: no trains on record: its starting values are written as they are`);
-      const T = { close: n.close, lead: n.lead, open: n.open, trains: nClose };
+      const T = { close: n.close, lead: n.lead, open: openAtRaise(n.open, rise), trains: nClose };
       for (const [mode, sk, gk, name] of [['close', 'split', 'groups', 'down'], ['open', 'openSplit', 'openGroups', 'up']]) {
         const sp = n[sk], gs = n[gk];
         if (!sp || !gs) {
@@ -219,7 +233,7 @@ function buildBlock({ saved, D: full, CX, holidays }) {
           const v = gs[g], glk = (v && v.locked) || {};
           if (!v) { problems.push(`${where} ${name}: group ${g} has no settings`); continue; }
           if (mode === 'close' ? !(glk.close && glk.lead) : !glk.open) problems.push(`${where} ${name}: group ${g} is not locked`);
-          groups[g] = mode === 'close' ? { close: v.close, lead: v.lead, trains: sizes[g] || 0 } : { open: v.open, trains: sizes[g] || 0 };
+          groups[g] = mode === 'close' ? { close: v.close, lead: v.lead, trains: sizes[g] || 0 } : { open: openAtRaise(v.open, rise), trains: sizes[g] || 0 };
           const tm = timingsFor(D, { di, ti, mode, inGroup: (c, ci) => of.get(ci) === g, skip, set: v, full: darwinFull });
           if (tm) groups[g].timings = tm;
         }
@@ -254,4 +268,4 @@ if (require.main === module) {
   console.log(`${path.basename(opt.out)}: groups block written (${Object.keys(block.dirs).length} directions, ${n} groups) from settings v${saved.version} saved ${saved.savedAt} and data ${D.generated.contentSha256 || '?'}`);
 }
 
-module.exports = { buildBlock, estimatesFor, sizesFor, holidaysFrom, timingsFor, membership };
+module.exports = { buildBlock, estimatesFor, sizesFor, holidaysFrom, timingsFor, membership, openAtRaise };

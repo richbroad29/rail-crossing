@@ -1,7 +1,7 @@
 'use strict';
 // tools/logic-data.js: closures from a decoded barrier log ("up" bit off .. "up" bit on), train types, current settings.
 const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
-const { closuresFromBarrier, typeOf, stationOf, currentLogic } = require('../tools/logic-data');
+const { closuresFromBarrier, closuresFromFile, barrierRise, typeOf, stationOf, currentLogic } = require('../tools/logic-data');
 let pass = 0, fail = 0;
 const check = (label, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want);
   if (g === w) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${g}\n          expected: ${w}`); fail++; } };
@@ -17,6 +17,15 @@ fs.writeFileSync(path.join(dir, 'barrier-2026-11-18.jsonl.gz'), zlib.gzipSync([
 const cl = closuresFromBarrier(dir, 'YN', ['2026-11-18']);
 check('one closure: lights on (up off) to fully up (up on); another crossing ignored; an unfinished one dropped',
   cl.map(c => [new Date(c.start).toISOString(), new Date(c.end).toISOString()]), [['2026-11-18T10:00:00.000Z', '2026-11-18T10:02:06.000Z']]);
+check('...it keeps when the barrier started rising (RAISE_START): 6 s before fully up', cl.map(c => new Date(c.raise).toISOString()), ['2026-11-18T10:02:00.000Z']);
+// The barrier's rise (Yapton ticket 07): the page says clear when the barrier STARTS rising (Rich, 4 Dec), the tool's
+// barrier-up lags are measured to fully up, so the lags are written minus the crossing's measured rise.
+const rc = s => ({ start: 0, end: s * 1000 + 100e3, raise: 100e3 });
+check('rise: the median of fully up - starts rising, with p05 / p95 and how many; closures after the fit date and without a raise left out',
+  barrierRise([rc(5), rc(6), rc(6), rc(7), rc(6), { start: 0, end: 200e3 }, { start: 5e12, end: 5e12 + 120e3, raise: 5e12 }], 4e12), { secs: 6, p05: 5, p95: 7, n: 5 });
+check('rise: none known (a closures file without raise times): null, and nothing is converted', barrierRise([{ start: 0, end: 100e3 }]), null);
+fs.writeFileSync(path.join(dir, 'c.jsonl'), [JSON.stringify({ start: '2026-11-18T10:00:00Z', end: '2026-11-18T10:02:06Z', raise: '2026-11-18T10:02:00Z' }), JSON.stringify({ start: '2026-11-18T11:00:00Z', end: '2026-11-18T11:02:06Z' })].join('\n'));
+check('a closures file may carry the raise start too', closuresFromFile(path.join(dir, 'c.jsonl')).map(c => c.raise == null ? null : new Date(c.raise).toISOString()), ['2026-11-18T10:02:00.000Z', null]);
 fs.rmSync(dir, { recursive: true, force: true });
 
 const lk = (category, locs) => ({ sched: { category }, locs });
