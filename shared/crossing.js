@@ -22,6 +22,9 @@ var closureTotal = 0;
 // berthFirst.forecast (PREDICT.parseForecast), and how many it has. None on a crossing whose backend sends none.
 var forecastRows = [];
 var forecastTotal = 0;
+// The backend cannot predict (design §5.11 / §6, "Feed down or rebuilding"; Rich, 11 Dec: "agreed"): a berth-first
+// backend sends `unavailable` { reason, since, message } and no closures, countdowns or forecast trains. null otherwise.
+var outage = null;
 var lastPayloadAt = 0;
 var payloadAgeMs = Infinity;
 // Whether the page has live data to describe (2026-11-23). An empty closure list means one of
@@ -137,7 +140,7 @@ function gapToNextCloseAfter(time, exclude, periods) {
 // found (gapMs from `time`, or null: none): then the open period runs until around ITS time, which has no countdown,
 // so the card says "Open until around 10:26" instead of "Open for …".
 function forecastBeforeGap(time, gapMs, fcs) {
-  return PREDICT.forecastNext(fcs, Date.now(), time, gapMs == null ? null : time + gapMs);
+  return PREDICT.forecastNext(fcs, Date.now(), time, gapMs == null ? null : time + gapMs, true);
 }
 // ---- the two-slot event timeline ------------------------------------------------------
 // Must match the .55s transition on .cards-track in crossing.css.
@@ -156,7 +159,7 @@ function buildEventCard(kind, pr, closedForMs, openForMs) {
     // expected -> no open time at all ("Unknown").
     return { kind: 'open', at: pr.nextOpenTime, held: pr.openHeld, awaiting: pr.openAwaiting, unknown: pr.openUnknown,
              sub: pr.openHeld ? 'until train clears'
-                              : pr.openUntilFc ? (pr.openUntilFc.look === 'forecast' ? 'Open until around ' + PREDICT.fmtShort(pr.openUntilFc.f.at) : '')
+                              : pr.openUntilFc ? 'Open until around ' + PREDICT.fmtShort(pr.openUntilFc.f.at)
                               : (openForMs > 0 ? 'Open for ' + fmtDownFor(openForMs) : '') };
   }
   // The real barrier: the close estimate has passed and it is not down yet -> "Closing soon".
@@ -306,6 +309,7 @@ function takeData(data) {
   vpsClosures = data.upcomingClosures || [];
   // How many the backend HAS, which is no longer the same as how many it sent.
   closureTotal = typeof data.closureCount === 'number' ? data.closureCount : vpsClosures.length;
+  outage = data.unavailable || null;
   forecastRows = PREDICT.parseForecast(data.berthFirst && data.berthFirst.forecast);
   forecastTotal = data.berthFirst && typeof data.berthFirst.forecastCount === 'number' ? data.berthFirst.forecastCount : forecastRows.length;
   payloadAgeMs = 0;
@@ -374,6 +378,10 @@ function useTrains(liveTrains) {
     var cutoff = new Date(new Date().getTime() - 3600000);
     trainHistory = trainHistory.filter(function(t) { return t.bestTime > cutoff; });
     lastRefreshTs = new Date();
+  } else if (outage) {
+    // The outage message is in the list (renderClosures); nothing to add at the foot of the page.
+    trains = [];
+    $('errorBox').classList.add('hidden');
   } else {
     trains = [];
     // The old "Data: LIVE" card is gone — LIVE was the expected state ~always and
@@ -442,6 +450,13 @@ function renderClosures(periods) {
     $('showMoreBtn').classList.add('hidden');
     return;
   }
+  // The backend cannot predict: the agreed message (Rich, 19 Nov) where the closures would be, and nothing else. The
+  // page's own copy of it, in the site's typography (the backend sends the same words with straight apostrophes).
+  if (outage) {
+    $('closureList').innerHTML = '<div class="empty">' + OUTAGE_TEXT + '</div>';
+    $('showMoreBtn').classList.add('hidden');
+    return;
+  }
   var now = new Date();
   periods = periods || shownPeriods();
   var fcs = shownForecasts();
@@ -487,12 +502,15 @@ function showMoreClosures() {
 
 // No data to describe (see liveData): say so in the status card, and put the rest back to the
 // page's own LOADING look — grey booms as drawn in the markup, no lights, no countdowns.
+// The design's words for an outage (§5.11, agreed with Rich 19 Nov; backend berth-first feed-health.js OUTAGE_MESSAGE).
+var OUTAGE_TEXT = 'Network Rail data is currently unavailable, so we can\u2019t predict closures. We\u2019re working to get this fixed.';
 function showNoLiveData() {
   var card = $('statusCard');
   card.classList.remove('pulse');
   setStatusTone('NONE');
   $('statusTitle').textContent = 'NO LIVE DATA';
-  $('statusMsg').textContent = 'Can\u2019t reach the train data. Retrying\u2026';
+  // The backend cannot predict (outage): the same look, its message in the list below (renderClosures).
+  $('statusMsg').textContent = outage ? 'Network Rail data is unavailable' : 'Can\u2019t reach the train data. Retrying\u2026';
   $('barrierArmL').style.transform = '';
   $('barrierArmR').style.transform = '';
   setBarrierTone(null);
@@ -508,7 +526,7 @@ function showNoLiveData() {
 
 function updateStatus() {
   if (liveData === 'loading') return;
-  if (liveData === 'failed') { showNoLiveData(); renderClosures(); return; }
+  if (liveData === 'failed' || outage) { showNoLiveData(); renderClosures(); return; }
   var now = new Date();
   var t = now.getTime();
   payloadAgeMs = lastPayloadAt ? (t - lastPayloadAt) : Infinity;
