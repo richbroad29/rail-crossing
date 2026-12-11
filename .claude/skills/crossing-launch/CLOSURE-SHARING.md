@@ -5,8 +5,9 @@
 > it there, that session writes the process here, replacing everything below the line. Until then, this
 > file holds what is already decided and how Yapton was done, so a launch before then is not blind.
 
-Read by `SKILL.md` at Stage 5, after the groups, triggers, leads and lags are locked in the logic tool: each
-train's own barrier-down and barrier-up come from those, and this step builds on them.
+Read by `SKILL.md` at Stage 6, after the groups, triggers, leads and lags are locked in the logic tool (Stage 5):
+each train's own barrier-down and barrier-up come from those, and this step builds on them. Its output is
+`backend/config/crossings/<id>.holds.json`, which `tools/write-definition.js` reads (Stage 7).
 
 ---
 

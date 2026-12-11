@@ -7,8 +7,22 @@ usually how the error is first noticed.
 
 Grouped by how the value is obtained, because that decides which stage produces it.
 
-Rows marked **(BF)** are berth-first variables (definition §14, `docs/berth-first-design.md`): measurable
-now from logs we hold, read by nothing until that engine ships.
+Rows marked **(BF)** are berth-first variables (definition §14, `docs/berth-first-design.md`): the engine a new
+crossing is predicted by (Yapton onwards).
+
+**Which command produces what (2026-12, Yapton ticket 10).** Most rows below are now measured by code; the tables
+keep the method and what goes wrong, for checking a command's output and for a crossing that doesn't fit:
+
+| Values | Produced by |
+|---|---|
+| Desk facts (§1-5, the slots, timing points, barrier code, page words) | By hand, into `config/crossings/<id>.seed.json` (Stage 1) |
+| Clear steps | `tools/learn-routes.js --find-clear`, from the barrier (Stage 3) |
+| Routes, areas, last junction, berth order, coverage horizon, starting platforms, one train per berth, overtaking, normal time per berth and stall threshold, run-through evidence, feed silence | `tools/learn-routes.js` -> `<id>.routes.json` (Stage 3) |
+| Groups, trigger + offset, lead, barrier-up lag per group | **Rich, in the logic tool** (Stage 5), from `tools/logic-data.js`'s data |
+| Berth timings, board steps, the crossing's point between the timing points | Calculated by `src/groups/timings.js` when the definition is written (nobody locks them) |
+| The engine's fallbacks for a train with no group yet (per-class triggers, leads, lags, the approach berths) | `tools/write-definition.js`, from Rich's per-type settings and the routes (Stage 7) |
+| Which trains share a closure (holds, merge gap) | **Rich, from data** (`CLOSURE-SHARING.md`, Stage 6) -> `<id>.holds.json` |
+| Whether it all works together | `tools/replay-check.js` against the real barrier (Stage 8) |
 
 ---
 
@@ -61,16 +75,19 @@ now from logs we hold, read by nothing until that engine ships.
 | Run-through evidence and threshold, per station (§14) (BF) | Trains booked to stop that ran through: what separated them beforehand. Portslade west: Darwin stop cancelled (36 of 37; 8 of 3,758 stoppers). East: time in 0010, 45 s vs 145 s median | Stoppers timed as non-stoppers: closes early (safe). Non-stoppers timed as stoppers: **closes late (unsafe)** — Fix A's 3 misses |
 | Feed-silence threshold per area (§14) (BF) | Longest normal gap between messages by time of day, or the area's heartbeats (CT) if it sends them | Too short: false "data unavailable". Too long: a dead feed shown as "no trains" |
 
-## Needs barrier truth (S-Class) — Stage 5
+## Needs barrier truth (S-Class) — Stages 5-7
+
+Set per group by Rich in the logic tool, from the crossing's real closures (`tools/logic-data.js`); written into the
+definition by `tools/write-definition.js`. Barrier up is timed to the moment the barrier STARTS rising (the page says
+Crossing clear then): the tool shows lags to fully up, and the writer takes off the crossing's measured rise.
 
 | Variable (§) | How | If wrong |
 |---|---|---|
-| Close lead (§8) | Median of barrier-down → train on the road over episodes. **The one number to calibrate**; per-class offsets derive from it | Every class closes early or late together |
-| Trigger berth per class (§8) | Tightest-spread berth that still fires early enough to warn | Fires after the barrier is already down (Portslade's early 0006 anchor landed a median 29 s late) |
-| Open lag per class (§9) | Median clear step → barrier up | Barrier shown up while still down — **the dangerous direction** |
-| Far-out leads and fallbacks (§8, §9) | Measured separately for board times and timetable times | The countdown lurches when the first berth strike lands |
-| Safety net (§8) | Must sit **after** the class trigger | Becomes the main path: Portslade's 210 s fired before the trigger for 34/34 trains |
-| Merge gaps (§10) | Observed gaps between one barrier-up and the next barrier-down | Over-merge: one long phantom closure. Under-merge: two closures where the barrier never lifted. Portslade's 20 s has no recorded basis — do better |
+| Trigger berth + offset per group (§8) | In the tool: among berths the group's trains reach ≥ 60 s before the barrier in 95% of closures, the tightest spread, offset at the median (also shown: the offset giving 90% the full 90 s warning) | Fires after the barrier is already down (Portslade's early 0006 anchor landed a median 29 s late) |
+| Lead per group (§8) | In the tool: barrier down -> the train's clear step, for a train the signalling hasn't seen yet | The countdown lurches when the first berth strike lands |
+| Barrier-up lag per barrier-up group (§9) | In the tool, grouped on its own (the closure's last train decides): the clear step -> barrier up | Barrier shown up while still down — **the dangerous direction** |
+| Fallbacks for a train with no group yet: per-class triggers, lead, safety net, lags (§8, §9) | `tools/write-definition.js`, from the settings Rich locked per train type | Read only until a train's group is known; the replay check shows any effect |
+| Which trains share a closure (§10) | `CLOSURE-SHARING.md` | Over-merge: one long phantom closure. Under-merge: two closures where the barrier never lifted |
 
 ## Presentation — Stage 6
 
@@ -82,10 +99,9 @@ windows (start at Portslade's, tighten as spread data arrives), display chain. A
 
 ## Minimum to dark-run
 
-**Required:** desk facts, TD area, berth order, clear step per direction, place lists, timing points,
-coverage horizon, one train per berth, overtaking count.
-**Strongly wanted:** board station, station TIPLOC, berth timings.
-**Allowed as early `GUESS` while Stage 5 matures:** the barrier-truth group, freight above all.
+**Required:** the seed's desk facts, learned routes with both clear steps, Rich's settings locked in the tool, his
+holds, the definition written by `tools/write-definition.js`, and the replay check's report shown to Rich.
+**Allowed as `GUESS`:** the timetable-matching fraction (map distance), labelled in the seed.
 
 A dark run on guesses is honest only if the confidence windows are widened to match and the guesses
 are labelled.

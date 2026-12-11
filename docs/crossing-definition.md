@@ -8,6 +8,30 @@ different value; the crossing-launch skill's "Code readiness" step lists them pe
 §14 (added 2026-11-19) lists the variables of the berth-first redesign, none of them read by code yet.
 **Worked example:** Portslade (Boundary Road). Every row gives Portslade's value.
 
+**2026-12 (Yapton ticket 10): a new crossing is predicted by the berth-first engine, and its definition is written
+by `backend/tools/write-definition.js`, never typed.** The sections below describe Portslade's classic engine row by
+row; their Status column was not re-checked for berth-first. What a berth-first crossing's definition holds, and which
+input writes each part, is the next section.
+
+## Berth-first definition: what it holds and who writes it
+
+Yapton's (`backend/config/crossings/yapton.json` from its launch) is the worked example. `write-definition.js` reads
+four inputs, each with one owner, and refuses a missing one (never a default, never another crossing's value):
+
+| Block | What | Written from |
+|---|---|---|
+| `name`, `road`, `crossingNumber`, `crossingType`, `presentation`, `push`, `live`, `feedbackUrl` | Identity, page words, server push | The seed `<id>.seed.json` (desk facts, by hand, crossing-launch Stage 1) |
+| `engine` | `berth-first` | Always |
+| `directions.<slot>` | `line`, `boardTime`, `placesBeyond` | The seed |
+| `td.area`, `td.<slot>.clear` | The crossing's area; the step onto the road each way | The seed (clear steps measured by `tools/learn-routes.js --find-clear`) |
+| `td.<slot>.approach`, `approachChain`, `classRule` | The fallback approach berths | The routes (`<id>.routes.json`) + the busiest type's trigger |
+| `schedule.tiploc_station`, `tiplocsBefore`, `interpolation` | Timing points; the timetable-matching point (a map GUESS) | The seed |
+| `timing.closeTrigger`, `openLagSecs`, `openAfterSecs`, `closeBefore`, `openAfter` | The engine's fallbacks for a train with no group yet | Rich's per-type settings in the logic tool |
+| `timing.mergeOppositeMaxGapSecs`, `liveBarrier.holdForNextSecs` | Which trains share a closure | `<id>.holds.json` (Rich's pick, `CLOSURE-SHARING.md`) |
+| `liveBarrier.area`, `.crossing` | The real barrier in the signalling feed | The seed |
+| `groups` | Every type's groups: trigger, offset, lead, barrier-up lag, the timings from every berth, the board steps, the crossing point | The logic tool's saved settings + its data (`tools/write-logic.js`, called by the writer); timings calculated by `src/groups/timings.js` |
+| (beside it) `<id>.routes.json` | Every route in, areas, last junctions, per-berth times | `tools/learn-routes.js` |
+
 This is the complete list of what makes one level crossing different from another, as far as this app
 is concerned. It came from reading every line of the backend (`backend-v2`) and the public website
 (`main`) for anything that is only true at Portslade, plus the existing settings in
@@ -353,11 +377,11 @@ callers 246 s). Even in the picker, a train matched to a closure is timed by the
 time is only the fallback for an unmatched train. So for a new crossing the chain can be left out
 unless the picker is turned back on, and replacing it with the backend's numbers waits until then.
 
-## 14. Berth-first (designed, not built)
+## 14. Berth-first (built: the engine of every crossing from Yapton on; see "Berth-first definition" above)
 
 Added 2026-11-19 with `docs/berth-first-design.md`: closures predicted only from trains the berths have
-seen. Every row is **New**: nothing reads it yet. Most can be measured now from logs we hold; how is in
-`MEASURING.md`, rows marked (BF). Two are checks the current engine also relies on (one train per berth,
+seen. The rows were **New** when added; since Yapton the berth-first engine reads most of them from the crossing's
+learned routes file (`tools/learn-routes.js`). How each is measured is in `MEASURING.md`, rows marked (BF). Two are checks the current engine also relies on (one train per berth,
 overtaking), so they are measured for every crossing from now on.
 
 | Variable | What it means | Portslade | Status |
