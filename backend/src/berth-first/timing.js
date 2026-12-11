@@ -42,6 +42,8 @@ const fs = require('fs');
 const path = require('path');
 // BERTH-FIRST (1, 2): no live logging from the copy.
 const logger = { logState() {}, logHeld() {}, log() {} };
+// A group's close: its own offset, no guard and no floor at the strike (Yapton ticket 07; _closeTimeInfo anchored()).
+const NO_FLOOR = Symbol('no floor');
 const { londonMinsToDate, serviceDayStamp } = require('../time-utils');
 
 // Measured berth→berth transits (scripts/derive-transits.js). Purely empirical: no close
@@ -1720,11 +1722,15 @@ class CrossingState {
     //                        the strike has not happened — and flag it as a bound.
     // The third case joins continuously to the first: holding at now+offset means that when
     // the strike finally lands, strike+offset is where the countdown already was.
+    // floorSecs: the close comes no sooner than this after the strike (the guard; absent = the strike itself). NO_FLOOR
+    // (a group's own offset, Yapton ticket 07): strike + offset as set, before the strike if the offset is negative;
+    // but a held train's bound (base = now) is still never stamped in the past.
     const anchored = (struck, offsetSecs, floorSecs) => {
       const held = !!(struck && struck.expired);
       const base = held ? now.getTime() : struck.ts;
+      const floorMs = floorSecs === NO_FLOOR ? (held ? 0 : -Infinity) : (floorSecs || 0) * 1000;
       const out = {
-        at: new Date(Math.max(base + offsetSecs * 1000, base + (floorSecs || 0) * 1000)),
+        at: new Date(Math.max(base + offsetSecs * 1000, base + floorMs)),
         held
       };
       if (held) out.heldReason = 'unstruck';
@@ -1866,10 +1872,15 @@ class CrossingState {
     // predicts the crossing with sd 19.6s against 48.8s for the live departure. Deliberately no
     // dwell term although the west platform is inside the protecting berth: booked dwell refit
     // gave sd 61s (worse) and live dwell doubled sd — there is nothing left to remove.
+    //
+    // A crossing with groups: the group's own offset, as set in the logic tool (Rich's design, 2 Dec: at the trigger,
+    // strike + offset), never the guard. A group's offset is measured, not derived, and can be under 10 s or negative:
+    // trains that never reach their parent's trigger have one past where the barrier usually comes down (Yapton up test
+    // B: BH74 - 31 s; the guard aimed them 41 s late; ticket 07). Crossings without groups keep the guard.
     const anchor = this._closeAnchor(t);
     if (anchor) {
       const struck = this._strikeOrProjection(t, anchor.berth, now);
-      if (struck) return queued(anchored(struck, anchor.offsetSecs, c.minAfterStrikeSecs));
+      if (struck) return queued(anchored(struck, anchor.offsetSecs, anchor.group ? NO_FLOOR : c.minAfterStrikeSecs));
     } else {
       // Legacy single-berth settings: one approach berth, class picked by type only. Projected
       // too, so a crossing on the older config shape gets the same sharpening.
