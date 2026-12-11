@@ -42,7 +42,9 @@ function darwinTimeMs(hhmm, refMs) {
  * @param row    Darwin's board row for it at its last call (darwin-table.js answer row), or null
  * @param nowMs
  * @returns { from: 'board' | 'timetable', closeMs, crossMs (as shown), rawCrossMs (unmoved: when it should appear),
- *            min (a minimum: moved on with the clock), station, depMs, depKind ('actual' | 'forecast') } or null
+ *            min (a minimum: a passed departure, a time held at now, or Darwin's "delayed"), slides (it moves on with the
+ *            clock: the first two; a "delayed" departure still ahead stays where it is), station, depMs,
+ *            depKind ('actual' | 'forecast') } or null
  */
 function forecastTimes(entry, group, row, nowMs) {
   if (!entry || !group || !group.close || !Number.isFinite(group.close.leadSecs)) return null;
@@ -58,8 +60,9 @@ function forecastTimes(entry, group, row, nowMs) {
       const moved = at == null && dep < nowMs;
       const depShown = moved ? nowMs : dep;
       const rawClose = dep + step * 1000 + off, close = Math.max(depShown + step * 1000 + off, nowMs);
+      const slides = moved || close > depShown + step * 1000 + off;
       return { from: 'board', closeMs: close, crossMs: close + lead, rawCrossMs: rawClose + lead,
-        min: moved || close > depShown + step * 1000 + off || (at == null && !!row.delayed),
+        min: slides || (at == null && !!row.delayed), slides,
         station: lc.tiploc, depMs: dep, depKind: at != null ? 'actual' : 'forecast' };
     }
   }
@@ -72,7 +75,7 @@ function forecastTimes(entry, group, row, nowMs) {
   }
   if (cross == null) cross = minsToMs(entry.estimatedCrossingMins, day);
   if (cross == null) return null;
-  return { from: 'timetable', closeMs: cross - lead, crossMs: cross, rawCrossMs: cross, min: false };
+  return { from: 'timetable', closeMs: cross - lead, crossMs: cross, rawCrossMs: cross, min: false, slides: false };
 }
 
 module.exports = { forecastTimes, darwinTimeMs, DAY_MS };

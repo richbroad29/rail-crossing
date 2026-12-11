@@ -910,7 +910,10 @@ class BerthFirstEngine {
       ...(typeof m.recentRunRate === 'number' ? { recentRunRate: m.recentRunRate } : {}),
       ...(g ? { group: `${g.type}${g.down ? ` ${g.down.group}` : ''}`, ...(g.down ? { groupHow: g.down.how } : {}) } : {}),
       ...(f ? { timeFrom: f.from, ...(f.from === 'board' ? { boardStation: f.station, boardDeparture: new Date(f.depMs).toISOString(), boardKind: f.depKind } : {}),
-        ...(f.min ? { closeMin: true } : {}) } : {})
+        // closeMin: the time moves on with the clock (the page and the stream move it themselves, push.js); not for
+        // Darwin's "delayed" with its departure still ahead, which stays put (found 11 Dec: the page moved 5 such rows
+        // on 5 Dec, and the stream corrected them every second: 448 of ~740 forecast messages that morning)
+        ...(f.slides ? { closeMin: true } : {}) } : {})
     };
   }
 
