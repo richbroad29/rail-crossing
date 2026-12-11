@@ -21,12 +21,14 @@ Take a candidate from "someone asked for it" to "live and accurate" **without an
 crossing**. The signalling feed calibrates it: start logging first, measure everything from the feed,
 and launch only through the gates.
 
-Four references, each the single source for its subject:
+Five references, each the single source for its subject:
 
 - `docs/crossing-definition.md` — every variable a crossing has: meaning, Portslade's value, and whether
   the code reads it yet (Status column).
 - `MEASURING.md` (this folder) — how to obtain each variable and what breaks when it is wrong.
 - `SITE-SELECTION.md` (this folder) — the triage gates and scoring. `CANDIDATES.md` — every assessment.
+- `CLOSURE-SHARING.md` (this folder) — which trains share a closure: when the barrier stays down between
+  trains (a placeholder until its method is settled).
 - `docs/berth-first-design.md` — the agreed redesign: closures only from trains the berths have seen,
   timetable and Darwin as a forecast layer. Read §4–§5 before Stages 3–5: they say what the new
   measurements are for.
@@ -207,7 +209,11 @@ ships they are still code work.
   - **Close rule per class** (§8): the tightest-spread trigger berth that still fires early enough to be
     useful, and its offset — preferably derived from one calibrated lead so it follows the timings when
     they are regenerated.
-  - **Open lag per class** (§9), merge gaps (§10), queue settings (§8).
+  - **Open lag per class** (§9), queue settings (§8).
+  - **Which trains share a closure** (the barrier stays down between trains): Rich decides it from the
+    crossing's real barrier times, after the groups, triggers and lags are locked. Follow
+    `CLOSURE-SHARING.md` (this folder; a PLACEHOLDER until the method settled on Portslade's real
+    barrier times is written there).
   - **Freight before its sample matures:** the earliest feasible trigger with a deliberately early
     offset, labelled `GUESS`. Never the passenger rule; freight ran ~100 s slower at every Portslade
     berth.
