@@ -5,7 +5,8 @@
 //
 //   A. predict.js: the rows as the page uses them; "around" a time, or "Not yet seen" (within 90 s of it, or overdue).
 //   B. predict.js forecastFirst: when a forecast train is the next close — before the next closure, while clear, or
-//      after this closure while down; never while CLOSING SOON.
+//      after this closure while down; never while CLOSING SOON; a "Not yet seen" train never takes the place of a time
+//      (Rich, 11 Dec), B2 the real case that decided it.
 //   C. closure-card.js: a forecast train's row; listed among the closures by time, one per row; the observer's cards and
 //      a crossing with no forecast trains unchanged.
 //   D. stream.js: the forecast trains from a snapshot and a change; a minimum moved on with the clock.
@@ -63,11 +64,28 @@ console.log('B. When a forecast train is the next close');
   check('09:05, no closure: 1N16, around 09:30', first([], '09:05:00'), ['09:30', 'forecast']);
   check('09:05, a closure at 09:12 (1S14 on the signalling): the closure, not the forecast', first([closure('09:12:21', '09:14:40')], '09:05:00'), null);
   check('09:05, a closure at 09:40: 1N16 comes first', first([closure('09:40:00', '09:42:00')], '09:05:00'), ['09:30', 'forecast']);
-  check('09:29:00, 84 s out, not on the signalling: Not yet seen', first([], '09:29:00'), ['09:30', 'notYetSeen']);
+  check('09:29:00, 84 s out, not on the signalling, and 1C13 around 09:48: 1C13 (Rich, 11 Dec: a "Not yet seen" train never takes the place of a time)',
+    first([], '09:29:00'), ['09:48', 'forecast']);
+  const only16 = (cs, s) => { const x = P.forecastFirst(derive(cs, s), P.parseForecast([N16]), ms(s)); return x && [P.fmtShort(x.f.at), x.look]; };
+  check('...with no other time ahead: Not yet seen', only16([], '09:29:00'), ['09:30', 'notYetSeen']);
+  check('...with a closure from trains on the signalling at 09:40: the closure, 1N16 stays a row', only16([closure('09:40:00', '09:42:00')], '09:29:00'), null);
   check('CLOSING SOON for a closure at 09:12:21: never a forecast', [derive([closure('09:12:21', '09:14:40')], '09:11:30').status,
     P.forecastFirst(derive([closure('09:12:21', '09:14:40')], '09:11:30'), P.parseForecast([row('09:12:00')]), ms('09:11:30'))], ['CLOSING_SOON', null]);
   check('BARRIERS DOWN until 09:31:30: the next close is 1C13 (1N16 is before the open)', first([closure('09:28:00', '09:31:30')], '09:29:00'), ['09:48', 'forecast']);
   check('...not while the open is held (the train has not cleared)', first([closure('09:28:00', '09:31:30', { holdingOpen: true, closeConfirmed: true })], '09:29:00'), null);
+}
+
+console.log('B2. Mon 7 Dec 22:40 (1B64 never came; trains on the signalling closed the barrier at 22:48:29)');
+{
+  const d7 = s => new Date(`2026-12-07T${s}Z`);
+  const r7 = (s, extra) => row(s, { expectedClose: d7(s).toISOString(), ...extra });
+  const fc7 = P.parseForecast([r7('22:41:10', { state: 'notYetSeen', closeMin: true, origin: 'Horsham', destination: 'Bognor Regis' }),
+    r7('22:47:20', { origin: 'Littlehampton', destination: 'Bognor Regis' }), r7('22:47:50', { direction: 'east', origin: 'Bognor Regis', destination: 'Brighton' })]);
+  const cs7 = [{ start: d7('22:48:19').toISOString(), predictedStart: d7('22:48:19').toISOString(), end: d7('22:51:00').toISOString(), trains: [train] }];
+  const pr = P.derive(P.buildClosures(cs7, {}), d7('22:40:00'), 2000), x = P.forecastFirst(pr, fc7, d7('22:40:00').getTime());
+  check('the header: "Open until around 22:47", not "Not yet seen"', x && [P.fmtShort(x.f.at), x.look], ['22:47', 'forecast']);
+  check('...and 1B64 is still the list\'s first row, "Not yet seen"', text(C.listHtml(P.buildClosures(cs7, {}), d7('22:40:00'), 1, d7('22:40:00').getTime(), { layout: 'rows', forecast: fc7 })),
+    '— Horsham → Bognor Regis Not yet seen Time not known yet');
 }
 
 console.log('C. Rows');
