@@ -1,15 +1,103 @@
 {
-  "_comment": "Seed for tools/learn-routes.js until Yapton has a definition (crossing-launch Stage 5). Not loaded by the backend (a dotted file name is not a definition). The clear steps come from the barrier: node tools/learn-routes.js yapton <from> <to> --find-clear. Direction slots: up = eastbound (Barnham -> Ford, towards Brighton), down = westbound.",
+  "_comment": "Yapton's DESK FACTS (crossing-launch Stages 1-4): read by tools/learn-routes.js until Yapton has a definition, and by tools/write-definition.js, which writes the definition from it, the learned routes, the logic tool and yapton.holds.json. Not loaded by the backend (a dotted file name is not a definition). The clear steps come from the barrier: node tools/learn-routes.js yapton <from> <to> --find-clear. Direction slots: up = eastbound (Barnham -> Ford, towards Brighton), down = westbound.",
+  "facts": {
+    "name": "Yapton Level Crossing",
+    "road": "Yapton Lane",
+    "crossingNumber": 1939,
+    "crossingType": "MCB-CCTV",
+    "_provenance": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 1939, Yapton Lane, MCB-CCTV."
+  },
   "area": "BM",
+  "_comment_directions": "up = eastbound, Barnham -> Ford (towards Worthing, Brighton, London); down = westbound, Ford -> Barnham (towards Bognor Regis, Chichester, Portsmouth, Southampton). No station at the crossing: each direction's trains leave a station about 2 km before it (Barnham up, Ford down), so boardTime is departure in both. There is no board poll (no ldb block): the timing runs from the berths and the timetable.",
   "directions": {
-    "up": { "clear": { "from": "BH72", "to": "AR12", "_provenance": "find-clear 2026-08-23..11-20: 9,177 of 11,208 steps followed by the barrier starting up within 60 s, median 16 s, p10 15, p90 24. SMART (19 Nov) agrees: Barnham up departures step into BH74, then BH74>BH72, crossing, AR12 = LA A012 before Ford's up platform A010" } },
-    "down": { "clear": { "from": "BH73", "to": "BH75", "_provenance": "find-clear 2026-08-23..11-20: 8,827 of 11,142 steps followed by the barrier starting up within 60 s, median 15 s, p10 14, p90 25. SMART (19 Nov) agrees: Ford down platform BH71 (A007>BH71 arrive Ford +53 s), BH71>BH73, crossing, BH75>BH39/BH77 arrive Barnham" } }
+    "up": {
+      "clear": {
+        "from": "BH72",
+        "to": "AR12",
+        "_provenance": "find-clear 2026-08-23..11-20: 9,177 of 11,208 steps followed by the barrier starting up within 60 s, median 16 s, p10 15, p90 24. SMART (19 Nov) agrees: Barnham up departures step into BH74, then BH74>BH72, crossing, AR12 = LA A012 before Ford's up platform A010"
+      },
+      "line": "up",
+      "boardTime": "departure",
+      "placesBeyond": [
+        "Ford",
+        "Arundel",
+        "Littlehampton",
+        "Angmering",
+        "Worthing",
+        "Shoreham-by-Sea",
+        "Hove",
+        "Brighton",
+        "Horsham",
+        "Crawley",
+        "Gatwick Airport",
+        "London Victoria",
+        "London Bridge"
+      ]
+    },
+    "down": {
+      "clear": {
+        "from": "BH73",
+        "to": "BH75",
+        "_provenance": "find-clear 2026-08-23..11-20: 8,827 of 11,142 steps followed by the barrier starting up within 60 s, median 15 s, p10 14, p90 25. SMART (19 Nov) agrees: Ford down platform BH71 (A007>BH71 arrive Ford +53 s), BH71>BH73, crossing, BH75>BH39/BH77 arrive Barnham"
+      },
+      "line": "down",
+      "boardTime": "departure",
+      "placesBeyond": [
+        "Barnham",
+        "Bognor Regis",
+        "Chichester",
+        "Bosham",
+        "Emsworth",
+        "Havant",
+        "Portsmouth Harbour",
+        "Portsmouth & Southsea",
+        "Fareham",
+        "Southampton Central"
+      ]
+    }
   },
   "schedule": {
-    "between": ["BRHM", "FORD"],
+    "between": [
+      "BRHM",
+      "FORD"
+    ],
     "fraction": 0.5,
     "_comment_fraction": "GUESS: where the crossing lies between the two timing points; used only to pick the timetable entry nearest the clear step.",
-    "before": { "up": ["BRHM"], "down": ["FORD"] }
+    "before": {
+      "up": [
+        "BRHM"
+      ],
+      "down": [
+        "FORD"
+      ]
+    }
   },
-  "barrier": { "crossing": "YN" }
+  "barrier": {
+    "area": "BM",
+    "crossing": "YN"
+  },
+  "_comment_barrier": "The crossing's REAL barrier, where the signalling feed reports it (berth-first/live-barrier.js, rules agreed by Rich 2 Dec 2026): area = the S-Class area and crossing = the crossing's id in config/sclass.json (Yapton: BM, YN); downBit false where the feed has no fully-down bit. Each closure the page gets is marked 'down' / 'up' / 'awaiting', and the page follows the barrier rather than the clock while the feed is trusted (rule 7). Absent = estimates only, as Portslade.",
+  "_comment_push": "true = the page takes every change from the server as it happens (GET /crossing/<id>/stream, src/push.js; shared/crossing.js startStream), polling every 10 s only while the stream is quiet. Rich agreed 4 Dec 2026, after replaying Yapton 11-24 Nov: page wrong 2.6 min/day against 7.6 with faster polling; per open page ~450 messages and 0.36 MB an hour against 360 and ~12.5 MB for today's 10 s poll. Absent = poll every 10 s, as Portslade.",
+  "push": true,
+  "live": {
+    "ttlSecs": 240
+  },
+  "presentation": {
+    "listed": false,
+    "appName": "Yapton Crossing",
+    "appShortName": "Crossing",
+    "stationName": "Yapton",
+    "directions": {
+      "up": {
+        "arrow": "→",
+        "marker": "▶",
+        "colour": "#38BDF8"
+      },
+      "down": {
+        "arrow": "←",
+        "marker": "◀",
+        "colour": "#FB923C"
+      }
+    }
+  }
 }
