@@ -43,7 +43,8 @@ A crossing is always named the same way, so one crossing's taps add up across th
 | `add-app-shown: <what>` | What it showed: `install prompt` (the browser's own install dialog: Chrome, Edge and Samsung) or `iphone steps` / `android steps` / `other steps` (the instructions) |
 | `add-app-choice: accepted` / `dismissed` | The answer to the browser's install dialog |
 | `app-installed: <page>` | An install that completed, however it was started (our button or the browser's own menu). Only Chrome-family browsers report this: Android, and desktop Chrome/Edge. iPhone never does |
-| `gofundme: <where>` | A GoFundMe link pressed: `homepage FAQ`, `homepage footer`, `portslade page` |
+| `gofundme: <where>` | A GoFundMe link pressed: `homepage FAQ`, `homepage footer`, `portslade page`, `map card` (the homepage map's coming-soon card, since 2026-12-11), `<slug> page` (a coming-soon page's card, since 2026-12-11), `about page` |
+| `about-link: <where>` | A link to /about/ (since 2026-12-11): `homepage FAQ`, `homepage footer`, `<crossing> menu` (the sidebar, below Home), `<crossing> page footer`, `<crossing> how it works`, `<county> county footer` |
 | `map-link: <where>` | A link to the live train map: `homepage footer`, `portslade page footer`, `portslade local map` (the street-map picture in About this crossing) |
 | `home-link: <where>` | A link back to the homepage from a crossing page: `portslade menu`, `portslade page footer`, `portslade header` (the logo and name in the sea-blue header, since the 2026-11 rebrand; also `<slug> header` on coming-soon pages and `<county> county header` on county lists) |
 | `county-link: <where>` | A link to a county's list of crossings: `homepage` (Crossings by county), `<crossing> page footer` |

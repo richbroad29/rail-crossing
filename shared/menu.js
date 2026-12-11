@@ -1,5 +1,5 @@
 // The burger menu on live-crossing pages (burger-menu map: tickets 04, 06, 07, 08, 02).
-// Order: Home, Recent crossings, Find closest, Search, Add as app. The drawer markup is static in
+// Order: Home, About (2026-12-11), Recent crossings, Find closest, Search, Add as app. The drawer markup is static in
 // the page (scripts/templates/crossing-page.html); this file only opens and closes it and fills
 // Recent and the results area. All finding logic is shared/finder.js, which the homepage uses too.
 (function () {

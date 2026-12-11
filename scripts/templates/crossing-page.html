@@ -179,8 +179,17 @@
 
   <div class="section">
     <h2 class="about-hdr">How it works</h2>
+    <!-- 2026-12-11: the same three steps as the homepage FAQ and /about/, so the pages agree. The why
+         (what closures cost a high street) is on /about/, not here. -->
     <div class="info-text">
-      Powered by live train times and real-time railway signalling. As trains approach, we forecast when the barriers will come down &mdash; and by detecting the exact moment each train clears the crossing, we give you a sharper estimate of when they'll lift again.
+      <p>railcrossing.uk predicts every closure at {{name}} from three kinds of railway data, and the estimate sharpens as each train gets closer:</p>
+      <ol>
+        <li><b>Hours ahead: the timetable.</b> Every train booked to pass, including freight and empty trains that never appear on station departure boards.</li>
+        <li><b>In the last two hours: live running times.</b> National Rail's real-time estimates show whether a train is running early or late.</li>
+        <li><b>In the final few minutes: the signalling.</b> Network Rail's signalling data shows where each train is on the line. That tells us when it's close enough for the barriers to come down, and when it has cleared the crossing so they can go back up.</li>
+      </ol>
+      <p>If a train is held at a red signal, the barriers can stay down for longer. The page then says "train held" and shows the least time left, rather than a countdown that might be wrong.</p>
+      <p><a data-track="about-link: {{id}} how it works" href="/about/">Why railcrossing.uk exists</a></p>
     </div>
     <a class="feedback-link" data-track="feedback-form: {{id}} page" href="https://forms.gle/MvEes4H9pqSVyKpS8" target="_blank">Share feedback</a>
   </div>
@@ -194,7 +203,7 @@
   </div>
 
   <div class="error hidden" id="errorBox"></div>
-  <nav class="footer-nav" aria-label="Site"><a data-track="home-link: {{id}} page footer" href="/">Home</a>{{{countyNav}}}<a data-track="map-link: {{id}} page footer" href="/map/">Map</a><a data-track="request-from: {{id}} page footer" href="https://forms.gle/Tv3UcPDVcLygoG1D9" target="_blank" rel="noopener">Request a crossing</a></nav>
+  <nav class="footer-nav" aria-label="Site"><a data-track="home-link: {{id}} page footer" href="/">Home</a><a data-track="about-link: {{id}} page footer" href="/about/">About</a>{{{countyNav}}}<a data-track="map-link: {{id}} page footer" href="/map/">Map</a><a data-track="request-from: {{id}} page footer" href="https://forms.gle/Tv3UcPDVcLygoG1D9" target="_blank" rel="noopener">Request a crossing</a></nav>
   <div class="footer">Estimates only · Not a safety system · Always obey signals & barriers</div>
 </div>
 
@@ -209,6 +218,7 @@
       <a class="pm-item" data-track="home-link: {{id}} menu" href="/"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg><span>Home</span></a>
       <button class="pm-x" id="menuClose" type="button" aria-label="Close menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
+    <a class="pm-item" data-track="about-link: {{id}} menu" href="/about/"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg><span>About</span></a>
     <div class="pm-group" id="menuRecent" hidden></div>
     <button class="pm-item" id="menuFind" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Find closest crossings</span></button>
     <label class="pm-search" for="menuSearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="menuSearch" type="search" autocomplete="off" placeholder="Town, road or postcode" aria-label="Search crossings by town, road or postcode"></label>

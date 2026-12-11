@@ -51,6 +51,7 @@
     <div class="soon-title">Live barrier times coming soon</div>
     <p class="soon-msg">railcrossing.uk doesn't show live barrier times for this crossing yet. Requests help decide which crossings go live next.</p>
     <a class="soon-btn" data-track="request: {{shortName}} ({{place}}) #{{n}} | request-from: {{slug}} page" href="{{requestUrl}}" target="_blank" rel="noopener">Request live times for this crossing</a>
+    <p class="soon-fund">Want it live sooner? <a data-track="gofundme: {{slug}} page" href="https://www.gofundme.com/f/predict-level-crossing-closures-across-britain" target="_blank" rel="noopener">Support the project on GoFundMe</a></p>
   </div>
 
   <section class="section about" aria-labelledby="aboutHdr">
@@ -71,7 +72,7 @@
     <p class="info-text">railcrossing.uk predicts when level crossing barriers will go down and come back up, for every train, including freight. It's free and works on any phone. {{{liveSentence}}}</p>
   </section>
 
-  <nav class="footer-nav" aria-label="Site"><a data-track="home-link: {{slug}} page footer" href="/">Home</a><a href="{{countyUrl}}">{{county}} crossings</a><a data-track="map-link: {{slug}} page footer" href="/map/">Map</a></nav>
+  <nav class="footer-nav" aria-label="Site"><a data-track="home-link: {{slug}} page footer" href="/">Home</a><a data-track="about-link: {{slug}} page footer" href="/about/">About</a><a href="{{countyUrl}}">{{county}} crossings</a><a data-track="map-link: {{slug}} page footer" href="/map/">Map</a></nav>
   <div class="footer">Estimates only · Not a safety system · Always obey signals &amp; barriers</div>
   <div class="footer footer-credit">Crossing list: Network Rail, OGL. Stations: NaPTAN (Department for Transport), OGL. Road and town names © OpenStreetMap contributors.</div>
 </div>
@@ -84,6 +85,7 @@
       <a class="pm-item" data-track="home-link: {{slug}} menu" href="/"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg><span>Home</span></a>
       <button class="pm-x" id="menuClose" type="button" aria-label="Close menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
+    <a class="pm-item" data-track="about-link: {{slug}} menu" href="/about/"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.5h.01"/></svg><span>About</span></a>
     <div class="pm-group" id="menuRecent" hidden></div>
     <button class="pm-item" id="menuFind" type="button"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Find closest crossings</span></button>
     <label class="pm-search" for="menuSearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="menuSearch" type="search" autocomplete="off" placeholder="Town, road or postcode" aria-label="Search crossings by town, road or postcode"></label>

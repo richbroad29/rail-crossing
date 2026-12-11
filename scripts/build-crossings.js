@@ -373,6 +373,21 @@ function inPlace(r) {           // "in Brighton and Hove (East Sussex)" / "in Gw
   return r.local_authority && r.local_authority !== c ? `in ${r.local_authority} (${c})` : `in ${c}`;
 }
 const andList = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+// "How long are level crossing barriers down?" on the homepage (2026-12-11): the measured figures of
+// the first listed live crossing that has them, written the way its own page writes them, so the
+// answer is the app's own data and can't drift from that page.
+function downtimeQa(defs) {
+  const hit = Object.entries(defs).find(([, d]) => d.presentation.listed !== false && d.presentation.figures);
+  let mid = '';
+  if (hit) {
+    const [id, d] = hit, f = d.presentation.figures;
+    mid = ` At <a href="/${esc(id)}/">${esc(d.name)}</a>, 50% of closures last between ${minutesWords(f.downP25Secs)} and ` +
+      `${minutesWords(f.downP75Secs)} minutes, and there are about ${Math.round(f.closuresPerDay / 5) * 5} a day (recorded by this app, ${esc(f.asOf)}).`;
+  }
+  return '        <details class="hp-q"><summary><h3>How long are level crossing barriers down?</h3></summary>\n' +
+    `          <p>It depends on the crossing and how many trains use it.${mid} Crossings watched by a signaller on camera usually stay down longer than automatic half-barrier crossings.</p>\n` +
+    '        </details>\n';
+}
 function homePage(defs, rows, dirText, dirUrl, template, countyList) {
   const crossings = JSON.parse(dirText).crossings;
   const live = Object.entries(defs).filter(([, d]) => d.presentation.listed !== false);
@@ -408,7 +423,7 @@ function homePage(defs, rows, dirText, dirUrl, template, countyList) {
   }, null, 1).replace(/</g, '\\u003c');
   const vals = { description, directoryUrl: dirUrl, liveCount: String(live.length), soonCountText: soonText,
     liveSentence, requestUrl: REQUEST_URL };
-  const raw = { liveList, jsonLd, countyList };
+  const raw = { liveList, jsonLd, countyList, downtimeQa: downtimeQa(defs) };
   return template.replace(/^<!--[\s\S]*?-->\n/, '')
     .replace(/\{\{\{(\w+)\}\}\}/g, (m, k) => { if (!(k in raw)) throw new Error(`home template {{{${k}}}} has no source`); return raw[k]; })
     .replace(/\{\{(\w+)\}\}/g, (m, k) => { if (!(k in vals)) throw new Error(`home template {{${k}}} has no source`); return esc(vals[k]); });
@@ -491,7 +506,7 @@ const ROBOTS = `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`;
 // list. A crossing's page lives at /<slug>/ from its first day, coming soon or live: a launch must
 // never move it, or what search engines have learned about it is lost.
 const SOON_COUNTIES = ['East Sussex', 'West Sussex'];      // the pilot. null = every county
-const RESERVED = new Set(['shared', 'map', 'scripts', 'docs', 'crossings', 'backend', 'map-service', 'analysis-data', 'observe']);
+const RESERVED = new Set(['shared', 'map', 'scripts', 'docs', 'crossings', 'backend', 'map-service', 'analysis-data', 'observe', 'about']);
 const slugify = s => String(s).toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '')
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 // Every crossing's slug, over the WHOLE list (so it never depends on which counties have pages):
@@ -658,6 +673,27 @@ function countyListHtml(counts) {
     `</div>\n    </section>`;
 }
 
+// ---- /about/ (2026-12-11) ---------------------------------------------------------------
+// Why the site exists, how it works and who runs it: the reasons and sources kept off the homepage,
+// which is for finding your crossing. Fixed copy in the template; only the shared values come from here.
+function aboutPage(template) {
+  const url = `${SITE}/about/`;
+  const pageTitle = 'About railcrossing.uk: why it exists and how it works';
+  const description = 'Why railcrossing.uk predicts level crossing closures: how long barriers split local streets, ' +
+    'how the predictions work, who runs it and how to help.';
+  const jsonLdText = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'AboutPage', '@id': url, url, name: pageTitle, description, isPartOf: { '@id': WEBSITE_ID },
+        about: { '@id': ORG_ID } },
+      websiteLd(),
+      organizationLd(),
+      breadcrumbLd([['Home', `${SITE}/`], ['About', url]])
+    ]
+  }, null, 1).replace(/</g, '\\u003c');
+  return fill(template, { pageTitle, description, url, requestUrl: REQUEST_URL }, { jsonLd: jsonLdText });
+}
+
 // ---- main ------------------------------------------------------------------------------
 const defs = loadDefinitions();
 for (const [id, d] of Object.entries(defs)) check(id, d);
@@ -704,6 +740,7 @@ const liveSentence = listedLive.length
 for (const e of DIR) if (e.pg) writes[`${e.pg}/index.html`] = soonPage(e, LIST[e.n], DIR, rows, liveSentence, soonTemplate);
 for (const c of Object.keys(COUNTY_PAGES))
   writes[`crossings/${slugify(c)}/index.html`] = countyPage(c, DIR.filter(e => e.county === c), countyTemplate);
+writes['about/index.html'] = aboutPage(withTheme(fs.readFileSync(path.join(__dirname, 'templates', 'about-page.html'), 'utf8')));
 writes['manifest.webmanifest'] = HOME_MANIFEST;
 writes['robots.txt'] = ROBOTS;
 
@@ -713,7 +750,7 @@ for (const k of Object.keys(writes)) if (k.endsWith('.html')) writes[k] = stamp(
 
 // The sitemap last, once each page's final text is known: its dates say which pages changed.
 const differs = rel => { const full = path.join(ROOT, rel); return !fs.existsSync(full) || fs.readFileSync(full, 'utf8') !== writes[rel]; };
-const sitemapPages = [['index.html', `${SITE}/`]]
+const sitemapPages = [['index.html', `${SITE}/`], ['about/index.html', `${SITE}/about/`]]
   .concat(listedLive.map(([id]) => [`${id}/index.html`, `${SITE}/${id}/`]))
   .concat(DIR.filter(e => e.pg).map(e => [`${e.pg}/index.html`, `${SITE}/${e.pg}/`]))
   .concat(Object.keys(COUNTY_PAGES).sort().map(c => [`crossings/${slugify(c)}/index.html`, `${SITE}${COUNTY_PAGES[c].path}`]));

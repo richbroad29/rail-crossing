@@ -21,6 +21,7 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
     });
   }
+  var GOFUNDME = 'https://www.gofundme.com/f/predict-level-crossing-closures-across-britain';
   // A postcode searched for: a dark pin, so it is never mistaken for the blue you-are-here dot.
   var PLACE_PIN = '<svg class="pin-place" viewBox="0 0 22 30" aria-hidden="true"><path d="M11 0C4.9 0 0 4.9 0 11c0 8.2 11 19 11 19s11-10.8 11-19C22 4.9 17.1 0 11 0z" fill="currentColor"/><circle class="dot" cx="11" cy="11" r="4"/></svg>';
   var ICON = {
@@ -409,7 +410,9 @@
         '<b>' + esc(c.name) + '</b><span class="s">' + esc(F.place(c)) + ' · ' + esc(c.county) + '</span></div>' +
         '<button class="hp-x" type="button" data-unsel aria-label="Close">' + ICON.close + '</button></div>' +
         '<p>Not live yet. Ask for it: requests help decide which crossings go live first.</p>' +
-        '<a class="hp-btn hp-btn-primary hp-btn-wide" href="' + esc(F.requestUrl(c)) + '" target="_blank" rel="noopener"' + tapTrack(c, 'map') + '>Request this crossing</a>';
+        '<a class="hp-btn hp-btn-primary hp-btn-wide" href="' + esc(F.requestUrl(c)) + '" target="_blank" rel="noopener"' + tapTrack(c, 'map') + '>Request this crossing</a>' +
+        // 2026-12-11: the request is the moment people care most, and GoFundMe had no taps in 28 days
+        '<p class="hp-place-fund">Want it live sooner? <a href="' + GOFUNDME + '" target="_blank" rel="noopener" data-track="gofundme: map card">Support the project on GoFundMe</a></p>';
       placeCard.hidden = false;
       map.panTo([c.lon, c.lat]);
     }

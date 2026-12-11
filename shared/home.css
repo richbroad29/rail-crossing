@@ -39,24 +39,22 @@ button{font-family:inherit}
 .hp-nearbtn{height:44px;padding:0 14px 0 12px;border-radius:8px;border:1px solid var(--rc-hero-line);background:transparent;color:var(--rc-on-hero);font-size:14px;font-weight:650;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
 .hp-nearbtn:active{background:var(--rc-hero-press)}
 .hp-nearbtn svg{color:var(--rc-on-hero)}
-/* Add as app = the map's top-right corner: level with "Show nearby crossings" on a phone, with the
-   search bar on a wide screen. Under the float, so an open dropdown covers it. */
+/* Add as app: the button in the text under the map (it left the map's corner on 2026-12-11, so the
+   first screen asks for one thing: find your crossing). */
 .add-app-btn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;border:0;background:var(--accent);color:var(--rc-on-accent);font-weight:650;cursor:pointer}
 .add-app-btn:active{background:var(--accent-d)}
 .add-app-btn.hidden{display:none}
-.hp-app{position:absolute;z-index:4;top:12px;right:max(12px,env(safe-area-inset-right,0px));height:34px;border-radius:17px;padding:0 14px 0 11px;font-size:12px;box-shadow:var(--rc-shadow-app)}
 /* Expand map / Close map, the map's top-left corner (2026-11-25). On the page one finger and the wheel
    scroll past the map; full screen, the same map is fixed over everything and one finger moves it. */
 .hp-expand{position:absolute;z-index:4;top:12px;left:max(12px,env(safe-area-inset-left,0px));height:34px;padding:0 13px 0 10px;border:1px solid var(--rc-line);border-radius:17px;background:var(--panel);color:var(--fg);font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px;cursor:pointer;box-shadow:var(--rc-shadow-app);-webkit-tap-highlight-color:transparent}
 .hp-expand:active{background:var(--rc-press)}
 .hp-mapwrap.is-full{position:fixed;inset:0;height:auto;z-index:45}
 .hp-mapwrap.is-full .hp-expand{top:14px;height:40px;border-radius:20px;padding:0 16px 0 12px;font-size:14px;background:var(--accent);border-color:var(--accent);color:var(--rc-on-accent)}
-.hp-mapwrap.is-full .hp-app{display:none}
 html.hp-map-full,html.hp-map-full body{overflow:hidden}
 /* The map library's "Use two fingers…" / "Use ⌘ + scroll…" hint, in the site's type and colours */
 .hp-map .maplibregl-cooperative-gesture-screen{background:var(--rc-scrim);font-family:var(--font);font-size:20px;font-weight:800;letter-spacing:-.3px;line-height:1.25;text-align:center;padding:24px}
-/* + and − (mouse and trackpad only), under Add as app */
-.hp-map .maplibregl-ctrl-top-right{top:46px}
+/* + and − (mouse and trackpad only), in the top-right corner, level with Expand map */
+.hp-map .maplibregl-ctrl-top-right{top:2px}
 .hp-map .maplibregl-ctrl-group{border-radius:10px;border:1px solid var(--rc-line);box-shadow:var(--rc-shadow-app);overflow:hidden}
 .hp-map .maplibregl-ctrl-group button{width:40px;height:40px}
 .hp-app-inline{align-self:flex-start;height:40px;border-radius:20px;padding:0 16px 0 13px;font-size:14px}
@@ -76,6 +74,8 @@ html.hp-map-full,html.hp-map-full body{overflow:hidden}
 .hp-place b{font-size:17px;font-style:italic;color:var(--rc-text-2)}
 .hp-place span.s{font-size:13px;color:var(--dim);font-style:italic}
 .hp-place p{font-size:13px;color:var(--dim)}
+.hp-place .hp-place-fund{text-align:center}
+.hp-place .hp-place-fund a{color:var(--rc-link)}
 .hp-x{width:36px;height:36px;border:0;border-radius:9px;background:transparent;color:var(--dim);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
 .pin-place{display:block;width:22px;height:30px;color:var(--rc-pin-place);filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
 .pin-place .dot{fill:var(--rc-panel)}
@@ -101,8 +101,19 @@ html.hp-map-full,html.hp-map-full body{overflow:hidden}
 .hp-copy{display:flex;flex-direction:column;gap:14px;font-size:15px;line-height:1.6;color:var(--rc-text-2)}
 .hp-copy p{max-width:62ch}
 .hp-copy a{color:var(--rc-link)}
-.hp-qa{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
-.hp-qa h2{font-size:16px;line-height:1.35;color:var(--fg);margin-top:14px}
+.hp-qa{display:flex;flex-direction:column;border-top:1px solid var(--line);padding-top:18px}
+.hp-qa .hp-h2{margin-bottom:4px}
+/* Common questions (2026-12-11): native <details>, so every answer stays in the HTML for search
+   engines and answer engines, find-in-page opens a closed one, and no script is needed. The
+   question is a heading inside the summary. The marker is the site's text chevron, turned. */
+.hp-q{border-bottom:1px solid var(--line)}
+.hp-q summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:12px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.hp-q summary::-webkit-details-marker{display:none}
+.hp-q summary h3{font-size:16px;line-height:1.35;font-weight:650;color:var(--fg)}
+.hp-q summary::after{content:'›';flex-shrink:0;width:20px;text-align:center;font-size:22px;line-height:1;color:var(--dim);transform:rotate(90deg);transition:transform .2s ease}
+.hp-q[open] summary::after{transform:rotate(-90deg)}
+.hp-q summary:active{background:var(--rc-press)}
+.hp-q p{padding:0 2px 16px}
 .hp-request{display:flex;flex-direction:column;gap:8px;align-items:flex-start;border-top:1px solid var(--line);padding-top:18px}
 .hp-request p{font-size:13px;color:var(--dim)}
 .hp-btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--raise);color:var(--fg);font-size:15px;font-weight:650;cursor:pointer;text-decoration:none}
@@ -119,4 +130,4 @@ html.hp-map-full,html.hp-map-full body{overflow:hidden}
 .hp-modal-box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:12px;font-size:14px;line-height:1.5;color:var(--rc-text-2)}
 .hp-modal-box h2{font-size:17px;color:var(--fg)}
 .hp-modal-box ol{padding-left:20px;display:flex;flex-direction:column;gap:6px}
-@media (prefers-reduced-motion:reduce){.hp-place{animation:none}}
+@media (prefers-reduced-motion:reduce){.hp-place{animation:none}.hp-q summary::after{transition:none}}

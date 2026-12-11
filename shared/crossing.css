@@ -89,6 +89,14 @@ h1.hdr-title{margin:6px 0 0}
 .refresh-btn.refresh-done{color:var(--rc-ok-line)}
 .empty{text-align:center;color:var(--rc-faint);font-size:14px;padding:16px}
 .info-text{font-size:14px;color:var(--rc-dim);line-height:1.5}
+/* paragraphs and lists inside it (How it works, /about/: 2026-12-11) */
+.info-text p+p,.info-text p+ol,.info-text p+ul,.info-text ol+p,.info-text ul+p{margin-top:8px}
+.info-text ol,.info-text ul{padding-left:20px;margin-top:6px;display:flex;flex-direction:column;gap:4px}
+.info-text b{color:var(--rc-text-2);font-weight:650}
+/* /about/ is reading copy, so body text takes the body-copy colour and size, as the homepage copy does */
+.about-page .info-text{font-size:15px;line-height:1.6;color:var(--rc-text-2)}
+.about-page .about-sources{font-size:13px;color:var(--rc-dim);padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.about-actions{margin:12px 0}
 .error{background:var(--rc-closed-soft);border-radius:10px;padding:12px;font-size:14px;color:var(--rc-on-closed-soft);margin-bottom:16px}
 .footer{text-align:center;font-size:12px;color:var(--rc-fainter);padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
 .hidden{display:none}
@@ -177,6 +185,8 @@ a,button{touch-action:manipulation}
 .soon-msg{font-size:14px;color:var(--rc-dim);line-height:1.5;margin:6px 0 14px}
 .soon-btn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 14px;border-radius:10px;background:var(--rc-accent);color:var(--rc-on-accent);font-size:15px;font-weight:650;text-align:center;text-decoration:none}
 .soon-btn:active{background:var(--rc-accent-press)}
+.soon-fund{font-size:13px;color:var(--rc-dim);text-align:center;margin-top:10px}
+.soon-fund a{color:var(--rc-link)}
 .near-list .pm-row,.county-list .pm-row{padding:8px 4px;min-height:46px}
 .county-town{font-size:15px;font-weight:800;letter-spacing:-.2px;color:var(--rc-text);margin:16px 4px 2px}
 .county-town:first-child{margin-top:2px}

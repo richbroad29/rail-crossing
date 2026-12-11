@@ -2,6 +2,9 @@
   TEMPLATE for the homepage. scripts/build-crossings.js fills the {{...}} values (HTML-escaped) and
   {{{...}}} blocks (already HTML) and writes /index.html. Edit THIS file, never index.html.
   Decisions: burger-menu map tickets 05 (layout), 08 (loading), 11 (copy), 06 (search).
+  2026-12-11 (Rich): heading "See when your level crossing is closed", one action in the first screen
+  (Add as app left the map), and Common questions as <details>, ordered by what visitors do.
+  The why-it-exists material lives on /about/ (about-page.html), not here.
   Text first, map second: everything a search engine or a slow phone needs is plain HTML here;
   shared/home.js adds search, Nearby and the map (loading MapLibre itself, after the text).
 -->
@@ -47,7 +50,7 @@
       <div class="top-bar">
         <a class="brand" href="/" aria-current="page"><img src="shared/icon.svg" alt="" width="28" height="28">railcrossing.uk</a>
       </div>
-      <h1 class="hp-h1">Find level crossings near you <span class="hp-h1-sub">and know when the barriers will come down</span></h1>
+      <h1 class="hp-h1">See when your level crossing is closed <span class="hp-h1-sub">Live barrier times at your crossing</span></h1>
       <div class="hp-search" id="hpSearch">
         <label class="hp-sbox" for="hpQ"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="hpQ" type="search" autocomplete="off" enterkeyhint="search" placeholder="Town, road or postcode" aria-label="Search crossings by town, road or postcode" aria-controls="hpDD"><button class="hp-clear" id="hpClear" type="button" aria-label="Clear search" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></label>
         <div class="hp-dd" id="hpDD" hidden></div>
@@ -60,7 +63,6 @@
     <div id="map" class="hp-map" role="region" aria-label="Map of road level crossings in Great Britain"></div>
     <div class="hp-mapstatus" id="mapStatus">Loading map…</div>
     <button class="hp-expand" id="mapExpand" type="button" aria-controls="map"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>Expand map</button>
-    <button class="add-app-btn hidden hp-app js-add-app" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg>Add as app</button>
     <div class="hp-legend"><span>Live ({{liveCount}}): <i class="lg-open"></i>Open <i class="lg-closed"></i>Closed</span><span><i class="lg-soon"></i>Coming soon ({{soonCountText}})</span><span id="lgNone" hidden><i class="lg-none"></i>No live data</span></div>
     <div id="placeCard" class="hp-place" hidden></div>
   </div>
@@ -78,35 +80,43 @@
       <button class="add-app-btn hidden hp-app-inline js-add-app" type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg>Add as app</button>
 
       <div class="hp-qa">
-        <h2>What is railcrossing.uk?</h2>
-        <p>A free website that predicts when level crossing barriers will be down, so you can avoid waiting or plan a different route.</p>
-
-        <h2>How does it know when the barriers will close?</h2>
-        <p>It combines the train timetable, live running times from National Rail, and Network Rail's signalling data, which shows where each train is on the line. Predictions firm up as a train gets closer: from the timetable hours ahead, live times in the last two hours, then the signalling in the final few minutes.</p>
-
-        <h2>Does it include freight trains?</h2>
-        <p>Yes. Freight and empty trains aren't on station departure boards, but they still close the barriers, so they come from the timetable and are confirmed by the signalling when they're seen. Some freight trains only run when needed; those are marked "may not run" until one is seen.</p>
-
-        <h2>How accurate is it?</h2>
-        <p>The times are estimates: least certain hours ahead, most accurate in the last few minutes. If a train is held at a signal the barriers can stay down longer, and the app shows "held" rather than guessing.</p>
-
-        <h2>Which crossings are covered?</h2>
-        <p>{{liveSentence}} Every other road level crossing in Great Britain, {{soonCountText}} more, is on the map as coming soon.</p>
-
-        <h2>Can I request my crossing?</h2>
-        <p>Yes. Tap its grey dot on the map, or <a data-track="request-from: homepage FAQ" href="{{requestUrl}}" target="_blank" rel="noopener">request a crossing here</a>. Crossings with the most requests, and those where the railway publishes barrier data, are the quickest to add.</p>
-
-        <h2>Is this an official Network Rail service?</h2>
-        <p>No. railcrossing.uk is independent. It uses open data from Network Rail and National Rail, but neither runs or checks it.</p>
-
-        <h2>Is it safe to rely on?</h2>
-        <p>No. It's for planning your journey, not for safety: always obey the lights and barriers at the crossing.</p>
-
-        <h2>Is it free?</h2>
-        <p>Yes: no ads and no sign-up. If you want to contribute to the development of the project, you can contribute via our <a data-track="gofundme: homepage FAQ" href="https://www.gofundme.com/f/predict-level-crossing-closures-across-britain" target="_blank" rel="noopener">GoFundMe here</a>.</p>
-
-        <h2>Can I add it as an app?</h2>
-        <p>Not yet, but you can do something just as good by adding it to your home screen: tap "Add as app" at the top of the map, or on iPhone use Share → Add to Home Screen.</p>
+        <h2 class="hp-h2">Common questions</h2>
+        <details class="hp-q"><summary><h3>Which level crossings are live?</h3></summary>
+          <p>{{liveSentence}} Every other road level crossing in Great Britain, {{soonCountText}} more, is on the map as coming soon.</p>
+        </details>
+        <details class="hp-q"><summary><h3>How do I get my crossing added?</h3></summary>
+          <p>Request it: tap its grey dot on the map, or <a data-track="request-from: homepage FAQ" href="{{requestUrl}}" target="_blank" rel="noopener">request a crossing here</a>. Crossings with the most requests, and those where the railway publishes barrier data, are the quickest to add. Donations on <a data-track="gofundme: homepage FAQ" href="https://www.gofundme.com/f/predict-level-crossing-closures-across-britain" target="_blank" rel="noopener">GoFundMe</a> pay for the sensors that let more crossings go live.</p>
+        </details>
+        <details class="hp-q"><summary><h3>How accurate is it?</h3></summary>
+          <p>The times are estimates: least certain hours ahead, most accurate in the last few minutes. If a train is held at a signal the barriers can stay down longer, and the app shows "held" rather than guessing.</p>
+        </details>
+        <details class="hp-q"><summary><h3>Is it free?</h3></summary>
+          <p>Yes: no ads and no sign-up. If you'd like to help, you can <a data-track="gofundme: homepage FAQ" href="https://www.gofundme.com/f/predict-level-crossing-closures-across-britain" target="_blank" rel="noopener">support the project on GoFundMe</a>.</p>
+        </details>
+        <details class="hp-q"><summary><h3>What is railcrossing.uk?</h3></summary>
+          <p>A free website that predicts when level crossing barriers will be down, so you can avoid waiting or plan a different route.</p>
+        </details>
+        <details class="hp-q"><summary><h3>How does it know when the barriers will close?</h3></summary>
+          <p>It combines the train timetable, live running times from National Rail, and Network Rail's signalling data, which shows where each train is on the line. Predictions firm up as a train gets closer: from the timetable hours ahead, live times in the last two hours, then the signalling in the final few minutes.</p>
+        </details>
+        <details class="hp-q"><summary><h3>Does it include freight trains?</h3></summary>
+          <p>Yes. Freight and empty trains aren't on station departure boards, but they still close the barriers, so they come from the timetable and are confirmed by the signalling when they're seen. Some freight trains only run when needed; those are marked "may not run" until one is seen.</p>
+        </details>
+{{{downtimeQa}}}        <details class="hp-q"><summary><h3>Why do the barriers come down so long before the train?</h3></summary>
+          <p>At crossings watched on camera, the signaller lowers the barriers and checks the crossing is clear before the train can be given a green signal. Trains need a long distance to stop, so this has to happen well before the train arrives. If a second train is due soon, the barriers stay down rather than lifting for a few seconds.</p>
+        </details>
+        <details class="hp-q"><summary><h3>Is this an official Network Rail service?</h3></summary>
+          <p>No. railcrossing.uk is independent. It uses open data from Network Rail and National Rail, but neither runs or checks it.</p>
+        </details>
+        <details class="hp-q"><summary><h3>Is it safe to rely on?</h3></summary>
+          <p>No. It's for planning your journey, not for safety: always obey the lights and barriers at the crossing.</p>
+        </details>
+        <details class="hp-q"><summary><h3>Can I add it as an app?</h3></summary>
+          <p>Not yet, but you can do something just as good by adding it to your home screen: tap "Add as app" above, or on iPhone use Share → Add to Home Screen.</p>
+        </details>
+        <details class="hp-q"><summary><h3>Who runs railcrossing.uk?</h3></summary>
+          <p>Rich, who lives in Hove and built it after too many waits at the Boundary Road crossing in Portslade. <a data-track="about-link: homepage FAQ" href="/about/">Why it exists and how it works</a>.</p>
+        </details>
       </div>
 
       <div class="hp-request">
@@ -117,7 +127,7 @@
   </main>
 
   <footer class="hp-foot">
-    <a href="/">Home</a><a data-track="map-link: homepage footer" href="/map/">Map</a><a data-track="request-from: homepage footer" href="{{requestUrl}}" target="_blank" rel="noopener">Request a crossing</a><a data-track="gofundme: homepage footer" href="https://www.gofundme.com/f/predict-level-crossing-closures-across-britain" target="_blank" rel="noopener">Support on GoFundMe</a>
+    <a href="/">Home</a><a data-track="about-link: homepage footer" href="/about/">About</a><a data-track="map-link: homepage footer" href="/map/">Map</a><a data-track="request-from: homepage footer" href="{{requestUrl}}" target="_blank" rel="noopener">Request a crossing</a><a data-track="gofundme: homepage footer" href="https://www.gofundme.com/f/predict-level-crossing-closures-across-britain" target="_blank" rel="noopener">Support on GoFundMe</a>
     <small>Estimates only · Not a safety system · Always obey signals &amp; barriers</small>
     <small>Crossing list: Network Rail, Open Government Licence. Road and town names © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>; the <a href="shared/directory.json">crossing list</a> is offered under the ODbL. Contains OS data © Crown copyright and database right 2026. Built-up areas: Office for National Statistics; © Crown copyright, National Records of Scotland.</small>
   </footer>

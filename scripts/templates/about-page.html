@@ -1,0 +1,126 @@
+<!--
+  TEMPLATE for /about/ (2026-12-11): why railcrossing.uk exists, how it works and who runs it. The
+  homepage stays a page for finding your crossing; this is where the reasons and the sources live.
+  Written by scripts/build-crossings.js, which fills {{...}} (escaped) and {{{...}}} (HTML). Edit
+  THIS file, never about/index.html. Every external figure here was checked against its source on
+  9 Dec 2026; the Portslade figures are the app's own record and carry their dates.
+-->
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="generator" content="scripts/build-crossings.js">
+<meta name="theme-color" content="{{themeColor}}">
+<link rel="apple-touch-icon" href="../shared/icon-180.png">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" type="image/svg+xml" href="../shared/icon.svg">
+<title>{{pageTitle}}</title>
+<meta name="description" content="{{description}}">
+<link rel="canonical" href="{{url}}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="railcrossing.uk">
+<meta property="og:title" content="{{pageTitle}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:url" content="{{url}}">
+<meta property="og:image" content="https://railcrossing.uk/shared/icon-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="../shared/theme.css">
+<link rel="stylesheet" href="../shared/crossing.css">
+<link rel="stylesheet" href="../shared/menu.css">
+<script type="application/ld+json">
+{{{jsonLd}}}
+</script>
+</head>
+<body class="about-page">
+<header class="top">
+  <div class="top-in">
+    <div class="top-bar">
+      <a class="brand" data-track="home-link: about header" href="/"><img src="../shared/icon.svg" alt="" width="28" height="28">railcrossing.uk</a>
+    </div>
+    <h1 class="hdr-title">About railcrossing.uk</h1>
+    <div class="hdr-road">Why it exists, how it works and who runs it</div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <section class="section" aria-labelledby="whyHdr">
+    <h2 class="about-hdr" id="whyHdr">Why it exists</h2>
+    <div class="info-text">
+      <p>railcrossing.uk shows when the barriers at a level crossing will come down and go up again, for every train. It exists because level crossings shape the streets around them, and there are no official figures for how long the barriers are down.</p>
+      <p>Level crossings split the street in two each time the barriers come down, and many sit on busy local roads and shopping streets. <a href="https://www.networkrail.co.uk/wp-content/uploads/2020/03/Enhancing-Level-Crossing-Safety-2019-2029.pdf" target="_blank" rel="noopener">Network Rail says</a> more than 3.5 million vehicles and 600,000 people on foot or by bike use its level crossings every day. While the barriers are down, traffic queues, buses wait, and so does everyone walking to the shops.</p>
+      <p>The closures add up. At <a href="/portslade/">Portslade Level Crossing</a>, in the middle of the Boundary Road shopping street, the barriers come down about 165 times a day: around 8 hours in total, including more than 5 hours between 7am and 7pm. (Recorded by this app, 15 October to 11 November 2026.)</p>
+      <p><a href="https://www.orr.gov.uk/level-crossings/2-our-view-risk" target="_blank" rel="noopener">The rail regulator says</a> barrier down-time "can affect traffic flow and influence user behaviour, with potential safety and economic consequences". Yet there are no official statistics on it: in 2025 the Department for Transport <a href="https://questions-statements.parliament.uk/written-questions/detail/2025-11-20/93226" target="_blank" rel="noopener">told Parliament</a> it has no performance measure for level crossing down-time and no plans to publish figures.</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="helpsHdr">
+    <h2 class="about-hdr" id="helpsHdr">Why knowing helps</h2>
+    <div class="info-text">
+      <p>Uncertainty is a cost in its own right. The Department for Transport <a href="https://www.gov.uk/government/publications/tag-unit-a1-3-user-and-provider-impacts" target="_blank" rel="noopener">counts variation in journey times that people can't predict</a> as a cost on top of the delay itself. A closure you can see coming lets you:</p>
+      <ul>
+        <li>time a trip so you arrive as the barriers go up</li>
+        <li>choose another route before you join the queue</li>
+        <li>switch off your engine, knowing how long the wait will be</li>
+        <li>walk or cycle the last stretch instead of sitting in traffic</li>
+      </ul>
+      <p>The barriers will still come down. The aim is a crossing people can plan around, not one they avoid.</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="howHdr">
+    <h2 class="about-hdr" id="howHdr">How it works</h2>
+    <div class="info-text">
+      <p>Each prediction comes from three kinds of railway data, and it sharpens as a train gets closer:</p>
+      <ol>
+        <li><b>Hours ahead: the timetable.</b> Every train booked to pass, including freight and empty trains that never appear on station departure boards.</li>
+        <li><b>In the last two hours: live running times.</b> National Rail's real-time estimates show whether a train is running early or late.</li>
+        <li><b>In the final few minutes: the signalling.</b> Network Rail's signalling data shows where each train is on the line. That tells us when it's close enough for the barriers to come down, and when it has cleared the crossing so they can go back up.</li>
+      </ol>
+      <p>If a train is held at a red signal, the barriers can stay down for longer. The page then says "train held" and shows the least time left, rather than a countdown that might be wrong.</p>
+      <p>Some railway signalling reports when the barriers go up and down, but most crossings have no barrier data in any public feed. To predict those accurately, the plan is small sensors, hosted by local businesses with their permission, that notice when the barriers close and open, and nothing else.</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="whoHdr">
+    <h2 class="about-hdr" id="whoHdr">Who runs it</h2>
+    <div class="info-text">
+      <p>Rich, who lives in Hove. He built railcrossing.uk after too many waits at the Boundary Road crossing in Portslade, and has checked its predictions against barrier times logged at the roadside.</p>
+      <p>It is independent. It uses open data from Network Rail and National Rail, but neither runs or checks it. It is free, with no ads and no sign-up.</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="joinHdr">
+    <h2 class="about-hdr" id="joinHdr">How you can help</h2>
+    <div class="info-text">
+      <p>Ask for your crossing: requests decide which crossings go live next. Donations on GoFundMe pay for the sensors that let more crossings go live.</p>
+    </div>
+    <div class="setup-row about-actions">
+      <a class="setup-btn" data-track="request-from: about page" href="{{requestUrl}}" target="_blank" rel="noopener" style="text-decoration:none">Request your local crossing</a>
+      <a class="setup-btn coffee-btn" data-track="gofundme: about page" href="https://www.gofundme.com/f/predict-level-crossing-closures-across-britain" target="_blank" rel="noopener" style="text-decoration:none">Support on GoFundMe</a>
+    </div>
+    <div class="info-text">
+      <p>Run a business next to a level crossing? If you'd be willing to host a sensor, or to show live barrier times to your customers, <a data-track="feedback-form: about page" href="https://forms.gle/MvEes4H9pqSVyKpS8" target="_blank" rel="noopener">get in touch</a>.</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="srcHdr">
+    <h2 class="about-hdr" id="srcHdr">Sources</h2>
+    <ul class="info-text about-sources">
+      <li>Network Rail, <a href="https://www.networkrail.co.uk/wp-content/uploads/2020/03/Enhancing-Level-Crossing-Safety-2019-2029.pdf" target="_blank" rel="noopener">Enhancing Level Crossing Safety 2019–2029</a>, page 13.</li>
+      <li>Office of Rail and Road, <a href="https://www.orr.gov.uk/level-crossings/2-our-view-risk" target="_blank" rel="noopener">Level crossings: our view of the risk</a>, 2026.</li>
+      <li>UK Parliament, <a href="https://questions-statements.parliament.uk/written-questions/detail/2025-11-20/93226" target="_blank" rel="noopener">written answer 93226</a>, Department for Transport, 28 November 2025.</li>
+      <li>Department for Transport, <a href="https://www.gov.uk/government/publications/tag-unit-a1-3-user-and-provider-impacts" target="_blank" rel="noopener">TAG unit A1.3: user and provider impacts</a>, May 2026, section 6.</li>
+      <li>Portslade figures: railcrossing.uk's own record of its predicted closures, 15 October to 11 November 2026.</li>
+    </ul>
+  </section>
+
+  <nav class="footer-nav" aria-label="Site"><a data-track="home-link: about footer" href="/">Home</a><a data-track="map-link: about footer" href="/map/">Map</a><a data-track="request-from: about footer" href="{{requestUrl}}" target="_blank" rel="noopener">Request a crossing</a></nav>
+  <div class="footer">Estimates only · Not a safety system · Always obey signals &amp; barriers</div>
+</div>
+<script src="../shared/track.js"></script>
+<script data-goatcounter="https://richbroad29.goatcounter.com/count"
+        async src="//gc.zgo.at/count.js"></script>
+</body>
+</html>
