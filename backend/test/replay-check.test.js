@@ -1,0 +1,84 @@
+'use strict';
+// The replay check's own logic (Yapton ticket 10), without replaying a day (tools/replay/replay-day.js is proved on real
+// days against ticket 07's harness instead; see the ticket):
+//   A. Which days can be replayed: whole in the log copy's manifest for every source the replay reads, else refused with
+//      why; a day whose logs stop early only with --allow-partial, cut where they stop; the day before must have berths.
+//   B. Scoring a made-up day: barrier down / up shares from the per-second records and timelines, as the page shows them
+//      (a time already past = "any moment now"); the launch checks against a reference: not worse -> PASS, worse by more
+//      than one closure a day -> STOP.
+// usage: node test/replay-check.test.js
+const fs = require('fs'), os = require('os'), path = require('path');
+const { checkDays } = require('../tools/replay-check');
+const { barrierDown, barrierUp, launchChecks, page } = require('../tools/replay/score');
+
+let pass = 0, fail = 0;
+function check(label, actual, expected) {
+  const a = JSON.stringify(actual), e = JSON.stringify(expected);
+  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
+  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
+}
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'replay-check-'));
+
+console.log('A. Days');
+{
+  const M = path.join(tmp, 'logs', 'manifest'); fs.mkdirSync(M, { recursive: true });
+  const ok = { status: 'complete', why: null };
+  const man = (d, src, tt = ok) => fs.writeFileSync(path.join(M, `${d}.json`), JSON.stringify({ day: d, sources: src, timetable: tt }));
+  const whole = { 'td-all': ok, barrier: ok, vstp: ok };
+  man('2026-12-01', whole); man('2026-12-02', whole);
+  man('2026-12-03', { ...whole, 'td-all': { status: 'partial', why: 'covers 00:00-22:03 London', last: Date.parse('2026-12-03T22:03:57Z') } });
+  man('2026-12-04', { ...whole, barrier: { status: 'missing' } });
+  man('2026-12-05', { barrier: ok, vstp: ok });                        // no national berth log
+  man('2026-12-06', whole);                                            // the day before has none
+  const r = checkDays(path.join(tmp, 'logs'), ['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-06', '2026-12-09'], false);
+  check('whole days kept', r.ok, ['2026-12-02']);
+  check('the rest refused, each with why', r.refused.map(x => x.replace(/:.*/, '')), ['2026-12-03', '2026-12-04', '2026-12-06', '2026-12-09']);
+  check('why: partial / missing / no warm-up / no manifest', [/covers 00:00-22:03/.test(r.refused[0]), /barrier missing/.test(r.refused[1]), /the day before/.test(r.refused[2]), /no manifest/.test(r.refused[3])], [true, true, true, true]);
+  const p = checkDays(path.join(tmp, 'logs'), ['2026-12-03', '2026-12-04'], true);
+  check('--allow-partial: a day whose logs stop early is cut where they stop; a missing source is still refused', [p.ok, p.stops, p.refused.length], [['2026-12-03'], { '2026-12-03': '22:03:57' }, 1]);
+}
+
+console.log('B. Scoring a made-up day');
+{
+  const day = '2026-12-01', s0 = Date.parse(day + 'T10:00:00Z') / 1000;   // GMT: London = UTC
+  const arm = path.join(tmp, 'arm'); fs.mkdirSync(arm);
+  const real = s => new Date(s * 1000).toISOString().slice(11, 19);
+  // Two real closures: A down at s0+100 (page shows 40 s late, i.e. the barrier came down 40 s BEFORE the time shown,
+  // for its last 60 s; earlier 0 s), B down at s0+400 (shown right). Rows [sec, band, closureErr, shownErr, realDown, ...].
+  const d3 = [];
+  for (let t = s0 + 100 - 120; t < s0 + 100; t++) { const ahead = s0 + 100 - t; d3.push([t, ahead < 60 ? '0-1m' : '1-2m', null, ahead < 60 ? 40 : 0, real(s0 + 100), 'A', null, null]); }
+  for (let t = s0 + 400 - 120; t < s0 + 400; t++) { const ahead = s0 + 400 - t; d3.push([t, ahead < 60 ? '0-1m' : '1-2m', null, 0, real(s0 + 400), 'B', null, null]); }
+  // A shown time already past: 5 s before B's barrier, the page shows a close 20 s ago (frozen) -> "any moment now" = 0
+  d3.push([s0 + 395, '0-1m', null, -25, real(s0 + 400), 'B', null, null]);
+  fs.writeFileSync(path.join(arm, `${day}.d3.json`), JSON.stringify(d3));
+  // Barrier up: A up at s0+200, shown s0+215 throughout (still down? no: up 15 s BEFORE the time shown); B up at s0+500,
+  // shown s0+500. Timeline rows [sec, status, nextClose, nextOpen, [[close, open, flags, trains]]].
+  const tl = []; for (let t = s0; t < s0 + 600; t++) { const c = t < s0 + 200 ? [s0 + 100, s0 + 215, 0, '1A00u/cif'] : [s0 + 400, s0 + 500, 0, '1B00u/cif']; tl.push([t, 'OP', c[0], c[1], [c]]); }
+  const day0 = { day, episodes: 2, eps: [[s0 + 100, s0 + 200, '1A00u@' + (s0 + 150)], [s0 + 400, s0 + 500, '1B00u@' + (s0 + 450)]], timeline: tl,
+    missedTrains: [], missedEps: [], downWhileUpSecs: { early: 0, late: 0 }, notShownSecs: { start: 0, end: 0, notSoonEither: 0 }, soon: { n: 2, s90: 1 }, ship: { mismatch: 0 }, invTicks: 0, unavailMin: 0 };
+  fs.writeFileSync(path.join(arm, `${day}.json`), JSON.stringify(day0));
+  const A = [{ name: 'x', dir: arm }];
+  const down = barrierDown(A, [day]);
+  check('barrier down 0-1 min: early >30 s = A\'s last minute of 121 page-seconds; the past time read as now (-5 s, not -25)', down.bands['0-1m'].x.map(v => Math.round(v * 10) / 10), [49.6, 19.9, 0]);
+  check('... 1-2 min: none early', down.bands['1-2m'].x, [0, 0, 0]);
+  check('... scored on what the server carries (--no-clamp): the frozen past time counts -25', barrierDown(A, [day], { clamp: false }).bands['0-1m'].x.map(v => Math.round(v * 10) / 10), [49.6, 20, 0]);
+  const up = barrierUp(A, [day]);
+  check('barrier up 0-1 min: up >10 s early in A\'s 60 s (at its last second the page already shows B\'s), none still down', up.bands['0-1m'].x.map(v => Math.round(v * 10) / 10), [0, 9.9, 50]);
+  const pg = { x: page(A[0], [day]) };
+  check('full 90 s warning 1 of 2', pg.x.per.full90, 50);
+  const ref = { crossing: 'ref', down: { early30: [50, 0] }, up: { down10: [0, 0] } };
+  const G = launchChecks({ arm: A[0], down, up, pg, fw: { x: { soonTrains: 0, soonSecs: 0 } }, reference: ref });
+  check('launch checks: integrity, every closure, false warnings measured, barrier down not worse, barrier up not worse',
+    G.map(g => g.verdict), ['PASS', 'PASS', 'PASS', 'PASS', 'PASS']);
+  check('one closure a day here is 50 points: 9.6 worse than a reference of 40 is within it', launchChecks({ arm: A[0], down, up, pg, fw: { x: { soonTrains: 0, soonSecs: 0 } }, reference: { ...ref, down: { early30: [40, 0] } } })[3].verdict, 'PASS');
+  // both closures early in their last minute: 100% vs a reference of 0
+  const arm2 = path.join(tmp, 'arm2'); fs.mkdirSync(arm2); fs.copyFileSync(path.join(arm, `${day}.json`), path.join(arm2, `${day}.json`));
+  fs.writeFileSync(path.join(arm2, `${day}.d3.json`), JSON.stringify(d3.map(r => r[1] === '0-1m' ? [...r.slice(0, 3), 40, ...r.slice(4)] : r)));
+  const B2 = [{ name: 'x', dir: arm2 }], down2 = barrierDown(B2, [day]);
+  const G2 = launchChecks({ arm: B2[0], down: down2, up, pg, fw: { x: { soonTrains: 0, soonSecs: 0 } }, reference: { ...ref, down: { early30: [0, 0] } } });
+  check('worse than the reference by more than a closure a day: STOP, bring it to Rich', [down2.bands['0-1m'].x[0], G2[3].verdict], [100, 'STOP: bring it to Rich']);
+}
+
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
