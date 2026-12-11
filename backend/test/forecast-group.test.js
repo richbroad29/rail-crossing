@@ -64,7 +64,7 @@ console.log('B. A split on a timetable fact, or the clock, decides a forecast ou
     [e2.groups.forecastGroupOf(tt('1N17'), 'up', at('09:59:00')).down.group, e2.groups.forecastGroupOf(tt('1N17'), 'up', at('10:25:00')).down.group], ['A', 'B']);
 }
 
-console.log('C. The engine\'s forecast rows say the group');
+console.log('C. The engine\'s forecast rows say the group, and the route and type the page shows');
 {
   const e = engine();
   NOW = at('08:30:00');
@@ -76,6 +76,23 @@ console.log('C. The engine\'s forecast rows say the group');
   const plain = quiet(() => new BerthFirstEngine('yapton', JSON.parse(JSON.stringify(draft)), routes));
   quiet(() => plain.updateScheduleTrains(TT)); quiet(() => plain.timing._recompute());
   check('a crossing without groups: no group on its forecast rows', plain.forecast.filter(f => 'group' in f).length, 0);
+  // what the page's row says of the train (ticket 25, part 6): its route and type, and a freight's "may not run"
+  const f16 = e.forecast.find(f => f.headcode === '1N16');
+  check('a row says its route and type', [f16.origin, f16.destination, f16.trainType, 'runsAsRequired' in f16, 'recentRunRate' in f16],
+    ['BRGHTN', 'SOTON', 'passenger', false, false]);
+  const q = engine();
+  const frt = { ...tt('1N17'), headcode: '6Y84', uid: 'Q6Y84', trainType: 'freight', runsAsRequired: true, recentRunRate: 0.5 };
+  quiet(() => q.updateScheduleTrains([...TT, frt])); quiet(() => q.timing._recompute());
+  const r84 = q.forecast.find(f => f.headcode === '6Y84');
+  check('a freight that runs as required: the row says so, with how often it has run', r84 && [r84.trainType, r84.runsAsRequired, r84.recentRunRate],
+    ['freight', true, 0.5]);
+  // The API: as many as asked for, the earliest by barrier-down time (the page's poll asks ?limit=); all without a limit.
+  e.availability = () => null;
+  const all = quiet(() => e.getApiState()).berthFirst, two = quiet(() => e.getApiState(2)).berthFirst;
+  const byClose = all.forecast.filter(f => f.expectedClose).sort((a, b) => Date.parse(a.expectedClose) - Date.parse(b.expectedClose));
+  check('getApiState(2): the 2 earliest by barrier-down time, and how many there are', [two.forecast.map(f => f.headcode), two.forecastCount],
+    [byClose.slice(0, 2).map(f => f.headcode), byClose.length]);
+  check('getApiState(): every row', all.forecast.length, e.forecast.length);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

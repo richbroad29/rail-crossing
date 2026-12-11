@@ -905,6 +905,9 @@ class BerthFirstEngine {
       headcode: m.headcode || null, uid: m.uid || null, direction: m.direction, source: m.source,
       expectedCrossing: new Date(cross).toISOString(), expectedClose: close ? new Date(close).toISOString() : null,
       state: now.getTime() > due ? 'notYetSeen' : 'forecast', origin: m.origin || null, destination: m.destination || null,
+      // what the page's row says of a freight (shared/closure-card.js typeLabel), as on a closure's trains (ticket 25, part 6)
+      trainType: m.trainType || null, ...(m.runsAsRequired ? { runsAsRequired: true } : {}),
+      ...(typeof m.recentRunRate === 'number' ? { recentRunRate: m.recentRunRate } : {}),
       ...(g ? { group: `${g.type}${g.down ? ` ${g.down.group}` : ''}`, ...(g.down ? { groupHow: g.down.how } : {}) } : {}),
       ...(f ? { timeFrom: f.from, ...(f.from === 'board' ? { boardStation: f.station, boardDeparture: new Date(f.depMs).toISOString(), boardKind: f.depKind } : {}),
         ...(f.min ? { closeMin: true } : {}) } : {})
@@ -970,8 +973,13 @@ class BerthFirstEngine {
       if (sv) this._serveReal(api, sv, now, limit);
       api.liveBarrier = this.barrier.status();
     }
+    // The forecast trains: all of them, or, where the caller asks for a number (the page's poll, ?limit=; the stream,
+    // push.js), that many, the earliest by barrier-down time: a day's timetable is ~270 rows, ~110 KB (ticket 25, part 6).
+    const fc = this.forecast.filter(f => Date.parse(f.expectedCrossing) > now - 10 * 60e3);
+    const closeOf = f => (f.expectedClose ? Date.parse(f.expectedClose) : Infinity);
     api.berthFirst = {
-      forecast: this.forecast.filter(f => Date.parse(f.expectedCrossing) > now - 10 * 60e3),
+      forecast: Number.isFinite(limit) ? fc.slice().sort((a, b) => closeOf(a) - closeOf(b)).slice(0, limit) : fc,
+      forecastCount: fc.filter(f => f.expectedClose).length,   // the rows a page can show (they have a barrier-down time)
       trains: this.view.filter(v => v.state !== 'crossed' && v.state !== 'unconfirmed' && v.state !== 'off').map(v => ({
         id: v.id, label: v.label, headcode: v.headcode, direction: v.dir, state: v.state, berth: v.berth,
         expected: v.expectedMs ? new Date(v.expectedMs).toISOString() : null, linked: !!v.linked, ...(v.timedBy ? { timedBy: v.timedBy } : {}),

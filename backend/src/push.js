@@ -8,7 +8,7 @@
 // one message and the same bytes go to every page watching that crossing.
 //   snapshot  on connect, and every REFRESH_MS: everything the page reads (pageView), and nothing else;
 //   change    the moment any of that changes: only what changed (a closure's changed fields, or the whole closure
-//             when its trains changed; the trains that moved berth; the count; the outage);
+//             when its trains changed; the trains that moved berth; the count; the outage; the forecast trains, whole);
 //   hb        after HEARTBEAT_MS with nothing else sent, so the page knows the line is alive.
 // A check runs after every recompute of the crossing's engine (onChange, where the engine has it) and once a second.
 //
@@ -35,6 +35,11 @@ const TRAIN_FIELDS = ['headcode', 'direction', 'origin', 'destination', 'operato
 // Train fields no page element shows, so not a reason to send: a train's own time (the page shows the closure's) and
 // when it was last seen. They go along whenever their closure is sent, and with every snapshot.
 const TRAIN_UNSHOWN = new Set(['bestTime', 'tdSeenAt']);
+// What the page reads of a forecast train (Yapton ticket 25, part 6; design §6): one the signalling has not seen yet,
+// listed on its own with "around" its barrier-down time (expectedClose), or as "Not yet seen" (state). closeMin: that
+// time is a minimum, moved on with the clock like a closure's. The earliest STREAM_LIMIT, with how many there are.
+const FORECAST_FIELDS = ['direction', 'origin', 'destination', 'trainType', 'runsAsRequired', 'recentRunRate',
+  'expectedClose', 'state', 'closeMin'];
 
 // Absent, null and false are the same to the page (it reads !!x, x || 0, x ? .. : null): leave them out.
 function pick(o, fields) {
@@ -49,8 +54,12 @@ function pageView(api, limit = STREAM_LIMIT) {
     ...pick(c, CLOSURE_FIELDS), trains: (c.trains || []).map(t => pick(t, TRAIN_FIELDS)) }));
   const positions = ((api.berthFirst && api.berthFirst.trains) || []).map(t => pick(t, ['id', 'label', 'direction', 'berth', 'state']));
   const un = api.unavailable ? pick(api.unavailable, ['reason', 'since', 'until', 'message']) : null;
+  const fc = ((api.berthFirst && api.berthFirst.forecast) || []).filter(f => f && f.expectedClose)
+    .sort((x, y) => Date.parse(x.expectedClose) - Date.parse(y.expectedClose));
   return { closures, closureCount: typeof api.closureCount === 'number' ? api.closureCount : closures.length,
-    positions, unavailable: un, ref: Number.isFinite(api.computedAt) ? api.computedAt : null };
+    positions, unavailable: un, forecast: fc.slice(0, limit).map(f => pick(f, FORECAST_FIELDS)),
+    forecastCount: api.berthFirst && Number.isFinite(api.berthFirst.forecastCount) ? api.berthFirst.forecastCount : fc.length,
+    ref: Number.isFinite(api.computedAt) ? api.computedAt : null };
 }
 
 // Does closure c have a confirmed start / a close / an open that moves on with the clock?
@@ -58,13 +67,15 @@ const slidesStart = c => !!c.startMin && !!c.start;
 const slidesClose = c => !!(c.closeMin || c.closePending) && !!c.predictedStart;
 const slidesOpen = c => !!(c.openMin || c.holdingOpen) && !c.openUnknown && !!c.end;
 const later = (iso, ms) => new Date(Date.parse(iso) + ms).toISOString();
+const slidesForecast = f => !!f.closeMin && !!f.expectedClose;
 
 // A view as of `ref`: each time that moves on with the clock moved on from the view's own ref (shared/stream.js does
 // the same on the page with every message).
 function bringUp(view, ref) {
   const d = ref - view.ref;
   if (!d) return view;
-  return { ...view, ref, closures: view.closures.map(c => {
+  return { ...view, ref, forecast: view.forecast.map(f => (slidesForecast(f) ? { ...f, expectedClose: later(f.expectedClose, d) } : f)),
+    closures: view.closures.map(c => {
     if (!slidesStart(c) && !slidesClose(c) && !slidesOpen(c)) return c;
     const o = { ...c };
     if (slidesStart(c)) o.start = later(c.start, d);
@@ -87,6 +98,8 @@ function fieldKey(c, f) {
 const trainsKey = c => JSON.stringify(c.trains.map(t => TRAIN_FIELDS.filter(f => !TRAIN_UNSHOWN.has(f)).map(f => t[f])));
 const closureKey = c => CLOSURE_FIELDS.map(f => fieldKey(c, f)).join('|') + '|' + trainsKey(c);
 const posKey = p => `${p.berth}|${p.state}|${p.label}|${p.direction}`;
+const forecastKey = list => JSON.stringify(list.map(f => FORECAST_FIELDS.map(k => (k === 'expectedClose'
+  ? Math.round(Date.parse(f[k]) / 1000) : f[k]))));
 
 // The change message from `a` (what the pages have, brought up to b's ref) to `b`, or null when nothing the page reads
 // has changed. Closures go by position in the list: a changed one is sent whole when its trains changed, else as its
@@ -115,6 +128,9 @@ function diff(a, b) {
   for (const id of before.keys()) if (!now2.has(id)) gone.push(id);
   if (moved.length) msg.p = moved;
   if (gone.length) msg.gone = gone;
+  // the forecast trains: the whole list (a few rows) whenever any of it changed
+  if (forecastKey(a.forecast) !== forecastKey(b.forecast)) msg.forecast = b.forecast;
+  if (a.forecastCount !== b.forecastCount) msg.fcount = b.forecastCount;
   return Object.keys(msg).length ? msg : null;
 }
 
@@ -129,7 +145,7 @@ function mirror(a, b, msg) {
     for (const f of Object.keys(e)) { if (f === 'i') continue; if (e[f] === null) delete o[f]; else o[f] = y[f]; }
     return o;
   });
-  return { ...b, closures };
+  return { ...b, closures, forecast: msg.forecast ? b.forecast : a.forecast };
 }
 
 function sse(event, data) { return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`; }
@@ -159,7 +175,8 @@ class CrossingStream {
 
   _snapshotMsg(view, now) {
     return { t: now, age: now - view.ref, closures: view.closures,
-      count: view.closureCount, positions: view.positions, unavailable: view.unavailable };
+      count: view.closureCount, positions: view.positions, unavailable: view.unavailable,
+      forecast: view.forecast, fcount: view.forecastCount };
   }
 
   add(res, now = Date.now()) {
