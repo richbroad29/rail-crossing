@@ -60,7 +60,7 @@ console.log('  -- the threshold itself --');
 console.log('\n  -- before the feed has started, the watchdog must stay quiet --');
 {
   listener._setFeedStateForTest({ lastMessageAt: null, feedStartedAt: null,
-    currentClient: null, reconnectPending: false, forcedReconnects: 0 });
+    currentClient: null, forcedReconnects: 0 });
   check('not started: no reconnect is forced', muted(() => listener._checkFeedLiveness(NOW)), false);
   const h = listener.feedHealth(NOW);
   check('not started: health says so', h.started, false);
@@ -71,7 +71,7 @@ console.log('\n  -- before the feed has started, the watchdog must stay quiet --
 console.log('\n  -- a live feed is left alone --');
 {
   listener._setFeedStateForTest({ lastMessageAt: NOW - 30000, feedStartedAt: NOW - 3600000,
-    currentClient: {}, reconnectPending: false, forcedReconnects: 0 });
+    currentClient: {}, forcedReconnects: 0 });
   check('30s since the last message: no reconnect',
     muted(() => listener._checkFeedLiveness(NOW)), false);
   const h = listener.feedHealth(NOW);
@@ -83,11 +83,11 @@ console.log('\n  -- a live feed is left alone --');
 console.log('\n  -- the boundary --');
 {
   listener._setFeedStateForTest({ lastMessageAt: NOW - STALE_MS, feedStartedAt: NOW - 3600000,
-    currentClient: {}, reconnectPending: false, forcedReconnects: 0 });
+    currentClient: {}, forcedReconnects: 0 });
   check('exactly at the threshold: not yet stale',
     muted(() => listener._checkFeedLiveness(NOW)), false);
   listener._setFeedStateForTest({ lastMessageAt: NOW - STALE_MS - 1000, feedStartedAt: NOW - 3600000,
-    currentClient: {}, reconnectPending: false, forcedReconnects: 0 });
+    currentClient: {}, forcedReconnects: 0 });
   check('one second past it: reconnect forced',
     muted(() => listener._checkFeedLiveness(NOW)), true);
 }
@@ -97,7 +97,7 @@ console.log('\n  -- THE 2026-09-22 CASE: silent for days, process healthy --');
   const FOUR_AND_A_HALF_DAYS = 4.5 * 24 * 3600 * 1000;
   listener._setFeedStateForTest({
     lastMessageAt: NOW - FOUR_AND_A_HALF_DAYS, feedStartedAt: NOW - FOUR_AND_A_HALF_DAYS - 3600000,
-    currentClient: {}, reconnectPending: false, forcedReconnects: 0 });
+    currentClient: {}, forcedReconnects: 0 });
   const h = listener.feedHealth(NOW);
   check('health now reports it as stale', h.stale, true);
   check('…with the age that was previously unbounded', h.staleSecs, Math.round(FOUR_AND_A_HALF_DAYS / 1000));
@@ -110,7 +110,7 @@ console.log('\n  -- THE 2026-09-22 CASE: silent for days, process healthy --');
 console.log('\n  -- a forced reconnect must not re-fire every tick while it reconnects --');
 {
   listener._setFeedStateForTest({ lastMessageAt: NOW - STALE_MS - 1000, feedStartedAt: NOW - 3600000,
-    currentClient: {}, reconnectPending: false, forcedReconnects: 0 });
+    currentClient: {}, forcedReconnects: 0 });
   check('first tick forces it', muted(() => listener._checkFeedLiveness(NOW)), true);
   // The clock is reset on firing, so the next tick a minute later sees a fresh feed.
   check('the tick a minute later does not force another',
@@ -126,9 +126,34 @@ console.log('\n  -- a hung reconnect must not be able to wedge the watchdog --')
 {
   // The 2026-09-22 failure mode: something scheduled a reconnect that never completed. If a
   // pending reconnect could block the watchdog, the outage would survive it.
-  listener._setFeedStateForTest({ lastMessageAt: NOW - STALE_MS - 1000, feedStartedAt: NOW - 3600000,
-    currentClient: {}, reconnectPending: true, forcedReconnects: 0 });
-  check('a reconnect already pending does not stop the watchdog',
+  const { STUCK_GRACE_MS, CONNECT_TIMEOUT_MS } = listener._constantsForTest;
+  const silent = { lastMessageAt: NOW - STALE_MS - 1000, feedStartedAt: NOW - 3600000, currentClient: null, forcedReconnects: 0 };
+  listener._setFeedStateForTest({ ...silent, retryDueAt: NOW - STUCK_GRACE_MS - 1000 });
+  check('a retry that never ran (overdue past the grace) is replaced',
+    muted(() => listener._checkFeedLiveness(NOW)), true);
+  listener._setFeedStateForTest({ ...silent, attemptStartedAt: NOW - CONNECT_TIMEOUT_MS - STUCK_GRACE_MS - 1000 });
+  check('an attempt that never answered (past its timeout and the grace) is replaced',
+    muted(() => listener._checkFeedLiveness(NOW)), true);
+  listener._setFeedStateForTest({ ...silent, currentClient: {}, retryDueAt: NOW + 30000 });
+  check('connected but silent is forced whatever else is pending',
+    muted(() => listener._checkFeedLiveness(NOW)), true);
+}
+
+console.log('\n  -- 9-11 Dec 2026: a reconnect under way and on time is left alone --');
+{
+  // Refused for 32 h. The watchdog used to start a reconnect beside the retry already waiting, one
+  // more loop every 5 minutes, and when the broker came back two connected: every message twice.
+  // The whole outage is replayed in test/feed-retry.test.js; these are its rules.
+  const silent = { lastMessageAt: NOW - STALE_MS - 1000, feedStartedAt: NOW - 3600000, currentClient: null, forcedReconnects: 0 };
+  listener._setFeedStateForTest({ ...silent, retryDueAt: NOW + 30000 });
+  check('a retry waiting (due in 30 s): no second one is started',
+    muted(() => listener._checkFeedLiveness(NOW)), false);
+  check('…and it is not counted as forced', listener.feedHealth(NOW).forcedReconnects, 0);
+  listener._setFeedStateForTest({ ...silent, attemptStartedAt: NOW - 5000 });
+  check('an attempt in flight (5 s old): no second one is started',
+    muted(() => listener._checkFeedLiveness(NOW)), false);
+  listener._setFeedStateForTest({ ...silent });
+  check('disconnected with nothing under way: the watchdog starts one',
     muted(() => listener._checkFeedLiveness(NOW)), true);
 }
 
@@ -136,7 +161,7 @@ console.log('\n  -- the watchdog actually asks for a reconnect --');
 {
   const before = attempts.length;
   listener._setFeedStateForTest({ lastMessageAt: NOW - STALE_MS - 1000, feedStartedAt: NOW - 3600000,
-    currentClient: {}, reconnectPending: false, forcedReconnects: 0 });
+    currentClient: {}, forcedReconnects: 0 });
   muted(() => listener._checkFeedLiveness(NOW));
   // scheduleReconnect(0) defers by a tick, so let the timer run.
   const done = () => {

@@ -144,22 +144,53 @@ const WATCHDOG_TICK_MS = 60 * 1000;
 // Bounds a connect that neither succeeds nor fails (fault 2). Generous: the observed healthy
 // connect takes under a second, and a slow-but-working connect must not be cut off.
 const CONNECT_TIMEOUT_MS = 30 * 1000;
+// How late a waiting retry (past its time) or an attempt (past its timeout) may run before the
+// watchdog calls it stuck and replaces it. Neither should ever happen — a timer fires, and an
+// attempt is bounded by CONNECT_TIMEOUT_MS — so this is only the backstop for the next unknown,
+// as fault 2 was on 2026-09-22.
+const STUCK_GRACE_MS = 60 * 1000;
 
 let lastMessageAt = null;     // null until the first message; start() seeds the baseline
 let feedStartedAt = null;
 let currentClient = null;
-let reconnectPending = false; // single-flight: see scheduleReconnect
+// The way back to a connection while there is none: EITHER one retry waiting on its timer OR one
+// attempt in flight. Never both, never two of either (see scheduleReconnect).
+let retry = null;             // { timer, dueAt }
+let attempt = null;           // { startedAt }
 let watchdogTimer = null;
 let forcedReconnects = 0;
 let lastForcedAt = null;
 
-// One reconnect at a time, whichever path asks for it. Without this the error handler and
-// the watchdog could both fire and leave two live sockets delivering duplicate messages.
+// ONE retry loop, whichever path asks for it. Without this the error handler and the watchdog
+// could both fire and leave two live sockets delivering duplicate messages.
+//
+// That happened anyway, 9-11 Dec 2026. NROD refused every new session for 32 hours, and the
+// watchdog — which then fired every 5 minutes of silence — used to clear the single-flight flag and
+// start its own reconnect while the last retry was still waiting. Each firing added a loop (30-40
+// attempts a minute by 02:00), and when the broker came back two of them connected and both were
+// kept: every message was handled twice for 6.5 hours. Now nothing is ADDED while a reconnect is
+// under way; the watchdog can only REPLACE one that is stuck (cancelReconnect), and a connect whose
+// attempt has been replaced is dropped on arrival (connect()). test/feed-retry.test.js replays it.
 function scheduleReconnect(delayMs, why) {
-  if (reconnectPending) return;
-  reconnectPending = true;
+  if (retry || attempt) return;                        // already on the way back: one loop only
   console.error(`TD reconnecting in ${Math.round(delayMs / 1000)}s (${why})`);
-  setTimeout(() => { reconnectPending = false; connect(); }, delayMs);
+  const r = { timer: null, dueAt: Date.now() + delayMs };
+  r.timer = setTimeout(() => { if (retry !== r) return; retry = null; connect(); }, delayMs);
+  retry = r;
+}
+
+// Abandon the reconnect under way: a waiting retry is cancelled, and an attempt in flight is
+// disowned, so its answer, if it ever comes, is dropped rather than kept beside a newer one.
+function cancelReconnect() {
+  if (retry) { clearTimeout(retry.timer); retry = null; }
+  attempt = null;
+}
+
+// Is a reconnect under way and still on time? Then it IS the recovery, and needs no help.
+function reconnectOnTime(now) {
+  if (retry) return now <= retry.dueAt + STUCK_GRACE_MS;
+  if (attempt) return now - attempt.startedAt <= CONNECT_TIMEOUT_MS + STUCK_GRACE_MS;
+  return false;
 }
 
 function dropClient() {
@@ -173,6 +204,9 @@ function checkFeedLiveness(now = Date.now()) {
   const since = lastMessageAt || feedStartedAt;
   if (since === null) return false;                  // not started
   if (now - since <= STALE_MS) return false;
+  // Disconnected, with a retry or an attempt under way and on time: the feed is being refused or is
+  // down, and that loop will reconnect when it can. Adding another is the 9-11 Dec fault.
+  if (!currentClient && reconnectOnTime(now)) return false;
   forcedReconnects++;
   lastForcedAt = new Date(now).toISOString();
   console.error(`TD feed silent for ${Math.round((now - since) / 1000)}s `
@@ -180,7 +214,7 @@ function checkFeedLiveness(now = Date.now()) {
   dropClient();
   // Reset the clock so a reconnect that is slow to deliver does not re-trigger every tick.
   lastMessageAt = now;
-  reconnectPending = false;                          // a hung attempt must not block this one
+  cancelReconnect();                                 // a stuck reconnect is replaced, never added to
   scheduleReconnect(0, 'watchdog: feed silent');
   return true;
 }
@@ -458,6 +492,11 @@ function connect() {
 
   if (!stompit) stompit = require('stompit');
 
+  // This attempt is THE way back until it settles; `mine()` turns false if the watchdog replaces it.
+  const me = { startedAt: Date.now() };
+  attempt = me;
+  const mine = () => attempt === me;
+
   // `settled` bounds the attempt. stompit.connect can in principle neither call back nor
   // error — which is what the 2026-09-22 journal looks like, a reconnect scheduled at 22:28:10
   // that produced no "connected" and no "connect failed" line, ever. A callback arriving after
@@ -466,6 +505,8 @@ function connect() {
   const timer = setTimeout(() => {
     if (settled) return;
     settled = true;
+    if (!mine()) return;                               // replaced: the newer attempt is in charge
+    attempt = null;
     connectAttempts++;
     const backoff = Math.min(60000, 1000 * Math.pow(2, connectAttempts));
     console.error(`TD STOMP connect timed out after ${CONNECT_TIMEOUT_MS / 1000}s`);
@@ -475,9 +516,15 @@ function connect() {
   // stompit returns the client synchronously and only sends CONNECT once the socket is up, so
   // hardening it here is in time for the very first frame (see safeErrorHandler).
   const pending = stompit.connect(connectOptions, (err, client) => {
-    if (settled) { try { client && client.destroy(); } catch (_) {} return; }
+    if (settled || !mine()) {                          // timed out, or replaced: never a second client
+      settled = true;
+      clearTimeout(timer);
+      try { client && client.destroy(); } catch (_) {}
+      return;
+    }
     settled = true;
     clearTimeout(timer);
+    attempt = null;
     if (err) {
       const backoff = Math.min(60000, 1000 * Math.pow(2, connectAttempts));
       connectAttempts++;
@@ -486,10 +533,12 @@ function connect() {
       return;
     }
     connectAttempts = 0;
+    if (currentClient) dropClient();                   // one connection: an older one is let go, not kept
     currentClient = client;
     console.log(`TD STOMP connected to ${HOST}:${PORT}, subscribing to ${TOPIC}`);
 
     client.subscribe({ destination: TOPIC, ack: 'auto' }, (subErr, message) => {
+      if (client !== currentClient) return;            // a connection we have let go: not ours to act on
       if (subErr) {
         // Previously this logged and returned, with no retry — so a subscribe that failed on
         // an otherwise-live socket left the process connected to nothing, silently, forever.
@@ -508,6 +557,7 @@ function connect() {
     });
 
     client.on('error', e => {
+      if (client !== currentClient) return;            // an old connection's last words: already let go
       console.error('TD STOMP error:', e.message);
       dropClient();
       scheduleReconnect(2000, 'socket error');
@@ -562,10 +612,14 @@ module.exports = {
     if ('lastMessageAt' in st) lastMessageAt = st.lastMessageAt;
     if ('feedStartedAt' in st) feedStartedAt = st.feedStartedAt;
     if ('currentClient' in st) currentClient = st.currentClient;
-    if ('reconnectPending' in st) reconnectPending = st.reconnectPending;
+    // A reconnect under way, by its timing: a retry due at `retryDueAt`, or an attempt that started
+    // at `attemptStartedAt`. Every call starts from neither unless given.
+    cancelReconnect();
+    if (st.retryDueAt != null) retry = { timer: null, dueAt: st.retryDueAt };
+    if (st.attemptStartedAt != null) attempt = { startedAt: st.attemptStartedAt };
     if ('forcedReconnects' in st) forcedReconnects = st.forcedReconnects;
   },
-  _constantsForTest: { STALE_MS, WATCHDOG_TICK_MS, CONNECT_TIMEOUT_MS },
+  _constantsForTest: { STALE_MS, WATCHDOG_TICK_MS, CONNECT_TIMEOUT_MS, STUCK_GRACE_MS },
   // The watchdog's last act is to ask for a reconnect, so testing it reaches connect(), which
   // needs the STOMP library. Injecting a stub keeps the socket out of the test without
   // weakening what is asserted: whether a reconnect is ATTEMPTED is the behaviour under test,

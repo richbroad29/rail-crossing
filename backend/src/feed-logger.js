@@ -35,6 +35,8 @@ const PORT = 61618;
 const LOG_ROOT = path.join(__dirname, '..', 'data', 'logs');
 const CONNECT_TIMEOUT_MS = 30 * 1000;
 const WATCHDOG_TICK_MS = 60 * 1000;
+// How late a waiting retry or an attempt may run before the watchdog calls it stuck (td-listener.js).
+const STUCK_GRACE_MS = 60 * 1000;
 // Days each log is kept. Every folder here is gzipped the day after it is written.
 // td-all is written by td-listener.js (the national C-Class log) but rotated here, with the others
 // that are gzipped daily rather than after 7 days: they are the big ones.
@@ -51,7 +53,11 @@ const FEEDS = {
 
 let stompit = null;
 let logRoot = LOG_ROOT;
-const state = {};   // key -> { client, reconnectPending, attempts, lastMessageAt, startedAt, received, written, forced }
+// key -> { client, retry: { timer, dueAt } | null, attempt: { startedAt } | null, attempts, lastMessageAt, startedAt,
+//         received, written, forced }. While disconnected: one retry waiting OR one attempt in flight, never more.
+const state = {};
+const freshState = now => ({ client: null, retry: null, attempt: null, attempts: 0, lastMessageAt: null,
+  startedAt: now, received: 0, written: 0, forced: 0 });
 
 function dirFor(key) { return path.join(logRoot, key); }
 function fileFor(key, stamp = londonDateStamp()) { return path.join(dirFor(key), `${key}-${stamp}.jsonl`); }
@@ -87,23 +93,44 @@ function dropClient(key) {
   try { c.destroy ? c.destroy() : c.disconnect(); } catch (_) { /* already gone */ }
 }
 
+// ONE retry loop per feed: the 9-11 Dec 2026 fault and its fix are described at td-listener.js's
+// scheduleReconnect. TRUST had it too (two connections, every message logged twice, 06:10-12:44 on 11 Dec).
 function scheduleReconnect(key, delayMs, why) {
   const st = state[key];
-  if (st.reconnectPending) return;
-  st.reconnectPending = true;
+  if (st.retry || st.attempt) return;                  // already on the way back: one loop only
   console.error(`${key} feed: reconnecting in ${Math.round(delayMs / 1000)}s (${why})`);
-  setTimeout(() => { st.reconnectPending = false; connect(key); }, delayMs);
+  const r = { timer: null, dueAt: Date.now() + delayMs };
+  r.timer = setTimeout(() => { if (st.retry !== r) return; st.retry = null; connect(key); }, delayMs);
+  st.retry = r;
+}
+
+// Abandon the reconnect under way: cancel a waiting retry, disown an attempt in flight.
+function cancelReconnect(key) {
+  const st = state[key];
+  if (st.retry) { clearTimeout(st.retry.timer); st.retry = null; }
+  st.attempt = null;
+}
+
+function reconnectOnTime(st, now) {
+  if (st.retry) return now <= st.retry.dueAt + STUCK_GRACE_MS;
+  if (st.attempt) return now - st.attempt.startedAt <= CONNECT_TIMEOUT_MS + STUCK_GRACE_MS;
+  return false;
 }
 
 function connect(key) {
   const st = state[key];
   const { topic } = FEEDS[key];
   if (!stompit) stompit = require('stompit');
+  const me = { startedAt: Date.now() };
+  st.attempt = me;
+  const mine = () => st.attempt === me;                // false once the watchdog replaces this attempt
   let settled = false;
   const backoff = () => Math.min(60000, 1000 * Math.pow(2, st.attempts++));
   const timer = setTimeout(() => {
     if (settled) return;
     settled = true;
+    if (!mine()) return;
+    st.attempt = null;
     console.error(`${key} feed: connect timed out`);
     scheduleReconnect(key, backoff(), 'connect timeout');
   }, CONNECT_TIMEOUT_MS);
@@ -115,18 +142,26 @@ function connect(key) {
       'heart-beat': '15000,15000', 'client-id': `rail-crossing-${key}-${process.pid}`
     }
   }, (err, client) => {
-    if (settled) { try { client && client.destroy(); } catch (_) {} return; }
+    if (settled || !mine()) {                          // timed out, or replaced: never a second client
+      settled = true;
+      clearTimeout(timer);
+      try { client && client.destroy(); } catch (_) {}
+      return;
+    }
     settled = true;
     clearTimeout(timer);
+    st.attempt = null;
     if (err) {
       console.error(`${key} feed: connect failed: ${err.message}`);
       scheduleReconnect(key, backoff(), 'connect failed');
       return;
     }
     st.attempts = 0;
+    if (st.client) dropClient(key);                    // one connection: an older one is let go, not kept
     st.client = client;
     console.log(`${key} feed: connected, subscribing to ${topic}`);
     client.subscribe({ destination: topic, ack: 'auto' }, (subErr, message) => {
+      if (client !== st.client) return;                // a connection we have let go
       if (subErr) {
         console.error(`${key} feed: subscribe failed: ${subErr.message}`);
         dropClient(key);
@@ -139,6 +174,7 @@ function connect(key) {
       });
     });
     client.on('error', e => {
+      if (client !== st.client) return;                // an old connection's last words
       console.error(`${key} feed: STOMP error: ${e.message}`);
       dropClient(key);
       scheduleReconnect(key, backoff(), 'socket error');
@@ -153,11 +189,12 @@ function checkLiveness(now = Date.now()) {
     if (!st || staleMs == null) continue;
     const since = st.lastMessageAt || st.startedAt;
     if (since == null || now - since <= staleMs) continue;
+    if (!st.client && reconnectOnTime(st, now)) continue;   // being refused: that loop reconnects when it can
     st.forced++;
     console.error(`${key} feed: silent for ${Math.round((now - since) / 1000)}s — forcing a reconnect`);
     dropClient(key);
     st.lastMessageAt = now;
-    st.reconnectPending = false;
+    cancelReconnect(key);                              // a stuck reconnect is replaced, never added to
     scheduleReconnect(key, 0, 'watchdog: feed silent');
   }
 }
@@ -224,8 +261,7 @@ function msUntilNext0320Local() {
 function start() {
   const now = Date.now();
   for (const key of Object.keys(FEEDS)) {
-    state[key] = { client: null, reconnectPending: false, attempts: 0, lastMessageAt: null,
-      startedAt: now, received: 0, written: 0, forced: 0 };
+    state[key] = freshState(now);
     connect(key);
   }
   setInterval(() => checkLiveness(), WATCHDOG_TICK_MS).unref();
@@ -258,6 +294,11 @@ module.exports = {
   start, rotate, feedHealth, FEEDS, KEEP_DAYS,
   _linesFor: linesFor,
   _setLogRootForTest(dir) { logRoot = dir; },
-  _initStateForTest(key) { state[key] = { client: null, reconnectPending: false, attempts: 0, lastMessageAt: null, startedAt: Date.now(), received: 0, written: 0, forced: 0 }; },
-  _recordForTest: record
+  _initStateForTest(key) { state[key] = freshState(Date.now()); },
+  _recordForTest: record,
+  // The 9-11 Dec retry test (test/feed-retry.test.js) drives connect() and the watchdog against a fake broker.
+  _setStompitForTest(stub) { stompit = stub; },
+  _connectForTest(key) { connect(key); },
+  _checkLivenessForTest: now => checkLiveness(now),
+  _stateForTest: key => state[key]
 };
