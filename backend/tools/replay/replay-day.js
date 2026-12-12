@@ -17,8 +17,9 @@
  * the next close the page shows (incl. forecast trains) and the barrier-up time, by how far ahead (bands); the page
  * DOWN / not DOWN against the barrier; trains missed; the Closing soon lead; page = server every second (ship.mismatch).
  * Writes <out>.json (the day's record), <out>.d3.json (every scored second of the barrier-down measure),
- * <out>.glast.json (each tracked train's latest barrier-down group) and <out>.gclear.json (each crossing train's groups
- * as the app had them when it crossed: [headcode, dir, sec, type, barrier-down group, barrier-up group]). Read by
+ * <out>.glast.json (each tracked train's latest barrier-down group), <out>.gclear.json (each crossing train's groups
+ * when it crossed: [headcode, dir, sec, type, barrier-down group, barrier-up group]) and <out>.gdown.json (at each real
+ * barrier-down: [sec, [[label, dir, type, barrier-down group, other names]...]] for every train in view). Read by
  * tools/replay/score.js.
  *
  * usage: node tools/replay/replay-day.js <crossing> <YYYY-MM-DD> <out.json>
@@ -200,7 +201,7 @@ const r = { nextCloseCby: {}, fcRows: {}, nextClose: {}, nextCloseC: {}, nextOpe
 const acc = (o, bn, e, lateIsPositive) => { const x = o[bn] || (o[bn] = { n: 0, abs: 0, bias: 0, w30: 0, late60: 0, m1: 0, m3: 0 }); x.n++; x.abs += Math.abs(e); x.bias += e; if (Math.abs(e) <= 30) x.w30++; if (lateIsPositive ? e > 60 : e < -60) x.late60++;
   if (lateIsPositive) { if (e > 30) x.m1++; if (e < -60) x.m3++; } else { if (e < -10) x.m1++; if (e > 10) x.m3++; } };
 let ti = 0, pageP = null, pageAt = -Infinity;
-const d3 = [], glast = new Map(), gclear = [], clearsByMs = clears.slice().sort((x, y) => x.ms - y.ms); let gci = 0;
+const d3 = [], glast = new Map(), gclear = [], gdown = [], clearsByMs = clears.slice().sort((x, y) => x.ms - y.ms); let gci = 0, gdi = 0;
 
 // ---- the server's stream and the page's side ----
 const ship = { msgs: { snapshot: 0, change: 0, hb: 0 }, bytes: 0, checks: 0, checkMs: 0, apiMs: 0, mismatch: 0, mismatchEx: [] };
@@ -289,8 +290,14 @@ for (let t = warm; t <= end; t += TICK) {
       (p.closeConfirmed ? 1 : 0) + (p.holdingOpen ? 2 : 0), p.trains.map(x => `${x.headcode}${(x.direction || '?')[0]}/${x.source}`).join(',')])]);
   { const ps = st.upcomingClosures; for (let i = 1; i < ps.length; i++) if (RealDate.parse(ps[i].predictedStart || ps[i].start) < RealDate.parse(ps[i - 1].end)) { r.invTicks++; break; } }
   if (eng.groupOfId) for (const v of eng.view || []) { const g = eng.groupOfId.get(v.id); if (g) glast.set(v.id, [v.headcode, g.dir, g.type, g.down ? g.down.group : null, g.close ? g.close.berth : null, g.close ? g.close.offsetSecs : null, Math.round(t / 1000)]); }
-  // Each crossing train's groups as the app had them when it crossed (read only): the live side of the group check
-  // (tools/replay/score.js compares them with the tool's group for the same closure).
+  // The groups every train had at the moment the real barrier came down for a closure (read only): the barrier-down
+  // group that decided the close shown until then. Barrier up: each crossing train's groups when it crossed. The live
+  // side of the group check (tools/replay/score.js compares them with the tool's group for the same closure).
+  while (gdi < eps.length && eps[gdi].lower <= t + TICK) { const e = eps[gdi++];   // the last second before the barrier event if (e.lower < scoreFrom || !eng.groupOfId) continue;
+    const rows = [];
+    for (const v of eng.view || []) { const g = eng.groupOfId.get(v.id); if (!g || !v.dir) continue;
+      rows.push([v.label || v.headcode || '', v.dir, g.type, g.down ? g.down.group : null, (v.headcodes || []).join('/')]); }
+    gdown.push([Math.round(e.lower / 1000), rows]); }
   while (gci < clearsByMs.length && clearsByMs[gci].ms <= t) { const c = clearsByMs[gci++]; if (c.ms < scoreFrom || !eng.groupOfId) continue;
     const v = (eng.view || []).find(x => x.dir === c.dir && (x.label === c.hc || x.headcode === c.hc || (x.headcodes || []).includes(c.hc)) && eng.groupOfId.get(x.id));
     const g = v ? eng.groupOfId.get(v.id) : null;
@@ -381,6 +388,7 @@ fs.writeFileSync(outFile, JSON.stringify(out));
 fs.writeFileSync(outFile.replace(/\.json$/, '.d3.json'), JSON.stringify(d3));
 fs.writeFileSync(outFile.replace(/\.json$/, '.glast.json'), JSON.stringify([...glast.values()]));
 fs.writeFileSync(outFile.replace(/\.json$/, '.gclear.json'), JSON.stringify(gclear));
+fs.writeFileSync(outFile.replace(/\.json$/, '.gdown.json'), JSON.stringify(gdown));
 console.log(id, day, 'eps', out.episodes, 'trains', out.trains, 'missed', missedTrains.length, '/', missedEps.length, 'downWhileUp', JSON.stringify(out.downWhileUpSecs), 'notShown', JSON.stringify(out.notShownSecs),
   'soon0/30/60/90', [0, 30, 60, 90].map(X => (100 * soon['s' + X] / soon.n).toFixed(1)).join('/'), 'unavail', out.unavailMin, 'mismatch', ship.mismatch);
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });
