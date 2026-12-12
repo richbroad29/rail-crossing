@@ -117,7 +117,7 @@ console.log('past the trigger (the guard, Portslade 11 Dec)');
     rp.map(r => [r.b, r.secs, r.n, r.source]), [[1, -40, 20, 'group']]);
   check('...X (the clear step\'s berth) and OFF (off the routes) are not listed', rp.some(r => r.b === 2 || r.b === 3), false);
   const rq = rows('Q');
-  check('Q (4 trains): the type\'s, 24 trains, median -40 s', rq.map(r => [r.b, r.secs, r.n, r.source]), [[1, -40, 24, 'type']]);
+  check('Q (4 trains): the type\'s, 24 trains; the time 90% of them beat, so Q\'s own +50 s (median -40 s)', rq.map(r => [r.b, r.secs, r.n, r.source]), [[1, 50, 24, 'type']]);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

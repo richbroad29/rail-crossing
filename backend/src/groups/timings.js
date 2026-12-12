@@ -319,13 +319,17 @@
   }
 
   // Past the trigger (barrier down; Portslade, 11 Dec): every berth the app can time trains in that the population's
-  // trains entered AFTER their first strike of the trigger and before crossing, with the median seconds from entering it
-  // to the barrier coming down (negative: it had usually come down before). The engine never lets a train's close be
+  // trains entered AFTER their first strike of the trigger and before crossing, with the seconds from entering it to the
+  // barrier coming down that 90% of them beat (negative: it had come down before): a "no later than", so the cap moves
+  // only a train well ahead of its group, not the half of every group that runs a little quicker than its median
+  // (measured 12 Dec: the median cap moved 64 Yapton closures in 3 days, 53 of them further from the barrier, 11 closer;
+  // Portslade 146 closer, 140 further). The engine never lets a train's close be
   // later than the newest such berth it has entered says, so a train that leaves its trigger sooner than usual is not
   // timed as if it were still standing there (Portslade 22 Nov-1 Dec: four eastbound trains through Southwick's berth in
   // 46-48 s against a group's 113-168 s, closed after they had crossed). Same population steps as the berth timings
   // (this group's last WINDOW_DAYS, all days, then the type's, then all trains'), at least MIN_TRAINS a berth.
   // o: { target (the trigger's position), canTime(pos) }. Rows: [{ b, secs, n, source }].
+  const AFTER_PCT = 0.9;
   function pastTrigger(D, pops, o) {
     const T = o.target, per = new Map();
     for (const [k] of SOURCES) for (const ci of pops[k] || []) {
@@ -340,7 +344,7 @@
     const rows = [];
     for (const [b, m] of per) {
       const [source, xs] = pickSource(MIN_TRAINS, SOURCES.filter(([k]) => m[k]).map(([k, name]) => [name, m[k]]));
-      if (xs) rows.push({ b, secs: quart(xs).med, n: xs.length, source });
+      if (xs) rows.push({ b, secs: q(sortN(xs), AFTER_PCT), n: xs.length, source });
     }
     return rows.sort((a, b) => a.b - b.b);
   }
