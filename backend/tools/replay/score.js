@@ -195,7 +195,12 @@ function falseWarnings(arm, days, { logs, routes, area }) {
   return R;
 }
 
-// ---- groups: the app's group when the train crossed, against the tool's for the same closure ----
+// ---- groups: the app's group against the tool's for the same closure ----
+// Barrier down: the closure's first train (the tool's record), its group in the app the last second before the real
+// barrier came down (the group that decided the close shown until then), split as tools/check-groups.js splits it: the
+// train had struck the split's berth by then (its facts are known: the groups should agree), or not yet (the app was
+// still estimating; the barrier was down before the facts were in, so its group no longer changed anything: shown, not
+// a measure). Barrier up: the closure's last train, its group in the app when it crossed.
 function groupCheck(arm, days, { def, routes, D, CX }) {
   const F = require(path.join(ROOT, 'src', 'groups', 'facts'));
   const { compileLogic } = require(path.join(ROOT, 'src', 'groups', 'logic'));
@@ -205,27 +210,40 @@ function groupCheck(arm, days, { def, routes, D, CX }) {
   const want = new Set(days), byStart = new Map();
   D.closures.forEach((c, ci) => { if (c[2] && want.has(lon(c[0] * 1000))) byStart.set(c[0], ci); });
   const tally = new Map(), diffs = []; let notInData = 0, noLive = 0;
+  const add = (key, same, late, msg) => { const a = tally.get(key) || { n: 0, same: 0, nLate: 0, sameLate: 0 };
+    if (late) { a.nLate++; if (same) a.sameLate++; } else { a.n++; if (same) a.same++; else diffs.push(msg); } tally.set(key, a); };
   for (const day of days) {
     const o = readJ(dayFile(arm.dir, day)), gc = readJ(dayFile(arm.dir, day, '.gclear.json'));
+    const gdF = dayFile(arm.dir, day, '.gdown.json'), gd = fs.existsSync(gdF) ? new Map(readJ(gdF).map(([sec, rows]) => [sec, rows])) : null;
     for (const [lower, , lbl] of o.eps) {
       const trains = lbl.split(',').filter(Boolean).map(x => { const [id, ts] = x.split('@'); return { hc: id.slice(0, 4), dir: id.slice(4), t: +ts }; }).sort((a, b) => a.t - b.t);
       if (!trains.length) continue;
       let ci = null; for (let s = lower - 3; s <= lower + 3 && ci == null; s++) if (byStart.has(s)) ci = byStart.get(s);
       if (ci == null) { notInData++; continue; }
       const c = D.closures[ci];
-      for (const [mode, by, tr] of [['down', 'close', trains[0]], ['up', 'open', trains[trains.length - 1]]]) {
-        const t = by === 'close' ? c[3] : (c[4] || c[3]), byI = by === 'open' && c[4] ? 'open' : 'close';
+      for (const mode of ['down', 'up']) {
+        const by = mode === 'down' ? 'close' : 'open', t = by === 'close' ? c[3] : (c[4] || c[3]), byI = by === 'open' && c[4] ? 'open' : 'close';
         if (!t) continue;
-        const dir = D.dirs[t[0]].key, type = D.types[t[1]], T = logic.dirs[dir] && logic.dirs[dir].types[type], S = T && T[mode];
+        const dir = D.dirs[t[0]].key, type = D.types[t[1]], hc = D.headcodes[t[2]], T = logic.dirs[dir] && logic.dirs[dir].types[type], S = T && T[mode];
         if (!S) continue;
         const posA = F.berthPos(D, S.cs.atBerth) ?? -1;
         const tool = F.groupOfRecord(S.cs, F.itemOf(D, CX, c, ci, byI, posA)).group;
-        const live = gc.find(g => g[0] === tr.hc && g[1][0] === tr.dir && Math.abs(g[2] - tr.t) <= 5);
-        if (!live) { noLive++; continue; }
-        const app = mode === 'down' ? live[4] : live[5];
-        const key = `${dir} ${type} ${mode === 'down' ? 'barrier down' : 'barrier up'}`, a = tally.get(key) || { n: 0, same: 0 };
-        a.n++; if (app === tool) a.same++; else diffs.push(`${day} ${hms(lower)} ${tr.hc}: ${key}: tool ${tool}, app ${app}${live[3] !== type ? ` (app reads it as ${live[3]})` : ''}`);
-        tally.set(key, a);
+        const key = `${dir} ${type} ${mode === 'down' ? 'barrier down' : 'barrier up'}`;
+        let app = null, late = false, appType = null;
+        if (mode === 'down') {
+          if (!gd) { noLive++; continue; }
+          let rows = null; for (let s = lower - 3; s <= lower + 3 && !rows; s++) rows = gd.get(s) || null;
+          const r = rows && rows.find(x => x[1] === dir && (x[0] === hc || String(x[4] || '').split('/').includes(hc)));
+          if (!r) { noLive++; continue; }
+          app = r[3]; appType = r[2];
+          let strikeA = null; for (let k = 5; k < t.length; k += 2) if (t[k] === posA) { strikeA = t[k + 1]; break; }
+          late = strikeA == null || strikeA >= 0;   // never struck it, or struck it after the barrier came down
+        } else {
+          const tr = trains[trains.length - 1], live = gc.find(g => g[0] === tr.hc && g[1][0] === tr.dir && Math.abs(g[2] - tr.t) <= 5);
+          if (!live) { noLive++; continue; }
+          app = live[5]; appType = live[3];
+        }
+        add(key, app === tool, late, `${day} ${hms(lower)} ${hc}: ${key}: tool ${tool}, app ${app}${appType && appType !== type ? ` (app reads it as ${appType})` : ''}`);
       }
     }
   }
@@ -262,8 +280,9 @@ function report({ id, days, arms, down, up, pg, fw, groups, reference, gates }) 
   L.push(`| live data unavailable (min over the days) | ${arms.map(a => pg[a.name].unavailMin.toFixed(1)).join(' | ')} |`);
   if (groups) { L.push('', '## 6. Groups: the app when the train crossed vs the logic tool, same closure', '');
     for (const a of arms) { const g = groups[a.name]; if (!g) continue; if (g.error) { L.push(`${a.name}: ${g.error}`); continue; }
-      const n = Object.values(g.tally).reduce((s, x) => s + x.n, 0), same = Object.values(g.tally).reduce((s, x) => s + x.same, 0);
-      L.push(`${a.name}: ${same} of ${n} the same (${(100 * same / Math.max(1, n)).toFixed(2)}%)${g.notInData ? `; ${g.notInData} closures not in the tool's data` : ''}${g.noLive ? `; ${g.noLive} with no live group` : ''}.`, '');
+      const sum = f => Object.values(g.tally).reduce((s, x) => s + x[f], 0), n = sum('n'), same = sum('same'), nl = sum('nLate'), sl = sum('sameLate');
+      L.push(`${a.name}: ${same} of ${n} the same (${(100 * same / Math.max(1, n)).toFixed(2)}%) where the facts were in before the barrier came down (barrier up: when the last train crossed)${g.notInData ? `; ${g.notInData} closures not in the tool's data` : ''}${g.noLive ? `; ${g.noLive} with no live group` : ''}.`,
+        `Barrier down with the train not yet at its split's berth (the app still estimating; its group no longer changed the close): ${sl} of ${nl} the same.`, '');
       for (const [k, x] of Object.entries(g.tally)) if (x.same < x.n) L.push(`- ${k}: ${x.same} / ${x.n}`);
       if (g.diffs.length) L.push('', ...g.diffs.slice(0, 20).map(d => `  - ${d}`), g.diffs.length > 20 ? `  - ... and ${g.diffs.length - 20} more` : ''); } }
   if (reference) L.push('', `Reference for the launch checks: ${reference.crossing}, ${reference.from} to ${reference.to} (${reference.source}).`);
