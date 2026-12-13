@@ -37,11 +37,13 @@ const POLL_CACHE_MS = 10e3;
 const MAX_BUFFERED = 256 * 1024;
 const MAX_MAPS = 20000;
 
-// What the map is sent of one crossing: the crossing page's view, first MAP_LIMIT closures, no trains.
+// What the map is sent of one crossing: the crossing page's view, first MAP_LIMIT closures, no trains. No forecast
+// trains either (a train the signalling has not seen is not a closure, so it never turns a dot red): push.js's diff and
+// bringUp read the forecast list, so it is there, empty.
 function mapView(api) {
   const v = pageView(api, MAP_LIMIT);
   return { closures: v.closures.map(c => ({ ...c, trains: [] })), closureCount: v.closures.length, positions: [],
-    unavailable: null, ref: v.ref };
+    unavailable: null, forecast: [], forecastCount: 0, ref: v.ref };
 }
 
 const ms = (c, f) => (c && c[f] ? Date.parse(c[f]) : null);

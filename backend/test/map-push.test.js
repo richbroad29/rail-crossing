@@ -35,6 +35,15 @@ console.log('A. mapView');
   check('the crossing page\'s fields, no trains', Object.keys(v.closures[0]), ['start', 'predictedStart', 'end', 'barrier', 'trains']);
   check('trains, positions and the outage left out', [v.closures[0].trains, v.positions, v.unavailable], [[], [], null]);
   check('computedAt kept (times that move on with the clock are placed from it)', v.ref, T0);
+  // A berth-first crossing with forecast trains (Yapton ticket 25): the map gets none of them, and a forecast that
+  // changes sends the map nothing (push.js's diff and bringUp read the list: it must be there, empty).
+  const fc = (hc, s) => ({ headcode: hc, direction: 'up', origin: 'Barnham', destination: 'Brighton', trainType: 'passenger',
+    expectedClose: iso(T0 + s * 1000), source: 'board' });
+  const withFc = (closures, list) => { const a = api(closures, T0); a.berthFirst.forecast = list; a.berthFirst.forecastCount = list.length; return mapView(a); };
+  const f1 = withFc([closure(60, 180)], [fc('1A01', 900)]), f2 = withFc([closure(60, 180)], [fc('1A01', 960), fc('1B02', 1500)]);
+  check('forecast trains left out', [f1.forecast, f1.forecastCount], [[], 0]);
+  const { diff, bringUp } = require('../src/push');
+  check('a forecast that changes: nothing for the map', diff(bringUp(f1, T0 + 5000), { ...f2, ref: T0 + 5000 }), null);
 }
 
 console.log('B. urgent');
