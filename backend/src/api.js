@@ -6,6 +6,13 @@ const feedLogger = require('./feed-logger');
 // opts.push (optional): a PushHub (push.js), serving GET /crossing/:id/stream.
 // opts.map (optional): a MapHub (map-push.js), serving GET /map/stream and GET /map for the homepage map's live dots.
 // opts.darwinBoardHealth (optional): () => the Darwin board client's state (darwin-board.js status), for GET /health.
+// A crossing whose serving engine has no answer for an endpoint (the observer's /live and /triggers are the classic
+// engine's): 404, said plainly, never a 500 from calling what the engine does not have.
+function notOffered(res, id, what) {
+  res.writeHead(404);
+  res.end(JSON.stringify({ error: `Not offered for this crossing: ${what} (${id})` }));
+}
+
 function createApi(crossingStates, port = 3000, opts = {}) {
   const server = http.createServer((req, res) => {
     // CORS headers
@@ -151,6 +158,8 @@ function createApi(crossingStates, port = 3000, opts = {}) {
           res.end(JSON.stringify({ error: `Unknown crossing: ${id}` }));
           return;
         }
+        // The berth-first engine keeps no such list (its trains are on GET /crossing/:id, berthFirst.trains): not offered.
+        if (typeof state.getLiveTrains !== 'function') { notOffered(res, id, 'live train positions'); return; }
         res.writeHead(200);
         res.end(JSON.stringify({
           crossingId: id,
@@ -175,6 +184,8 @@ function createApi(crossingStates, port = 3000, opts = {}) {
           res.end(JSON.stringify({ error: `Unknown crossing: ${id}` }));
           return;
         }
+        // The classic engine's trigger map; a berth-first crossing's triggers are its groups (definition), not offered here.
+        if (typeof state.getTriggers !== 'function') { notOffered(res, id, 'triggers'); return; }
         res.writeHead(200);
         res.end(JSON.stringify(state.getTriggers()));
         return;

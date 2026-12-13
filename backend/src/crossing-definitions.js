@@ -28,9 +28,16 @@ const CLASS_RULES = ['approachStop', 'stopping'];
 // (crossing-state.js), so a definition that names neither behaves exactly as before. Rollback is
 // a settings change and a restart.
 const ENGINES = ['classic', 'berth-first'];
-// Engines allowed to serve a page. berth-first is a stub until v1 is built and replayed, so it
-// may run only as a shadow; this list is how that is enforced, at load.
-const SERVABLE_ENGINES = ['classic'];
+// Engines allowed to serve a page. berth-first serves since Yapton's launch (ticket 22): built, replayed against the
+// real barrier (tickets 07, 10) and run end to end through this server. It ran only as a shadow before.
+const SERVABLE_ENGINES = ['classic', 'berth-first'];
+// What a serving berth-first engine cannot do yet, refused at load rather than failing at run time: the departure-board
+// poll (index.js pollAll) asks the serving engine which way a board train goes (timetableDirection, classic only), so a
+// berth-first crossing WITH a board (an `ldb` station) would fail every poll. Yapton has none. Portslade's switch to
+// berth-first (it has one) needs that lookup built and tested first.
+const servingProblems = def => (engineOf(def) === 'berth-first' && def.ldb && def.ldb.station
+  ? [`engine berth-first cannot serve a crossing with a departure board (ldb.station ${def.ldb.station}) yet: the board's direction lookup is the classic engine's`]
+  : []);
 const engineOf = def => (def && def.engine) || 'classic';
 const shadowEngineOf = def => (def && def.shadowEngine) || null;
 const usesBerthFirst = def => engineOf(def) === 'berth-first' || shadowEngineOf(def) === 'berth-first';
@@ -40,6 +47,7 @@ function engineProblems(def) {
   if (def.engine !== undefined) {
     if (!ENGINES.includes(def.engine)) problems.push(`engine must be one of ${ENGINES.join('/')}, is ${JSON.stringify(def.engine)}`);
     else if (!SERVABLE_ENGINES.includes(def.engine)) problems.push(`engine ${def.engine} cannot serve a page yet; it can run only as shadowEngine`);
+    else problems.push(...servingProblems(def));
   }
   if (def.shadowEngine !== undefined) {
     if (!ENGINES.includes(def.shadowEngine)) problems.push(`shadowEngine must be one of ${ENGINES.join('/')}, is ${JSON.stringify(def.shadowEngine)}`);

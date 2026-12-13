@@ -34,7 +34,9 @@ const shipped = defs.loadCrossings();
 // Portslade as shipped runs berth-first as a shadow (log only). The checks of today's engine alone use the same
 // definition without that key.
 const portslade = (() => { const d = JSON.parse(JSON.stringify(shipped.portslade)); delete d.shadowEngine; delete d._comment_shadowEngine; return d; })();
-const crossings = { ...shipped, portslade };
+// Portslade alone: the checks below are of one classic crossing (Yapton, shipped beside it since ticket 22, serves
+// berth-first and is checked on its own).
+const crossings = { portslade };
 const withKeys = extra => ({ ...JSON.parse(JSON.stringify(portslade)), ...extra });
 
 console.log('\nEngine setting\n');
@@ -47,8 +49,15 @@ console.log('\nEngine setting\n');
   check('  ...no definition problems', defs.definitionProblems(portslade).length, 0);
   check('shadowEngine berth-first is accepted',
     defs.definitionProblems(withKeys({ shadowEngine: 'berth-first' })).length, 0);
-  check('engine berth-first is refused while it is a stub',
-    /cannot serve a page yet/.test(defs.definitionProblems(withKeys({ engine: 'berth-first' })).join()), true);
+  // berth-first serves since Yapton (ticket 22), except where the crossing has a departure board (the board poll's
+  // direction lookup is the classic engine's): Portslade with engine berth-first is refused for that reason alone.
+  check('engine berth-first serves: Yapton as shipped',
+    [defs.engineOf(shipped.yapton || {}), defs.definitionProblems(shipped.yapton || {}).length].join(), 'berth-first,0');
+  const noBoard = withKeys({ engine: 'berth-first' }); delete noBoard.ldb;
+  check('engine berth-first with no departure board is accepted', defs.definitionProblems(noBoard).join('; '), '');
+  check('engine berth-first with a departure board is refused (the board poll needs the classic direction lookup)',
+    defs.definitionProblems(withKeys({ engine: 'berth-first' })).join('; '),
+    "engine berth-first cannot serve a crossing with a departure board (ldb.station PLD) yet: the board's direction lookup is the classic engine's");
   check('engine classic, said explicitly, is accepted', defs.definitionProblems(withKeys({ engine: 'classic' })).length, 0);
   check('a shadow that is the serving engine is refused',
     /already serves/.test(defs.definitionProblems(withKeys({ shadowEngine: 'classic' })).join()), true);
@@ -79,7 +88,10 @@ console.log('\nRoutes file\n');
 console.log('\nAreas the listener hears\n');
 {
   check('Portslade without the shadow: LA only, as before', crossingTdAreas(crossings).join(), 'LA');
-  check('Portslade as shipped (berth-first shadow): LA and TB', crossingTdAreas(shipped, defs.loadRoutesFor(shipped)).join(), 'LA,TB');
+  const pShipped = { portslade: shipped.portslade };
+  check('Portslade as shipped (berth-first shadow): LA and TB', crossingTdAreas(pShipped, defs.loadRoutesFor(pShipped)).join(), 'LA,TB');
+  check('every crossing as shipped (Portslade + Yapton): each one\'s areas and its routes\' areas, once each',
+    crossingTdAreas(shipped, defs.loadRoutesFor(shipped)).join(), 'LA,TB,BM,B3,HT,ZH');
   check('with berth-first routes: LA then the routes\' other areas',
     crossingTdAreas(crossings, { portslade: { areas: ['TB', 'LA'] } }).join(), 'LA,TB');
 }

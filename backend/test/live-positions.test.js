@@ -158,6 +158,30 @@ console.log('\nB1 — live-position map\n');
   check('trains is an array', Array.isArray(body.trains), true);
   check('endpoint lists the live train', body.trains.some(t => t.headcode === '2W20'), true);
 
+  // A crossing served by berth-first (Yapton, ticket 22): its engine keeps no B1 list and no trigger map, so /live and
+  // /triggers answer 404 "not offered", never a 500; its page data is served as for any crossing.
+  console.log('\nA berth-first crossing (Yapton as shipped)\n');
+  const defs = require('../src/crossing-definitions');
+  const { BerthFirstEngine } = require('../src/berth-first/engine');
+  const all = defs.loadCrossings();
+  const y = new BerthFirstEngine('yapton', all.yapton, defs.loadRoutesFor(all).yapton);
+  const srv = createApi({ portslade: freshState(), yapton: y }, 0);
+  await new Promise(r => (srv.listening ? r() : srv.once('listening', r)));
+  const get = p => new Promise((resolve, reject) => {
+    http.get(`http://127.0.0.1:${srv.address().port}${p}`, res => {
+      let d = ''; res.on('data', c => d += c); res.on('end', () => resolve({ code: res.statusCode, body: JSON.parse(d) }));
+    }).on('error', reject);
+  });
+  const errs = [], realErr = console.error; console.error = (...a) => errs.push(a.join(' '));
+  let live, trig, page, pl;
+  try { [live, trig, page, pl] = await Promise.all(['/crossing/yapton/live', '/crossing/yapton/triggers', '/crossing/yapton', '/crossing/portslade/triggers'].map(get)); }
+  finally { console.error = realErr; srv.close(); }
+  check('/crossing/yapton/live: 404, not offered', JSON.stringify([live.code, live.body.error]), JSON.stringify([404, 'Not offered for this crossing: live train positions (yapton)']));
+  check('/crossing/yapton/triggers: 404, not offered', JSON.stringify([trig.code, trig.body.error]), JSON.stringify([404, 'Not offered for this crossing: triggers (yapton)']));
+  check('/crossing/yapton: 200, its page data (berth-first)', JSON.stringify([page.code, !!page.body.berthFirst]), JSON.stringify([200, true]));
+  check('Portslade (classic) still has its triggers', pl.code, 200);
+  check('no API error logged', errs.join(' | '), '');
+
   console.log();
   if (fail > 0) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
   else { console.log(`All ${pass} tests passed.`); }
