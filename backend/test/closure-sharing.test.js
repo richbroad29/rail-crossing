@@ -64,14 +64,26 @@ check('five pairs: kept +10 (opposite), raised +70 (opposite), raised -5 (same),
 check('left out: 2 pairs inside the 3-train closure, 1 with no planned barrier-down, 1 flagged closure', out.left, { flagged: 1, inside3: 2, noPlan: 1 });
 check('one day; the real barrier-up between closures 1 and 2: 60 s since fully up + 6 s rise', [out.days, pairs[1].upSecs], [1, 66]);
 
-console.log('B. The best x');
-check('opposite: any x from 10 to 60 s calls all three right; the best is the smallest (10 s), and the about-equal ones are listed',
-  [out.opposite.best, out.opposite.near], [10, [10, 20, 30, 40, 50, 60]]);
-const row = (s, x) => s.rows.find(r => r.x === x);
+console.log('B. x, every second from 0 s (Rich, 13 Dec 2026)');
+check('opposite: 0-9 s call the kept pair two (1 wrong); 10-69 s call all three right; 70 s calls both raised pairs one: the scan stops there (more than 10% worse than the best); best and chosen 10 s',
+  [out.opposite.scan.map(r => r.x).join(','), out.opposite.scan.map(r => r.wrong).join(','), out.opposite.best, out.opposite.chosen].map(String),
+  [Array.from({ length: 71 }, (_, i) => i).join(','), [...Array(10).fill(1), ...Array(60).fill(0), 2].join(','), '10', '10']);
+const row = (s, x) => s.scan.find(r => r.x === x);
 check('...at 0 s the kept pair is called two (1 a day, its 10 s gap); at 70 s both raised pairs are called one (2 a day, 66 + 106 s up)',
   [row(out.opposite, 0).openKeptPerDay, row(out.opposite, 0).openKeptMinPerDay, row(out.opposite, 70).closedUpPerDay, row(out.opposite, 70).closedUpMinPerDay],
   [1, 0.17, 2, 2.87]);
-check('same direction: the overlap was raised, so "never" is best; the engine\'s overlap rule calls it one', [out.same.best, row(out.same, 'overlap').closedUpPerDay], ['never', 1]);
+check('today\'s 20 s (the draft\'s) counted as today', [out.opposite.today.x, out.opposite.today.wrong], [draft.timing.mergeOppositeMaxGapSecs, draft.timing.mergeOppositeMaxGapSecs < 70 && draft.timing.mergeOppositeMaxGapSecs >= 10 ? 0 : -1]);
+check('same direction: the overlap was raised: "never" calls it right (for information); from 0 s (the engine\'s overlap rule) it is called one, so best and chosen 0 s',
+  [out.same.info[0].x, out.same.info[0].wrong, out.same.scan[0].closedUpPerDay, out.same.best, out.same.chosen], ['never', 0, 1, 0, 0]);
+{ // The 5% rule. 100 kept pairs always called two (gap 1000 s); kept at 25 s (6), 35 s (3), 40 s (1); raised at 45 s (100).
+  // Wrong: under 25 s 110, 25-34 s 104, 35-39 s 101, 40-44 s 100 (best), 45 s 200 (stop). Within 5% of 100: from 25 s.
+  const P = [];
+  const add = (gap, kept, n) => { for (let i = 0; i < n; i++) P.push({ gap, kept, upSecs: 0 }); };
+  add(1000, true, 100); add(25, true, 6); add(35, true, 3); add(40, true, 1); add(45, false, 100);
+  const s = CS.score(P, 1);
+  check('the 5% rule: fewest wrong at 40 s (100); the lowest within 5% is 25 s (104); 20 s is not (110); the scan stopped at 45 s',
+    [s.best, s.chosen, row(s, 20).wrong, row(s, 25).wrong, row(s, 40).wrong, s.scannedTo], [40, 25, 110, 104, 100, 45]);
+}
 check('today\'s settings read from the definition', out.today.mergeOppositeMaxGapSecs, draft.timing.mergeOppositeMaxGapSecs);
 check('the barrier in the feed (the draft has liveBarrier): beforeUp over every pair; overdue over the kept pair and the two whose barrier rose more than 10 s after the first train\'s planned barrier-up (closures 2 and 5)',
   [!!draft.liveBarrier, out.beforeUp.n, out.overdue.n], [true, 4, 3]);
