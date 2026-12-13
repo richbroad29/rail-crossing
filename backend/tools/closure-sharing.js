@@ -94,12 +94,14 @@ function pairsOf(D, CX, logic, { fromDay = null, toDay = null } = {}) {
     const add = (A, aMode, B, bMode, kept, upSecs) => {
       const tA = aMode === 'close' ? A.c[3] : (A.c[4] || A.c[3]), tB = bMode === 'close' ? B.c[3] : (B.c[4] || B.c[3]);
       const up = plannedUp(D, CX, logic, A.c, A.ci, aMode), down = plannedDown(D, CX, logic, B.c, B.ci, bMode);
+      const aDown = plannedDown(D, CX, logic, A.c, A.ci, aMode);   // the first train's own barrier-down group (for splits by pair)
       if (!up || !down) { left.noPlan++; return; }
       // Was the barrier still down 10 s after the first train's planned barrier-up? (holdForNextSecs.overdue)
       const riseStartMs = (A.c[0] + A.c[1] - rise) * 1000;
       pairs.push({ at: (A.c[0] + tA[3]) * 1000, a: hc(tA), b: hc(tB), kind: tA[0] === tB[0] ? 'same' : 'opposite',
+        aType: D.types[tA[1]], bType: D.types[tB[1]], aDir: D.dirs[tA[0]].key, bDir: D.dirs[tB[0]].key,
         gap: Math.round((down.ms - up.ms) / 1000), kept, upSecs, stillDown: kept || riseStartMs > up.ms + 10e3,
-        plannedUpMs: up.ms, plannedDownMs: down.ms, downRule: down.rule, downGroup: down.group });
+        plannedUpMs: up.ms, plannedDownMs: down.ms, downRule: down.rule, downGroup: down.group, aGroup: aDown ? aDown.group : null });
     };
     if (prev) add(prev, 'open', { c, ci }, 'close', false, c[7] == null ? null : c[7] + rise);
     if (c[2] === 2) add({ c, ci }, 'close', { c, ci }, 'open', true, 0);
