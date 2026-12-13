@@ -1,71 +1,131 @@
 #!/usr/bin/env node
 'use strict';
-// A live crossing's published figures, measured from the app's own record (burger-menu ticket 12):
-// the open/close events in the daily log (`cat:"state"` transitions). Rich chose this source
-// knowing it is the app's modelled closures, not barrier truth.
+// A live crossing's published figures (its page's About block), from the best record of its closures
+// (Rich, 13 Dec 2026). Prints the `presentation.figures` block for the crossing's definition;
+// scripts/build-crossings.js on main turns it into words.
 //
-//   barrier-down time  the 25th-75th percentile of closure length (CLOSED until it leaves CLOSED)
-//   closures per day   the median day
-//   busiest hour       the median, over days, of that day's busiest clock hour (UK time)
+// Sources, best first:
+//   --barrier-csv <file>  the crossing's real barrier record as Network Rail releases it under EIR
+//                         (Site,Channel,Date (UTC),Time,Up/Dn,Level crossing; "Road closed" then
+//                         "Road Open"): one closure = road closed until road open. source "network-rail".
+//   (default)             this app's own record: the daily log's `cat:"state"` lines, CLOSED until it
+//                         leaves CLOSED. A closure that spans a restart (`cat:"startup"`) or lasts over
+//                         30 min (a feed outage) is left out. source "app". Use only days made by the
+//                         current prediction rules (the last 4 weeks): older days were made by older rules.
 //
-// A closure that spans a restart (`cat:"startup"`) or lasts over 30 min (a feed outage) is left out.
-// Only whole UK days are counted. Prints the `presentation.figures` block for the definition.
+// What it measures, over the UK days --from..--to (whole days, both included):
+//   days the line was closed  a day with under a quarter of the median day's closures (engineering
+//                             work) is left out of everything, so "an average day" is a day trains ran.
+//   --no-data <d,d>           days the record itself is missing or broken (a feed outage): left out too.
+//   downP25Secs/downP75Secs   the middle half of closure lengths ("50% of closures last between ...")
+//   perDay                    closures a day, the mean over the days counted
+//   closedSecsPerDay          the sum of closure lengths a day, the mean (a closure counts on the day it starts)
+//   busiestHour               the clock hour (UK time) with the most closures on average
+//   busyFrom..busyTo          the run of hours around it that are each at least 85% as busy (busyTo is
+//                             the hour it ends): at a crossing with trains every 15 minutes all day the
+//                             busiest single hour changes from month to month, while this run does not
+//   busyPerHour               the mean closures an hour over that run
 //
-// Usage (on the VPS, from ~/rail-crossing/backend):
-//   node scripts/crossing-figures.js --crossing portslade --from 2026-10-15 --to 2026-11-11
+// Usage:
+//   node scripts/crossing-figures.js --crossing portslade --from 2026-11-01 --to 2026-11-30 \
+//        --barrier-csv ~/rc-data/eir-portslade/raw/portslade-barrier.csv
+//   node scripts/crossing-figures.js --crossing yapton --from <4 weeks ago> --to <yesterday>   (on the VPS)
 const fs = require('fs');
 const path = require('path');
 
-const args = process.argv.slice(2);
-const val = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
-const ID = val('--crossing'), FROM = val('--from'), TO = val('--to');
-const DIR = val('--dir') || path.join(__dirname, '..', 'data', 'logs');
-if (!ID || !FROM || !TO) { console.error('usage: --crossing <id> --from YYYY-MM-DD --to YYYY-MM-DD'); process.exit(2); }
+const BUSY_SHARE = 0.85, LINE_CLOSED_SHARE = 0.25, MAX_APP_CLOSURE_SECS = 1800;
 
-const ukDate = d => d.toLocaleDateString('en-CA', { timeZone: 'Europe/London' });          // YYYY-MM-DD
-const ukHour = d => Number(d.toLocaleString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hour12: false }));
+const ukDate = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });          // YYYY-MM-DD
+const ukHour = t => Number(new Date(t).toLocaleString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hour12: false })) % 24;
 const q = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(p * (s.length - 1))]; };
-
-// UTC files: a UK day can start in the previous file, so read one day either side.
-const files = fs.readdirSync(DIR).filter(f => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).sort()
-  .filter(f => { const d = f.slice(0, 10); return d >= shift(FROM, -1) && d <= shift(TO, 1); });
+const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
+const round1 = x => Math.round(x * 10) / 10;
 function shift(d, n) { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function daysFromTo(from, to) { const out = []; for (let d = from; d <= to; d = shift(d, 1)) out.push(d); return out; }
 
-const lengths = [], perDay = {}, perHour = {};
-let start = null, dropped = 0;
-for (const f of files) {
-  for (const line of fs.readFileSync(path.join(DIR, f), 'utf8').split('\n')) {
-    if (!line.includes('"cat":"state"') && !line.includes('"cat":"startup"')) continue;
-    let e; try { e = JSON.parse(line); } catch { continue; }
-    if (e.cat === 'startup') { start = null; continue; }
-    if (e.crossing !== ID) continue;
-    const t = new Date(e.ts), day = ukDate(t);
-    if (e.to === 'CLOSED') {
-      start = t;
-      if (day >= FROM && day <= TO) {
-        perDay[day] = (perDay[day] || 0) + 1;
-        const k = day + ' ' + ukHour(t); perHour[k] = (perHour[k] || 0) + 1;
+// closures: [{start, end}] in ms. Returns the figures block (without `source`).
+function measure(closures, { from, to, noData = [] }) {
+  const byDay = new Map(daysFromTo(from, to).filter(d => !noData.includes(d)).map(d => [d, []]));
+  for (const c of closures) { const d = ukDate(c.start); if (byDay.has(d)) byDay.get(d).push(c); }
+  if (![...byDay.values()].some(cs => cs.length)) throw new Error('no closures in that window');
+  const medianDay = q([...byDay.values()].map(cs => cs.length), 0.5);
+  const lineClosed = [...byDay].filter(([, cs]) => cs.length < LINE_CLOSED_SHARE * medianDay).map(([d]) => d);
+  const days = [...byDay].filter(([d]) => !lineClosed.includes(d));
+  const all = days.flatMap(([, cs]) => cs), lengths = all.map(c => (c.end - c.start) / 1000);
+
+  const hourMeans = Array.from({ length: 24 }, () => 0);
+  for (const c of all) hourMeans[ukHour(c.start)] += 1 / days.length;
+  const top = hourMeans.indexOf(Math.max(...hourMeans));       // the earliest, on a tie
+  let lo = top, hi = top;
+  while (lo > 0 && hourMeans[lo - 1] >= BUSY_SHARE * hourMeans[top]) lo--;
+  while (hi < 23 && hourMeans[hi + 1] >= BUSY_SHARE * hourMeans[top]) hi++;
+
+  return {
+    from, to,
+    days: days.length,
+    daysLineClosed: lineClosed.length,
+    daysNoData: noData.filter(d => d >= from && d <= to).length,
+    closures: all.length,
+    downP25Secs: Math.round(q(lengths, 0.25)),
+    downP75Secs: Math.round(q(lengths, 0.75)),
+    perDay: round1(all.length / days.length),
+    closedSecsPerDay: Math.round(mean(days.map(([, cs]) => cs.reduce((s, c) => s + (c.end - c.start) / 1000, 0)))),
+    busiestHour: top,
+    busiestHourPerHour: round1(hourMeans[top]),
+    busyFrom: lo,
+    busyTo: hi + 1,
+    busyPerHour: round1(mean(hourMeans.slice(lo, hi + 1))),
+    _lineClosed: lineClosed
+  };
+}
+
+// Network Rail's EIR barrier log: "Road closed" (DN to UP) then "Road Open" (UP to DN), UTC.
+function readBarrierCsv(text) {
+  const out = []; let closed = null;
+  for (const row of text.replace(/\r/g, '').trim().split('\n').slice(1)) {
+    const c = row.split(','); if (c.length < 6) continue;
+    const [dd, mm, yyyy] = c[2].split('/'), t = Date.parse(`${yyyy}-${mm}-${dd}T${c[3]}Z`);
+    if (/^road closed/i.test(c[5])) closed = t;
+    else if (/^road open/i.test(c[5]) && closed != null) { out.push({ start: closed, end: t }); closed = null; }
+  }
+  return out;
+}
+
+// This app's own record: CLOSED until it leaves CLOSED, per crossing.
+function readAppLog(dir, id, from, to) {
+  const files = fs.readdirSync(dir).filter(f => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).sort()
+    .filter(f => { const d = f.slice(0, 10); return d >= shift(from, -1) && d <= shift(to, 1); });  // UTC files
+  const out = []; let start = null;
+  for (const f of files) {
+    for (const line of fs.readFileSync(path.join(dir, f), 'utf8').split('\n')) {
+      if (!line.includes('"cat":"state"') && !line.includes('"cat":"startup"')) continue;
+      let e; try { e = JSON.parse(line); } catch { continue; }
+      if (e.cat === 'startup') { start = null; continue; }
+      if (e.crossing !== id) continue;
+      const t = Date.parse(e.ts);
+      if (e.to === 'CLOSED') start = t;
+      else if (e.from === 'CLOSED' && start != null) {
+        if ((t - start) / 1000 <= MAX_APP_CLOSURE_SECS) out.push({ start, end: t });
+        start = null;
       }
-    } else if (e.from === 'CLOSED' && start) {
-      const s = (t - start) / 1000, d0 = ukDate(start); start = null;
-      if (d0 < FROM || d0 > TO) continue;
-      if (s > 1800) { dropped++; continue; }
-      lengths.push(s);
     }
   }
+  return out;
 }
-const days = Object.keys(perDay).sort();
-if (!days.length) { console.error('no closures in that window'); process.exit(1); }
-const busiest = days.map(d => Math.max(...Object.entries(perHour).filter(([k]) => k.startsWith(d + ' ')).map(([, v]) => v)));
-const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const out = {
-  asOf: `${months[Number(TO.slice(5, 7)) - 1]} ${TO.slice(0, 4)}`,
-  window: `${FROM}..${TO}`,
-  closures: lengths.length,
-  downP25Secs: Math.round(q(lengths, 0.25)),
-  downP75Secs: Math.round(q(lengths, 0.75)),
-  closuresPerDay: q(Object.values(perDay), 0.5),
-  busiestHour: q(busiest, 0.5)
-};
-console.error(`${days.length} UK days, ${lengths.length} closures, ${dropped} over 30 min left out; per day ${Math.min(...Object.values(perDay))}-${Math.max(...Object.values(perDay))}`);
-console.log(JSON.stringify(out, null, 2));
+
+module.exports = { measure, readBarrierCsv, readAppLog };
+
+if (require.main === module) {
+  const args = process.argv.slice(2);
+  const val = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
+  const ID = val('--crossing'), FROM = val('--from'), TO = val('--to'), CSV = val('--barrier-csv');
+  const DIR = val('--dir') || path.join(__dirname, '..', 'data', 'logs');
+  const noData = (val('--no-data') || '').split(',').filter(Boolean);
+  if (!ID || !FROM || !TO) { console.error('usage: --crossing <id> --from YYYY-MM-DD --to YYYY-MM-DD [--barrier-csv <file>] [--no-data d,d]'); process.exit(2); }
+  const source = CSV ? 'network-rail' : 'app';
+  const closures = CSV ? readBarrierCsv(fs.readFileSync(CSV, 'utf8')) : readAppLog(DIR, ID, FROM, TO);
+  const { _lineClosed, ...f } = measure(closures, { from: FROM, to: TO, noData });
+  console.error(`${source}: ${f.days} days counted, ${f.closures} closures; left out as line closed: ${_lineClosed.join(', ') || 'none'}` +
+    ` (check each WAS a line closure; a broken record goes in --no-data instead); no data: ${noData.join(', ') || 'none'}`);
+  console.log(JSON.stringify({ source, ...f }));
+}
