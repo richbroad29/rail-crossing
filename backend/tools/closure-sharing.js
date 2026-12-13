@@ -10,10 +10,10 @@
  *      the next train's barrier-down (its group's trigger strike + offset), and whether the real barrier stayed down
  *      for both (one real closure: KEPT) or went up between them (RAISED);
  *   2. per kind of pair (opposite, same direction): the share kept by gap band;
- *   3. per candidate x: the pairs a day the rule gets wrong each way (called two closures but the barrier stayed down:
- *      without the barrier in the feed the page says open while it is down; called one but the barrier went up), and
- *      the best x (the fewest wrong a day; equal counts: fewer "called two, barrier stayed down"), and every x within
- *      0.2 a day of it (about equal: shown, not chosen between by the code);
+ *   3. x scanned every second from 0 s up, until it is more than 10% worse in total than the best so far: the pairs a
+ *      day the rule gets wrong each way (called two closures but the barrier stayed down: without the barrier in the
+ *      feed the page says open while it is down; called one but the barrier went up); the best x (the fewest wrong) and
+ *      the CHOSEN x, the lowest whose total is within 5% of the best (Rich, 13 Dec 2026);
  *   4. where the barrier is in the feed (the definition has liveBarrier): the same for holdForNextSecs.beforeUp (every
  *      pair) and holdForNextSecs.overdue (the pairs whose barrier was still down 10 s after the first train's planned
  *      barrier-up).
@@ -40,8 +40,7 @@ const { compileLogic } = require('../src/groups/logic');
 
 const KEPT_LONG = 1, DATA_GAP = 4;
 const BANDS = [[-Infinity, -30], [-30, 0], [0, 15], [15, 30], [30, 45], [45, 60], [60, 90], [90, 120], [120, 180], [180, Infinity]];
-const CANDIDATES = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 150, 180];
-const NEAR_PER_DAY = 0.2;   // shown as about equal to the best: a flat curve is information, not a tie-break
+const STOP_WORSE = 0.10, PICK_WITHIN = 0.05, MAX_X = 900;   // Rich, 13 Dec 2026: scan until 10% worse; pick the lowest within 5%
 const londonDay = sec => new Date(sec * 1000).toLocaleString('sv-SE', { timeZone: 'Europe/London' }).slice(0, 10);
 
 // The first strike (seconds from the closure's start) of a train into a berth id, or null.
@@ -110,22 +109,33 @@ function pairsOf(D, CX, logic, { fromDay = null, toDay = null } = {}) {
   return { pairs, days: days.size, left };
 }
 
-// Steps 2 and 3 for one set of pairs: the table by gap band, and every candidate x. keep(gap, x) is the engine's test.
-function score(pairs, days, keep = (g, x) => g <= x) {
+// Steps 2 and 3 for one set of pairs: the table by gap band, and x scanned second by second (Rich, 13 Dec 2026): from
+// 0 s up, every second, until x is more than STOP_WORSE worse in total than the best so far; the best = the fewest
+// wrong; the CHOSEN x = the lowest within PICK_WITHIN of the best. keep(gap, x) is the engine's test. `today` (a number,
+// or 'overlap') is counted as well, wherever it lies. "never" and "only when they overlap" are counted for information.
+function score(pairs, days, keep = (g, x) => g <= x, today = null) {
   const bands = BANDS.map(([lo, hi]) => { const r = pairs.filter(p => p.gap >= lo && p.gap < hi);
     return { lo, hi, n: r.length, kept: r.filter(p => p.kept).length }; });
   const per = n => Math.round(100 * n / Math.max(1, days)) / 100;
-  const rows = [{ x: 'never', test: () => false }, { x: 'overlap', test: g => g < 0 }, ...CANDIDATES.map(x => ({ x, test: g => keep(g, x) }))].map(({ x, test }) => {
-    const openKept = pairs.filter(p => p.kept && !test(p.gap)), closedUp = pairs.filter(p => !p.kept && test(p.gap));
-    return { x, openKeptPerDay: per(openKept.length), openKeptMinPerDay: per(openKept.reduce((s, p) => s + Math.max(0, p.gap), 0) / 60),
-      closedUpPerDay: per(closedUp.length), closedUpMinPerDay: per(closedUp.reduce((s, p) => s + (p.upSecs || 0), 0) / 60),
-      wrongPerDay: per(openKept.length + closedUp.length) };
-  });
-  const best = rows.slice().sort((a, b) => a.wrongPerDay - b.wrongPerDay || a.openKeptPerDay - b.openKeptPerDay)[0];
-  const near = rows.filter(r => r.wrongPerDay <= best.wrongPerDay + NEAR_PER_DAY).map(r => r.x);
+  const at = (x, test) => {
+    let ok = 0, cu = 0, okS = 0, cuS = 0;
+    for (const p of pairs) { const k = test(p.gap); if (p.kept && !k) { ok++; okS += Math.max(0, p.gap); } else if (!p.kept && k) { cu++; cuS += p.upSecs || 0; } }
+    return { x, wrong: ok + cu, openKeptPerDay: per(ok), openKeptMinPerDay: per(okS / 60), closedUpPerDay: per(cu), closedUpMinPerDay: per(cuS / 60), wrongPerDay: per(ok + cu) };
+  };
+  const scan = [];
+  let min = Infinity;
+  for (let x = 0; x <= MAX_X; x++) {
+    const r = at(x, g => keep(g, x)); scan.push(r);
+    if (r.wrong < min) min = r.wrong; else if (r.wrong > min * (1 + STOP_WORSE)) break;
+  }
+  const best = scan.reduce((b, r) => (r.wrong < b.wrong ? r : b));
+  const chosen = scan.find(r => r.wrong <= best.wrong * (1 + PICK_WITHIN));
+  const info = [at('never', () => false), at('overlap', g => g < 0)];
+  const todayRow = today === 'overlap' ? info[1] : typeof today === 'number' ? (scan.find(r => r.x === today) || at(today, g => keep(g, today))) : null;
   // Where the kept share crosses half: the first band (from the smallest gaps) with under half kept.
   const half = bands.find(b => b.n && b.kept / b.n < 0.5);
-  return { n: pairs.length, kept: pairs.filter(p => p.kept).length, bands, rows, best: best.x, near, halfBand: half ? [half.lo, half.hi] : null };
+  return { n: pairs.length, kept: pairs.filter(p => p.kept).length, bands, scan, info, today: todayRow, best: best.x, chosen: chosen.x,
+    scannedTo: scan[scan.length - 1].x, halfBand: half ? [half.lo, half.hi] : null };
 }
 
 function analyse(def, routes, D, CX, opt = {}) {
@@ -133,12 +143,14 @@ function analyse(def, routes, D, CX, opt = {}) {
   if (!logic) throw new Error('the groups block is refused:\n  ' + problems.join('\n  '));
   const { pairs, days, left } = pairsOf(D, CX, logic, opt);
   const out = { crossing: (D.crossing && (D.crossing.name || D.crossing.id)) || def.id, days, left, from: opt.fromDay || null, to: opt.toDay || null,
-    today: { mergeOppositeMaxGapSecs: (def.timing || {}).mergeOppositeMaxGapSecs ?? null, holdForNextSecs: (def.liveBarrier || {}).holdForNextSecs || null },
-    opposite: score(pairs.filter(p => p.kind === 'opposite'), days),
-    same: score(pairs.filter(p => p.kind === 'same'), days, (g, x) => g < x) };
+    today: { mergeOppositeMaxGapSecs: (def.timing || {}).mergeOppositeMaxGapSecs ?? null, holdForNextSecs: (def.liveBarrier || {}).holdForNextSecs || null }
+  };
+  const hold = (def.liveBarrier || {}).holdForNextSecs || {};
+  out.opposite = score(pairs.filter(p => p.kind === 'opposite'), days, undefined, out.today.mergeOppositeMaxGapSecs);
+  out.same = score(pairs.filter(p => p.kind === 'same'), days, (g, x) => g < x, 'overlap');
   if (def.liveBarrier) {
-    out.beforeUp = score(pairs, days);
-    out.overdue = score(pairs.filter(p => p.stillDown), days);
+    out.beforeUp = score(pairs, days, undefined, hold.beforeUp ?? null);
+    out.overdue = score(pairs.filter(p => p.stillDown), days, undefined, hold.overdue ?? null);
   }
   return { out, pairs };
 }
@@ -148,23 +160,29 @@ function report(o) {
   L.push(`${o.crossing}: ${o.opposite.n + o.same.n} pairs of trains crossing one after the other, over ${o.days} days${o.from || o.to ? ` (${o.from || 'start'} to ${o.to || 'end'})` : ''}.`);
   L.push(`Left out: ${o.left.inside3} pairs inside closures of 3+ trains, ${o.left.noPlan} with no planned time (a train that never entered its trigger or clear berth), ${o.left.flagged} closures flagged long or in a data gap.`);
   L.push('Gap = the next train\'s planned barrier-down minus the first train\'s planned barrier-up (s); kept = the real barrier stayed down for both.');
-  const block = (title, s, today) => {
+  const block = (title, s) => {
     L.push('', `${title}: ${s.n} pairs, kept ${s.kept}`, '  gap               pairs   kept');
     for (const b of s.bands) if (b.n) L.push(`  ${lab(b).padEnd(16)}${f(b.n)}  ${f(Math.round(100 * b.kept / b.n), 4)}%`);
+    L.push(`  scanned every second from 0 to ${s.scannedTo} s (stopped once more than ${100 * STOP_WORSE}% worse than the best); shown every 10 s, plus the`);
+    L.push('  best, the chosen and today\'s:');
     L.push('  keep closed if the gap is     called two, barrier stayed down     called one, barrier went up     wrong');
     L.push('                                 per day   min/day (gap)              per day   min/day (up)         per day');
-    for (const r of s.rows) {
+    const rows = [...s.info, ...s.scan.filter(r => r.x % 10 === 0 || r.x === s.best || r.x === s.chosen)];
+    if (s.today && !rows.includes(s.today)) rows.push(s.today);
+    const order = r => (r.x === 'never' ? -2 : r.x === 'overlap' ? -1 : r.x);
+    for (const r of rows.sort((a, b) => order(a) - order(b))) {
       const name = r.x === 'overlap' ? 'only when they overlap' : r.x === 'never' ? 'never' : `${r.x} s or less`;
-      const tag = [r.x === s.best ? 'BEST' : '', today != null && (r.x === today || (today === 'overlap' && r.x === 'overlap')) ? 'today' : ''].filter(Boolean).join(', ');
+      const tag = [r.x === s.chosen ? 'CHOSEN' : '', r.x === s.best ? 'best' : '', r === s.today ? 'today' : ''].filter(Boolean).join(', ');
       L.push(`  ${name.padEnd(28)}${f(r.openKeptPerDay, 8)}  ${f(r.openKeptMinPerDay, 7)}                  ${f(r.closedUpPerDay, 8)}  ${f(r.closedUpMinPerDay, 7)}             ${f(r.wrongPerDay, 7)}${tag ? `   <- ${tag}` : ''}`);
     }
-    L.push(`  kept share first falls under half: ${s.halfBand ? lab({ lo: s.halfBand[0], hi: s.halfBand[1] }) : 'never'}; about equal to the best (within ${NEAR_PER_DAY} a day): ${s.near.join(', ')}`);
+    const b = s.scan.find(r => r.x === s.best);
+    L.push(`  best (fewest wrong): ${s.best} s, ${b.wrongPerDay} a day; CHOSEN (the lowest within ${100 * PICK_WITHIN}% of it): ${s.chosen} s; kept share first falls under half: ${s.halfBand ? lab({ lo: s.halfBand[0], hi: s.halfBand[1] }) : 'never'}`);
   };
-  block('OPPOSITE directions (timing.mergeOppositeMaxGapSecs)', o.opposite, o.today.mergeOppositeMaxGapSecs);
-  block('SAME direction (the engine: only when they overlap)', o.same, 'overlap');
+  block('OPPOSITE directions (timing.mergeOppositeMaxGapSecs)', o.opposite);
+  block('SAME direction (the engine: only when they overlap, = 0 s here)', o.same);
   L.push('  (counted without the engine\'s queue hold: a train behind another is held, and a held close never merges, so the\n   rows that keep it closed overstate what the page would do for trains in the same direction)');
-  if (o.beforeUp) block('barrier in the feed: holdForNextSecs.beforeUp (every pair)', o.beforeUp, (o.today.holdForNextSecs || {}).beforeUp);
-  if (o.overdue) block('barrier in the feed: holdForNextSecs.overdue (pairs still down 10 s after the planned barrier-up)', o.overdue, (o.today.holdForNextSecs || {}).overdue);
+  if (o.beforeUp) block('barrier in the feed: holdForNextSecs.beforeUp (every pair)', o.beforeUp);
+  if (o.overdue) block('barrier in the feed: holdForNextSecs.overdue (pairs still down 10 s after the planned barrier-up)', o.overdue);
   return L.join('\n');
 }
 
@@ -173,14 +191,14 @@ function holdsFile(o, pick, decided, liveBarrier) {
   const half = s => (s.halfBand ? `${s.halfBand[0]}-${s.halfBand[1]} s` : 'never');
   const h = { _comment: 'Which trains share a closure: Rich\'s pick from tools/closure-sharing.js (crossing-launch CLOSURE-SHARING.md). Read by tools/write-definition.js.',
     _provenance: `tools/closure-sharing.js ${new Date().toISOString().slice(0, 10)}: ${o.opposite.n + o.same.n} pairs over ${o.days} days${o.from || o.to ? ` (${o.from || 'start'} to ${o.to || 'end'})` : ''}, gap = planned barrier-up to planned barrier-down. ` +
-      `Opposite: ${o.opposite.n} pairs, kept share under half from ${half(o.opposite)}, best x ${o.opposite.best}, picked ${pick.opposite}. Same direction: ${o.same.n} pairs, best ${o.same.best} (the engine: only when they overlap).` +
-      (liveBarrier ? ` beforeUp: best ${o.beforeUp.best}, picked ${pick.beforeUp}. overdue: ${o.overdue.n} pairs, best ${o.overdue.best}, picked ${pick.overdue}.` : '') + ` Decided: ${decided}.`,
+      `x scanned every second from 0 s; chosen = the lowest within ${100 * PICK_WITHIN}% of the fewest wrong. Opposite: ${o.opposite.n} pairs, kept share under half from ${half(o.opposite)}, best ${o.opposite.best} s, chosen ${o.opposite.chosen} s, picked ${pick.opposite}. Same direction: ${o.same.n} pairs, kept ${o.same.kept} (the engine: only when they overlap).` +
+      (liveBarrier ? ` beforeUp: best ${o.beforeUp.best} s, chosen ${o.beforeUp.chosen} s, picked ${pick.beforeUp}. overdue: ${o.overdue.n} pairs, best ${o.overdue.best} s, chosen ${o.overdue.chosen} s, picked ${pick.overdue}.` : '') + ` Decided: ${decided}.`,
     ...(liveBarrier ? { holdForNextSecs: { beforeUp: pick.beforeUp, overdue: pick.overdue } } : {}),
     mergeOppositeMaxGapSecs: pick.opposite };
   return h;
 }
 
-module.exports = { pairsOf, score, analyse, report, holdsFile, BANDS, CANDIDATES };
+module.exports = { pairsOf, score, analyse, report, holdsFile, BANDS, STOP_WORSE, PICK_WITHIN };
 
 if (require.main === module) {
   const args = process.argv.slice(2), opt = k => (args.includes(k) ? args[args.indexOf(k) + 1] : null), read = p => JSON.parse(fs.readFileSync(p, 'utf8'));
