@@ -28,9 +28,10 @@
  * keep it closed overstate what the page would do.
  *
  * usage: node tools/closure-sharing.js <definition.json> <routes.json> <data.json> <ctx.json>
- *          [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json FILE]
+ *          [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json FILE] [--combinations]
  *          [--write FILE --pick opposite=N[,beforeUp=N,overdue=N] --decided "Rich, <date>"]
  *   definition  with its groups block (tools/write-logic.js or tools/write-definition.js); data / ctx = the tool's files
+ *   --combinations  step 7 as well: is a separate x per combination of the two trains worth it (slower)
  *   --write     after Rich's pick: the holds file tools/write-definition.js reads (config/crossings/<id>.holds.json),
  *               with the counts behind it as its _provenance
  */
@@ -115,29 +116,87 @@ function pairsOf(D, CX, logic, { fromDay = null, toDay = null } = {}) {
 // 0 s up, every second, until x is more than STOP_WORSE worse in total than the best so far; the best = the fewest
 // wrong; the CHOSEN x = the lowest within PICK_WITHIN of the best. keep(gap, x) is the engine's test. `today` (a number,
 // or 'overlap') is counted as well, wherever it lies. "never" and "only when they overlap" are counted for information.
-function score(pairs, days, keep = (g, x) => g <= x, today = null) {
+function score(pairs, days, strict = false, today = null) {
   const bands = BANDS.map(([lo, hi]) => { const r = pairs.filter(p => p.gap >= lo && p.gap < hi);
     return { lo, hi, n: r.length, kept: r.filter(p => p.kept).length }; });
   const per = n => Math.round(100 * n / Math.max(1, days)) / 100;
-  const at = (x, test) => {
-    let ok = 0, cu = 0, okS = 0, cuS = 0;
-    for (const p of pairs) { const k = test(p.gap); if (p.kept && !k) { ok++; okS += Math.max(0, p.gap); } else if (!p.kept && k) { cu++; cuS += p.upSecs || 0; } }
-    return { x, wrong: ok + cu, openKeptPerDay: per(ok), openKeptMinPerDay: per(okS / 60), closedUpPerDay: per(cu), closedUpMinPerDay: per(cuS / 60), wrongPerDay: per(ok + cu) };
+  // Sorted gaps with running sums, so each x is a lookup (the combination check scores thousands of subsets).
+  const K = pairs.filter(p => p.kept).map(p => p.gap).sort((a, b) => a - b), R = pairs.filter(p => !p.kept).sort((a, b) => a.gap - b.gap);
+  const Rg = R.map(p => p.gap), kTail = [0], rHead = [0];
+  for (let i = K.length - 1; i >= 0; i--) kTail.unshift(kTail[0] + Math.max(0, K[i]));        // kTail[i] = gap seconds of K[i..]
+  for (const p of R) rHead.push(rHead[rHead.length - 1] + (p.upSecs || 0));                   // rHead[i] = up seconds of R[..i-1]
+  const bound = (a, x, upper) => { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (upper ? a[m] <= x : a[m] < x) lo = m + 1; else hi = m; } return lo; };
+  // keep(gap, x): gap <= x (the engine's opposite-direction test), or gap < x when strict (same direction: 0 = overlap only).
+  const at = (x, xs = x, st = strict) => {
+    const ik = x === -Infinity ? 0 : bound(K, xs, !st), ir = x === -Infinity ? 0 : bound(Rg, xs, !st);
+    const ok = K.length - ik, cu = ir;
+    return { x, wrong: ok + cu, openKeptPerDay: per(ok), openKeptMinPerDay: per(kTail[ik] / 60), closedUpPerDay: per(cu), closedUpMinPerDay: per(rHead[ir] / 60), wrongPerDay: per(ok + cu) };
   };
   const scan = [];
   let min = Infinity;
   for (let x = 0; x <= MAX_X; x++) {
-    const r = at(x, g => keep(g, x)); scan.push(r);
+    const r = at(x); scan.push(r);
     if (r.wrong < min) min = r.wrong; else if (r.wrong > min * (1 + STOP_WORSE)) break;
   }
   const best = scan.reduce((b, r) => (r.wrong < b.wrong ? r : b));
   const chosen = scan.find(r => r.wrong <= best.wrong * (1 + PICK_WITHIN));
-  const info = [at('never', () => false), at('overlap', g => g < 0)];
-  const todayRow = today === 'overlap' ? info[1] : typeof today === 'number' ? (scan.find(r => r.x === today) || at(today, g => keep(g, today))) : null;
+  const never = { ...at(-Infinity), x: 'never' }, overlap = at('overlap', 0, true);
+  const info = [never, overlap];
+  const todayRow = today === 'overlap' ? overlap : typeof today === 'number' ? (scan.find(r => r.x === today) || at(today)) : null;
   // Where the kept share crosses half: the first band (from the smallest gaps) with under half kept.
   const half = bands.find(b => b.n && b.kept / b.n < 0.5);
   return { n: pairs.length, kept: pairs.filter(p => p.kept).length, bands, scan, info, today: todayRow, best: best.x, chosen: chosen.x,
     scannedTo: scan[scan.length - 1].x, halfBand: half ? [half.lo, half.hi] : null };
+}
+
+// Step 7: is a separate x per COMBINATION of the two trains worth it (Rich, 13 Dec 2026: the timing is between paired
+// trains, so every combination)? Every day is tested with x chosen from the other days (whole days in up to FOLDS
+// folds, so all days serve for both choosing and testing): one x for all against a separate x per combination, for four
+// splits (first train's type or group, next train's type or group) at three minimums (a combination keeps the one x
+// unless its choosing days have that many pairs with a gap from -30 to 120 s). Paired by day, RESAMPLES draws of the
+// days give the 95% range of the difference. Worth showing Rich only if a split saves more than PICK_WITHIN at every
+// minimum with its range wholly below zero.
+const FOLDS = 30, RESAMPLES = 2000, MINIMUMS = [20, 50, 100], VALUES_MIN = 50;
+const SPLITS = {
+  'type > type': p => `${p.aDir} ${p.aType} > ${p.bDir} ${p.bType}`,
+  'group > group': p => `${p.aDir} ${p.aType} ${p.aGroup || '-'} > ${p.bDir} ${p.bType} ${p.downGroup || '-'}`,
+  'type > group': p => `${p.aDir} ${p.aType} > ${p.bDir} ${p.bType} ${p.downGroup || '-'}`,
+  'group > type': p => `${p.aDir} ${p.aType} ${p.aGroup || '-'} > ${p.bDir} ${p.bType}`,
+};
+function combinations(pairs, { folds = FOLDS, minimums = MINIMUMS, resamples = RESAMPLES } = {}) {
+  const dayMemo = new Map(pairs.map(p => [p, new Date(p.at).toLocaleString('sv-SE', { timeZone: 'Europe/London' }).slice(0, 10)]));
+  const dayOf = p => dayMemo.get(p);
+  const days = [...new Set(dayMemo.values())].sort(), nf = Math.min(folds, days.length), foldOf = new Map(days.map((d, i) => [d, i % nf]));
+  const foldP = new Map(pairs.map(p => [p, foldOf.get(dayMemo.get(p))]));
+  const wrong = (p, x) => ((p.kept ? p.gap > x : p.gap <= x) ? 1 : 0);
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const near = g => g.filter(p => p.gap >= -30 && p.gap <= 120).length;
+  const rows = [];
+  for (const [split, key] of Object.entries(SPLITS)) for (const MIN of minimums) {
+    const perDay = new Map(days.map(d => [d, [0, 0]]));
+    for (let f = 0; f < nf; f++) {
+      const fit = pairs.filter(p => foldP.get(p) !== f), single = score(fit, 1).chosen, groups = new Map(), xs = new Map();
+      for (const p of fit) { const k = key(p); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+      for (const [k, g] of groups) if (near(g) >= MIN) xs.set(k, score(g, 1).chosen);
+      for (const p of pairs) { if (foldP.get(p) !== f) continue; const v = perDay.get(dayOf(p));
+        v[0] += wrong(p, single); v[1] += wrong(p, xs.has(key(p)) ? xs.get(key(p)) : single); }
+    }
+    const diffs = [...perDay.values()].map(([a, b]) => b - a), n = diffs.length;
+    const one = [...perDay.values()].reduce((s, [a]) => s + a, 0) / n, sp = [...perDay.values()].reduce((s, [, b]) => s + b, 0) / n, boots = [];
+    for (let i = 0; i < resamples; i++) { let t = 0; for (let j = 0; j < n; j++) t += diffs[Math.floor(rnd() * n)]; boots.push(t / n); }
+    boots.sort((a, b) => a - b);
+    rows.push({ split, min: MIN, oneX: Math.round(100 * one) / 100, splitX: Math.round(100 * sp) / 100, changePct: Math.round(1000 * (sp - one) / Math.max(1e-9, one)) / 10,
+      range: [Math.round(100 * boots[Math.floor(0.025 * resamples)]) / 100, Math.round(100 * boots[Math.ceil(0.975 * resamples) - 1]) / 100] });
+  }
+  const worth = Object.keys(SPLITS).filter(sp => rows.filter(r => r.split === sp).every(r => r.changePct < -100 * PICK_WITHIN && r.range[1] < 0));
+  // For a split worth showing: its values from ALL the days (a combination with under VALUES_MIN nearby pairs keeps one x).
+  const single = score(pairs, 1).chosen, values = {};
+  for (const sp of worth) {
+    const groups = new Map(); for (const p of pairs) { const k = SPLITS[sp](p); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+    values[sp] = [...groups].map(([k, g]) => ({ k, n: g.length, near: near(g), x: near(g) >= VALUES_MIN ? score(g, 1).chosen : null }))
+      .filter(v => v.x != null).sort((a, b) => b.n - a.n);
+  }
+  return { days: days.length, folds: nf, rows, worth, single, values };
 }
 
 function analyse(def, routes, D, CX, opt = {}) {
@@ -148,11 +207,15 @@ function analyse(def, routes, D, CX, opt = {}) {
     today: { mergeOppositeMaxGapSecs: (def.timing || {}).mergeOppositeMaxGapSecs ?? null, holdForNextSecs: (def.liveBarrier || {}).holdForNextSecs || null }
   };
   const hold = (def.liveBarrier || {}).holdForNextSecs || {};
-  out.opposite = score(pairs.filter(p => p.kind === 'opposite'), days, undefined, out.today.mergeOppositeMaxGapSecs);
-  out.same = score(pairs.filter(p => p.kind === 'same'), days, (g, x) => g < x, 'overlap');
+  out.opposite = score(pairs.filter(p => p.kind === 'opposite'), days, false, out.today.mergeOppositeMaxGapSecs);
+  out.same = score(pairs.filter(p => p.kind === 'same'), days, true, 'overlap');
   if (def.liveBarrier) {
-    out.beforeUp = score(pairs, days, undefined, hold.beforeUp ?? null);
-    out.overdue = score(pairs.filter(p => p.stillDown), days, undefined, hold.overdue ?? null);
+    out.beforeUp = score(pairs, days, false, hold.beforeUp ?? null);
+    out.overdue = score(pairs.filter(p => p.stillDown), days, false, hold.overdue ?? null);
+  }
+  if (opt.combinations) {
+    out.combinations = { opposite: combinations(pairs.filter(p => p.kind === 'opposite')) };
+    if (def.liveBarrier) { out.combinations.beforeUp = combinations(pairs); out.combinations.overdue = combinations(pairs.filter(p => p.stillDown)); }
   }
   return { out, pairs };
 }
@@ -185,36 +248,53 @@ function report(o) {
   L.push('  (counted without the engine\'s queue hold: a train behind another is held, and a held close never merges, so the\n   rows that keep it closed overstate what the page would do for trains in the same direction)');
   if (o.beforeUp) block('barrier in the feed: holdForNextSecs.beforeUp (every pair)', o.beforeUp);
   if (o.overdue) block('barrier in the feed: holdForNextSecs.overdue (pairs still down 10 s after the planned barrier-up)', o.overdue);
+  if (o.combinations) {
+    L.push('', `A SEPARATE x PER COMBINATION OF THE TWO TRAINS? Every day tested with x chosen from the other days (${Object.values(o.combinations)[0].folds} folds of whole days);`,
+      '  a combination keeps the one x unless its choosing days have at least N pairs with a gap from -30 to 120 s. Wrong in total per day,',
+      '  change against one x and its 95% range (per day; below zero = fewer wrong):');
+    for (const [name, c] of Object.entries(o.combinations)) {
+      L.push(`  ${name} (${c.days} days; one x: ${c.rows[0].oneX} wrong a day)`);
+      for (const sp of Object.keys(SPLITS)) L.push(`    ${sp.padEnd(14)}` + c.rows.filter(r => r.split === sp).map(r => `N ${r.min}: ${r.changePct > 0 ? '+' : ''}${r.changePct}% (${r.range[0]} to ${r.range[1]})`).join('   '));
+      L.push(`    worth showing Rich (more than ${100 * PICK_WITHIN}% fewer at every N, range below zero): ${c.worth.length ? c.worth.join(', ') : 'none'}`);
+      for (const [sp, vs] of Object.entries(c.values)) {
+        L.push(`    ${sp}, values from all ${c.days} days (combinations with at least ${VALUES_MIN} nearby pairs; every other combination keeps one x, ${c.single} s):`);
+        for (const v of vs) L.push(`      ${v.k.padEnd(46)} ${String(v.x).padStart(4)} s   (${v.n} pairs, ${v.near} nearby)`);
+      }
+    }
+  }
   return L.join('\n');
 }
 
 // --write: the holds file, after Rich's pick.
-function holdsFile(o, pick, decided, liveBarrier) {
+function holdsFile(o, pick, decided, liveBarrier, previous = null) {
   const half = s => (s.halfBand ? `${s.halfBand[0]}-${s.halfBand[1]} s` : 'never');
   const h = { _comment: 'Which trains share a closure: Rich\'s pick from tools/closure-sharing.js (crossing-launch CLOSURE-SHARING.md). Read by tools/write-definition.js.',
     _provenance: `tools/closure-sharing.js ${new Date().toISOString().slice(0, 10)}: ${o.opposite.n + o.same.n} pairs over ${o.days} days${o.from || o.to ? ` (${o.from || 'start'} to ${o.to || 'end'})` : ''}, gap = planned barrier-up to planned barrier-down. ` +
       `x scanned every second from 0 s; chosen = the lowest within ${100 * PICK_WITHIN}% of the fewest wrong. Opposite: ${o.opposite.n} pairs, kept share under half from ${half(o.opposite)}, best ${o.opposite.best} s, chosen ${o.opposite.chosen} s, picked ${pick.opposite}. Same direction: ${o.same.n} pairs, kept ${o.same.kept} (the engine: only when they overlap).` +
       (liveBarrier ? ` beforeUp: best ${o.beforeUp.best} s, chosen ${o.beforeUp.chosen} s, picked ${pick.beforeUp}. overdue: ${o.overdue.n} pairs, best ${o.overdue.best} s, chosen ${o.overdue.chosen} s, picked ${pick.overdue}.` : '') + ` Decided: ${decided}.`,
     ...(liveBarrier ? { holdForNextSecs: { beforeUp: pick.beforeUp, overdue: pick.overdue } } : {}),
-    mergeOppositeMaxGapSecs: pick.opposite };
+    mergeOppositeMaxGapSecs: pick.opposite,
+    ...(previous ? { _previous: { holdForNextSecs: previous.holdForNextSecs, mergeOppositeMaxGapSecs: previous.mergeOppositeMaxGapSecs, _provenance: previous._provenance } } : {}) };
   return h;
 }
 
-module.exports = { pairsOf, score, analyse, report, holdsFile, BANDS, STOP_WORSE, PICK_WITHIN };
+module.exports = { pairsOf, score, combinations, analyse, report, holdsFile, BANDS, STOP_WORSE, PICK_WITHIN, SPLITS };
 
 if (require.main === module) {
   const args = process.argv.slice(2), opt = k => (args.includes(k) ? args[args.indexOf(k) + 1] : null), read = p => JSON.parse(fs.readFileSync(p, 'utf8'));
-  const pos = args.filter((a, i) => !a.startsWith('--') && !(i && args[i - 1].startsWith('--')));
-  if (pos.length < 4) { console.error('usage: node tools/closure-sharing.js <definition.json> <routes.json> <data.json> <ctx.json> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json FILE] [--write FILE --pick opposite=N[,beforeUp=N,overdue=N] --decided "TEXT"]'); process.exit(2); }
+  const VALUED = ['--from', '--to', '--json', '--write', '--pick', '--decided'];
+  const pos = args.filter((a, i) => !a.startsWith('--') && !(i && VALUED.includes(args[i - 1])));
+  if (pos.length < 4) { console.error('usage: node tools/closure-sharing.js <definition.json> <routes.json> <data.json> <ctx.json> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json FILE] [--combinations] [--write FILE --pick opposite=N[,beforeUp=N,overdue=N] --decided "TEXT"]'); process.exit(2); }
   const [defP, routesP, dataP, ctxP] = pos, def = read(defP);
-  const { out } = analyse(def, read(routesP), read(dataP), read(ctxP), { fromDay: opt('--from'), toDay: opt('--to') });
+  const { out } = analyse(def, read(routesP), read(dataP), read(ctxP), { fromDay: opt('--from'), toDay: opt('--to'), combinations: args.includes('--combinations') });
   console.log(report(out));
   if (opt('--json')) fs.writeFileSync(opt('--json'), JSON.stringify(out, null, 1));
   if (opt('--write')) {
     const pick = Object.fromEntries(String(opt('--pick') || '').split(',').filter(Boolean).map(kv => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
     const need = ['opposite', ...(def.liveBarrier ? ['beforeUp', 'overdue'] : [])].filter(k => !Number.isFinite(pick[k]));
     if (need.length || !opt('--decided')) { console.error(`--write needs --pick with ${need.join(', ') || 'every value'} and --decided "who, when"`); process.exit(2); }
-    fs.writeFileSync(opt('--write'), JSON.stringify(holdsFile(out, pick, opt('--decided'), !!def.liveBarrier), null, 2) + '\n');
+    const prev = fs.existsSync(opt('--write')) ? read(opt('--write')) : null;   // kept as _previous: what it replaces, and why that was
+    fs.writeFileSync(opt('--write'), JSON.stringify(holdsFile(out, pick, opt('--decided'), !!def.liveBarrier, prev), null, 2) + '\n');
     console.log(`\nwritten ${opt('--write')}`);
   }
 }
