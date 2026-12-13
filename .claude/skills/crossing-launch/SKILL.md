@@ -260,13 +260,23 @@ tighter, so for the first non-MCB crossing bring the comparison to Rich rather t
      note it in `position_check`, set `hand_checked=yes`.
   2. `presentation.stationName`, and a plain-words entry for its Network Rail type in `TYPE_WORDS`
      (`scripts/build-crossings.js`) if no live crossing has that type yet.
-  3. Its measured figures: on the server, `node backend/scripts/crossing-figures.js --crossing <id> --from <date> --to
-     <date>`, into the seed's `presentation.figures`; rewrite the definition.
+  3. **Its figures** (13 Dec 2026). The build words the About block's figure rows, the source-and-dates line under
+     them, the page's questions and its search description from them, so every new page is dated and sourced with
+     nothing typed. Measure with `backend/scripts/crossing-figures.js --crossing <id> --from <date> --to <date>`
+     (whole UK days) from the best record of its closures:
+     - a **real barrier record** if there is one: a Network Rail EIR barrier log, `--barrier-csv <file>` (check its
+       letter says Open Government Licence: the page carries that credit);
+     - else **the app's own record** of the dark run's last 4 weeks, on the server (days the record is broken, e.g.
+       a feed outage in `~/rc-data/pack/KNOWN-FAULTS.json`, go in `--no-data <d,d>`).
+     A kind of record the script can't read yet (S-Class barrier signals, as at Yapton) needs a reader in the
+     script and its words in `FIGURE_SOURCES` (`scripts/build-crossings.js`) first: the build stops on a source it
+     can't name. Check the days it prints as "line closed" were engineering closures, not a broken record. Paste
+     the printed block into the seed's `presentation.figures`; rewrite the definition.
   4. Its local map picture: `node scripts/render-local-maps.mjs <id>` on the Mac (look at `<id>/local-map.webp`).
 - **Do:** set `listed: true` in the seed, rewrite the definition, "push and deploy" the server, rebuild on `main`,
   `--check`, commit, "push". Verify the **running** page with `.claude/skills/crossing-audit/scripts/stale-check.js`.
 - **Then what crawlers see:** `curl -s -A OAI-SearchBot https://railcrossing.uk/<id>/` shows the title, the `<h1>`, the
-  description and the About block without running code; `node scripts/indexnow.mjs /<id>/ /`.
+  description, the About block and the questions without running code; `node scripts/indexnow.mjs /<id>/ /`.
 - **Design system:** a new state or new words on the page go into the design system (`CLAUDE.md` on `main`).
 
 ## Stage 11 — Watch — code
