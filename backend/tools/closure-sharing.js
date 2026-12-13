@@ -28,9 +28,10 @@
  * keep it closed overstate what the page would do.
  *
  * usage: node tools/closure-sharing.js <definition.json> <routes.json> <data.json> <ctx.json>
- *          [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json FILE] [--combinations]
+ *          [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json FILE] [--combinations] [--examples N]
  *          [--write FILE --pick opposite=N[,beforeUp=N,overdue=N] --decided "Rich, <date>"]
  *   definition  with its groups block (tools/write-logic.js or tools/write-definition.js); data / ctx = the tool's files
+ *   --examples N    the latest N pairs per setting where today's x and the chosen x disagree, as clock times
  *   --combinations  step 7 as well: is a separate x per combination of the two trains worth it (slower)
  *   --write     after Rich's pick: the holds file tools/write-definition.js reads (config/crossings/<id>.holds.json),
  *               with the counts behind it as its _provenance
@@ -213,6 +214,14 @@ function analyse(def, routes, D, CX, opt = {}) {
     out.beforeUp = score(pairs, days, false, hold.beforeUp ?? null);
     out.overdue = score(pairs.filter(p => p.stillDown), days, false, hold.overdue ?? null);
   }
+  // Examples (step 6): the latest pairs where today's x and the chosen x disagree, for the clock-time example.
+  if (opt.examples) {
+    const pick = (P, sc, strict) => { if (sc.today == null || typeof sc.today.x !== 'number' && sc.today.x !== 'overlap') return [];
+      const k = (g, x) => (x === 'overlap' ? g < 0 : strict ? g < x : g <= x);
+      return P.filter(p => k(p.gap, sc.today.x) !== k(p.gap, sc.chosen)).slice(-opt.examples).reverse(); };
+    out.examples = { opposite: pick(pairs.filter(p => p.kind === 'opposite'), out.opposite, false) };
+    if (def.liveBarrier) { out.examples.beforeUp = pick(pairs, out.beforeUp, false); out.examples.overdue = pick(pairs.filter(p => p.stillDown), out.overdue, false); }
+  }
   if (opt.combinations) {
     out.combinations = { opposite: combinations(pairs.filter(p => p.kind === 'opposite')) };
     if (def.liveBarrier) { out.combinations.beforeUp = combinations(pairs); out.combinations.overdue = combinations(pairs.filter(p => p.stillDown)); }
@@ -248,6 +257,12 @@ function report(o) {
   L.push('  (counted without the engine\'s queue hold: a train behind another is held, and a held close never merges, so the\n   rows that keep it closed overstate what the page would do for trains in the same direction)');
   if (o.beforeUp) block('barrier in the feed: holdForNextSecs.beforeUp (every pair)', o.beforeUp);
   if (o.overdue) block('barrier in the feed: holdForNextSecs.overdue (pairs still down 10 s after the planned barrier-up)', o.overdue);
+  if (o.examples) {
+    const t = ms => new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/London' }), d = ms => new Date(ms).toLocaleDateString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', year: 'numeric' });
+    L.push('', 'EXAMPLES: the latest pairs where today\'s x and the chosen x disagree (London clock times; check each against the raw barrier and signalling logs before using it):');
+    for (const [name, xs] of Object.entries(o.examples)) for (const p of xs)
+      L.push(`  ${name}: ${d(p.at)}: ${p.a} crossed ${t(p.at)}; planned barrier-up ${t(p.plannedUpMs)}; ${p.b} planned barrier-down ${t(p.plannedDownMs)} (${p.downRule}${p.downGroup ? `, group ${p.downGroup}` : ''}); gap ${p.gap} s; real: ${p.kept ? 'the barrier stayed down' : `the barrier went up for ${p.upSecs} s`}`);
+  }
   if (o.combinations) {
     L.push('', `A SEPARATE x PER COMBINATION OF THE TWO TRAINS? Every day tested with x chosen from the other days (${Object.values(o.combinations)[0].folds} folds of whole days);`,
       '  a combination keeps the one x unless its choosing days have at least N pairs with a gap from -30 to 120 s. Wrong in total per day,',
@@ -282,11 +297,11 @@ module.exports = { pairsOf, score, combinations, analyse, report, holdsFile, BAN
 
 if (require.main === module) {
   const args = process.argv.slice(2), opt = k => (args.includes(k) ? args[args.indexOf(k) + 1] : null), read = p => JSON.parse(fs.readFileSync(p, 'utf8'));
-  const VALUED = ['--from', '--to', '--json', '--write', '--pick', '--decided'];
+  const VALUED = ['--from', '--to', '--json', '--write', '--pick', '--decided', '--examples'];
   const pos = args.filter((a, i) => !a.startsWith('--') && !(i && VALUED.includes(args[i - 1])));
-  if (pos.length < 4) { console.error('usage: node tools/closure-sharing.js <definition.json> <routes.json> <data.json> <ctx.json> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json FILE] [--combinations] [--write FILE --pick opposite=N[,beforeUp=N,overdue=N] --decided "TEXT"]'); process.exit(2); }
+  if (pos.length < 4) { console.error('usage: node tools/closure-sharing.js <definition.json> <routes.json> <data.json> <ctx.json> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json FILE] [--combinations] [--examples N] [--write FILE --pick opposite=N[,beforeUp=N,overdue=N] --decided "TEXT"]'); process.exit(2); }
   const [defP, routesP, dataP, ctxP] = pos, def = read(defP);
-  const { out } = analyse(def, read(routesP), read(dataP), read(ctxP), { fromDay: opt('--from'), toDay: opt('--to'), combinations: args.includes('--combinations') });
+  const { out } = analyse(def, read(routesP), read(dataP), read(ctxP), { fromDay: opt('--from'), toDay: opt('--to'), combinations: args.includes('--combinations'), examples: Number(opt('--examples')) || 0 });
   console.log(report(out));
   if (opt('--json')) fs.writeFileSync(opt('--json'), JSON.stringify(out, null, 1));
   if (opt('--write')) {
