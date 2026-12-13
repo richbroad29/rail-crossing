@@ -164,16 +164,23 @@
        crossing list and the definition, so search and answer engines can read them without
        running code. The live status above stays code-driven. -->
   <section class="section about" aria-labelledby="aboutHdr">
-    <h2 class="about-hdr" id="aboutHdr">About this crossing</h2>
+    <h2 class="about-hdr" id="aboutHdr">About {{name}}</h2>
     {{{localMap}}}
+    <!-- Rows and words as decided 2026-12-13. The figures and their source line come from the
+         definition's presentation.figures (build-crossings.js figureWords). -->
     <dl class="about-list">
       <dt>Where</dt><dd>{{where}}</dd>
-      <dt>Nearest station</dt><dd>{{stationName}}</dd>
-      {{{figuresRow}}}
-      <dt>Type</dt><dd>{{typeWords}} (Network Rail type <span class="nowrap">{{typeCode}}</span>)</dd>
+      <dt>Nearest station</dt><dd>{{stationLine}}</dd>
+      {{{figureRows}}}
+      <dt>Type</dt><dd>{{typeWords}}</dd>
       <dt>This page shows</dt><dd>When the barriers will next go down and come up, for every train, including freight and empty trains. Estimates only, not a safety system.</dd>
     </dl>
+    {{{figureSource}}}
   </section>
+
+  <!-- Questions as searchers ask them (2026-12-13): collapsed, but whole in the HTML for search and
+       answer engines, and repeated in the page's FAQPage data. -->
+  {{{questions}}}
 
   {{{nearby}}}
 

@@ -95,6 +95,7 @@ function check(id, d) {
   if (!p) throw new Error(`${id}: no presentation block`);
   for (const k of REQUIRED) if (p[k] == null) throw new Error(`${id}: presentation.${k} missing`);
   for (const k of ['name', 'road', 'feedbackUrl']) if (!d[k]) throw new Error(`${id}: ${k} missing`);
+  checkFigures(id, p.figures);
 }
 
 // ---- the crossing list -----------------------------------------------------------------
@@ -195,27 +196,110 @@ function typeOf(id, r) {
 function pageFacts(id, d, r) {
   const p = d.presentation, county = countyOf(r);
   const [typeCode, typeWords] = typeOf(id, r);
+  const fw = p.figures ? figureWords(p.figures) : null;
+  // With figures, the description answers the question searchers ask ("how long is it down for?")
+  // inside the ~155 characters a result shows; without them, the question the page answers.
+  const description = p.description || (fw
+    ? `When will ${d.name} on ${d.road} next close? It closes about ${fw.perDayN} times a day, usually for ${fw.a} to ${fw.b} minutes. Live times for every train.`
+    : `When will the barriers at ${d.name} (${d.road}, ${r.town}, ${county}) next go down? Live predictions from train times and railway signalling.`);
   return {
     pageTitle: p.pageTitle || `${d.name}, ${d.road}: live barrier times`,
-    description: p.description ||
-      `When will the barriers at ${d.name} (${d.road}, ${r.town}, ${county}) next go down? Live predictions from train times and railway signalling.`,
-    where: whereLine(d.road, r), county, typeCode, typeWords, figures: figuresLine(p.figures)
+    description, where: whereLine(d.road, r), county, typeCode, typeWords, fw
   };
 }
 
-// The measured figures line (ticket 12, Rich's rounding): the closure-length interquartile range
-// to the nearest 15 s ("between 2 and 3¾ minutes"), closures per day to the nearest 5, the busiest
-// hour as measured. Empty when the definition has no presentation.figures yet.
+// ---- the About block's figures (Rich, 13 Dec 2026) -----------------------------------------
+// presentation.figures in the definition, made by backend/scripts/crossing-figures.js (backend-v2)
+// from the best record of the crossing's closures: a real barrier record where there is one, else
+// this app's own record. Every number on a page, in its questions, its description, the homepage
+// answer and the coming-soon comparison is worded here, from the same block, so they can't disagree.
+// The words are Rich's: closure lengths to the nearest 15 s ("between 2 and 3½ minutes"), averages to
+// the nearest whole closure, time closed to the nearest minute, hours as "7am".
+const FIGURE_KEYS = ['source', 'from', 'to', 'days', 'daysLineClosed', 'daysNoData', 'downP25Secs', 'downP75Secs',
+  'perDay', 'closedSecsPerDay', 'busiestHour', 'busiestHourPerHour', 'busyFrom', 'busyTo', 'busyPerHour'];
+// Where the figures come from, in words. A new source stops the build until its words are written here.
+const FIGURE_SOURCES = {
+  'network-rail': { name: "Network Rail's barrier records", lead: "Figures from Network Rail's barrier records",
+    licence: ' Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence v3.0</a>.' },
+  'app': { name: "this app's record", lead: 'Recorded by this app', licence: '' }
+};
+function checkFigures(id, f) {
+  if (!f) return;
+  for (const k of FIGURE_KEYS) if (f[k] == null)
+    throw new Error(`${id}: presentation.figures.${k} missing. Re-measure with backend/scripts/crossing-figures.js (crossing-directory-refresh skill, part C).`);
+  if (!FIGURE_SOURCES[f.source]) throw new Error(`${id}: figures source "${f.source}" has no words; add it to FIGURE_SOURCES`);
+}
 function minutesWords(secs) {
   const q = Math.round(secs / 15), whole = Math.floor(q / 4), frac = ['', '¼', '½', '¾'][q % 4];
   return whole ? `${whole}${frac}` : (frac || '0');                 // "between ¾ and 2 minutes"
 }
-function figuresLine(f) {
-  if (!f) return '';
-  const a = minutesWords(f.downP25Secs), b = minutesWords(f.downP75Secs);
-  const perDay = Math.round(f.closuresPerDay / 5) * 5;
-  return `50% of closures last between ${a} and ${b} minutes. About ${perDay} closures a day, typically ${f.busiestHour} in the busiest hour. (Recorded by this app, ${f.asOf}.)`;
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function periodWords(from, to) {          // "1 to 30 November 2026", "15 October to 11 November 2026"
+  const [y1, m1, d1] = from.split('-').map(Number), [y2, m2, d2] = to.split('-').map(Number);
+  const dm = (d, m) => `${d} ${MONTHS[m - 1]}`;
+  if (y1 !== y2) return `${dm(d1, m1)} ${y1} to ${dm(d2, m2)} ${y2}`;
+  return `${m1 === m2 ? d1 : dm(d1, m1)} to ${dm(d2, m2)} ${y2}`;
 }
+const hourWords = h => `${h % 12 || 12}${h % 24 < 12 ? 'am' : 'pm'}`;            // 0 → 12am, 12 → 12pm, 20 → 8pm
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+function durationWords(secs) {            // "7 hours 23 minutes"; "7 hours" when the minutes round to 0
+  const m = Math.round(secs / 60), h = Math.floor(m / 60);
+  return [h && plural(h, 'hour'), m % 60 && plural(m % 60, 'minute')].filter(Boolean).join(' ') || '0 minutes';
+}
+function figureWords(f) {
+  const src = FIGURE_SOURCES[f.source], period = periodWords(f.from, f.to);
+  const a = minutesWords(f.downP25Secs), b = minutesWords(f.downP75Secs), perDayN = Math.round(f.perDay);
+  const left = [f.daysLineClosed && `${plural(f.daysLineClosed, 'day')} the line was closed`,
+    f.daysNoData && `${plural(f.daysNoData, 'day')} with no record`].filter(Boolean);
+  const busiestHour = f.busyTo - f.busyFrom > 1          // a run of hours: name the busiest one too (Rich)
+    ? ` The busiest hour is ${hourWords(f.busiestHour)} to ${hourWords(f.busiestHour + 1)}, with ${plural(Math.round(f.busiestHourPerHour), 'closure')} on average.` : '';
+  return {
+    a, b, perDayN, period,
+    length: `50% of closures last between ${a} and ${b} minutes.`,
+    perDay: `Average of ${plural(perDayN, 'closure')} a day`,
+    closedDur: durationWords(f.closedSecsPerDay),
+    busyRange: `between ${hourWords(f.busyFrom)} and ${hourWords(f.busyTo)}`,
+    busyPerHour: plural(Math.round(f.busyPerHour), 'closure'),
+    busiestHour,
+    sourceShort: `${src.name}, ${period}`,                                  // for a sentence elsewhere
+    sourceHtml: `${esc(src.lead)}, ${esc(period)}${left.length ? `, leaving out ${esc(andList(left))}` : ''}.${src.licence}`
+  };
+}
+// The About block's figure rows (in Rich's order), and the source line under the list.
+function figureRows(fw) {
+  if (!fw) return '';
+  return `<dt>Length of closures</dt><dd>${esc(fw.length)}</dd>\n` +
+    `      <dt>Closures per day</dt><dd>${esc(fw.perDay)}</dd>\n` +
+    `      <dt>Time closed per day</dt><dd>Average of ${esc(fw.closedDur)} a day</dd>\n` +
+    `      <dt>Busiest time</dt><dd>On an average day the crossing is busiest ${esc(fw.busyRange)}, with ${esc(fw.busyPerHour)} an hour on average.${esc(fw.busiestHour)}</dd>`;
+}
+
+// Questions about the crossing, as searchers ask them (2026-12-13): collapsible like the homepage's,
+// each answer whole in its first sentence and naming the crossing, so a search result or an AI answer
+// can quote it alone. The same text goes into the page's FAQPage data. A type without its own
+// question about how the barriers work stops the build, as TYPE_HOW does.
+const SIGNALLER_TYPES = new Set(['MCB-CCTV', 'MCB', 'MCB-R', 'MCB-OD']);
+function questions(d, typeCode, fw) {
+  const n = d.name, qs = [];
+  if (fw) {
+    qs.push([`How long is ${n} down for?`,
+      `Half of all closures at ${n} last between ${fw.a} and ${fw.b} minutes, and the barriers are down for an average of ${fw.closedDur} a day in total (${fw.sourceShort}).`]);
+    qs.push([`How many times a day does ${n} close?`,
+      `An average of ${fw.perDayN} times a day (${fw.sourceShort}).`]);
+    qs.push([`When is ${n} busiest?`,
+      `On an average day ${n} is busiest ${fw.busyRange}, with ${fw.busyPerHour} an hour on average (${fw.sourceShort}).${fw.busiestHour}`]);
+  }
+  if (!TYPE_HOW[typeCode]) throw new Error(`${d.name}: no "what happens" words for type ${typeCode}; add it to TYPE_HOW`);
+  qs.push([SIGNALLER_TYPES.has(typeCode) ? `Why are the barriers at ${n} down for so long?` : `How do the barriers at ${n} work?`,
+    TYPE_HOW[typeCode]]);
+  qs.push([`When will ${n} next close?`,
+    `The top of this page shows when the barriers at ${n} will next go down and come up, for every train, including freight and empty trains. The times are estimates, not a safety system: always obey the lights and barriers at the crossing.`]);
+  return qs;
+}
+const questionsHtml = (n, qs) => `<section class="section" aria-labelledby="faqHdr">\n    <h2 class="about-hdr" id="faqHdr">Questions about ${esc(n)}</h2>\n` +
+  qs.map(([q, a]) => `    <details class="cq"><summary><h3>${esc(q)}</h3></summary><p>${esc(a)}</p></details>\n`).join('') + '  </section>';
+const faqLd = (url, qs) => ({ '@type': 'FAQPage', '@id': `${url}#questions`, url, mainEntity: qs.map(([q, a]) =>
+  ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
 
 // The site's identity, shared by every page's structured data: one name (the one in every title),
 // the other name it goes by, and the logo. Google uses the WebSite block for the site name it shows
@@ -230,7 +314,7 @@ const organizationLd = () => ({ '@type': 'Organization', '@id': ORG_ID, name: SI
 // Structured data (burger-menu ticket 12): the page is about a Place that is a level crossing
 // (schema.org has no such type; Wikidata Q171448 says it), plus the Home > crossing trail. Every
 // value is also visible on the page. `<` is escaped so no value can close the script tag.
-function jsonLd(id, d, r, f) {
+function jsonLd(id, d, r, f, qs) {
   const url = `${SITE}/${id}/`;
   const cp = COUNTY_PAGES[f.county];
   return JSON.stringify({
@@ -244,7 +328,8 @@ function jsonLd(id, d, r, f) {
             addressRegion: f.county, addressCountry: 'GB' } } },
       websiteLd(),
       organizationLd(),
-      breadcrumbLd([['Home', `${SITE}/`], cp && [`${f.county} crossings`, `${SITE}${cp.path}`], [d.name, url]])
+      breadcrumbLd([['Home', `${SITE}/`], cp && [`${f.county} crossings`, `${SITE}${cp.path}`], [d.name, url]]),
+      faqLd(url, qs)
     ]
   }, null, 1).replace(/</g, '\\u003c');
 }
@@ -260,15 +345,19 @@ function page(id, d, r, template) {
     id, name: d.name, road: d.road,
     pageTitle: f.pageTitle, description: f.description, appShortName: p.appShortName,
     url: `${SITE}/${id}/`, where: f.where, stationName: p.stationName,
-    typeCode: f.typeCode, typeWords: f.typeWords, figures: f.figures, directoryUrl: `../${directoryUrl}`, crossingNumber: d.crossingNumber
+    stationLine: nearestStationLine(d.crossingNumber, Number(r.lat), Number(r.lon)),
+    typeCode: f.typeCode, typeWords: f.typeWords, directoryUrl: `../${directoryUrl}`, crossingNumber: d.crossingNumber
   };
   const station = d.ldb && d.ldb.station;
   const localMap = localMapHtml(id, d.name, d.road, r.town, station, p.stationName);
   const cp = COUNTY_PAGES[f.county];
   const me = DIR.find(x => x.n === Number(d.crossingNumber));
-  const raw = { jsonLd: jsonLd(id, d, r, f), localMap, nearby: me ? nearbySections(id, me, DIR) : '',
+  const qs = questions(d, f.typeCode, f.fw);
+  const raw = { jsonLd: jsonLd(id, d, r, f, qs), localMap, nearby: me ? nearbySections(id, me, DIR) : '',
     countyNav: cp ? `<a data-track="county-link: ${esc(id)} page footer" href="${esc(cp.path)}">${esc(f.county)} crossings</a>` : '',
-    figuresRow: f.figures ? `<dt>Closures</dt><dd>${esc(f.figures)}</dd>` : '' };                   // {{{x}}}: inserted unescaped
+    figureRows: figureRows(f.fw),
+    figureSource: f.fw ? `<p class="about-source">${f.fw.sourceHtml}</p>` : '',
+    questions: questionsHtml(d.name, qs) };                   // {{{x}}}: inserted unescaped
   const body = template.replace(/^<!--[\s\S]*?-->\n/, '');     // drop the template's own header
   return body
     .replace(/\{\{\{(\w+)\}\}\}/g, (m, k) => {
@@ -380,9 +469,9 @@ function downtimeQa(defs) {
   const hit = Object.entries(defs).find(([, d]) => d.presentation.listed !== false && d.presentation.figures);
   let mid = '';
   if (hit) {
-    const [id, d] = hit, f = d.presentation.figures;
-    mid = ` At <a href="/${esc(id)}/">${esc(d.name)}</a>, 50% of closures last between ${minutesWords(f.downP25Secs)} and ` +
-      `${minutesWords(f.downP75Secs)} minutes, and there are about ${Math.round(f.closuresPerDay / 5) * 5} a day (recorded by this app, ${esc(f.asOf)}).`;
+    const [id, d] = hit, fw = figureWords(d.presentation.figures);
+    mid = ` At <a href="/${esc(id)}/">${esc(d.name)}</a>, 50% of closures last between ${fw.a} and ${fw.b} minutes, ` +
+      `and there are an average of ${fw.perDayN} a day (${esc(fw.sourceShort)}).`;
   }
   return '        <details class="hp-q"><summary><h3>How long are level crossing barriers down?</h3></summary>\n' +
     `          <p>It depends on the crossing and how many trains use it.${mid} Crossings watched by a signaller on camera usually stay down longer than automatic half-barrier crossings.</p>\n` +
@@ -551,15 +640,27 @@ const requestUrlFor = e => `${REQUEST_URL}?usp=pp_url&entry.310342749=${encodeUR
   (e.road ? `&entry.330374812=${encodeURIComponent(e.road)}` : '');    // as shared/finder.js requestUrl()
 const pageOf = e => e.id || e.pg ? `/${e.id || e.pg}/` : null;
 
-// " At Portslade, a crossing of the same type, half of all closures last between 2 and 3¾ minutes
-// (recorded by this app, November 2026)." — from a listed live crossing of the type with figures.
+// " At Portslade, a crossing of the same type, half of all closures last between 2 and 3½ minutes
+// (Network Rail's barrier records, 1 to 30 November 2026)." — from a listed live crossing of the type with figures.
 function sameTypeFigures(typeCode, rows) {
   for (const [id, d] of Object.entries(defs)) {
     const f = d.presentation.figures;
     if (!f || d.presentation.listed === false || TYPE_WORDS[rows[id].type][0] !== typeCode) continue;
-    return ` At <a href="/${esc(id)}/">${esc(shortName(d))}</a>, a crossing of the same type, half of all closures last between ${esc(minutesWords(f.downP25Secs))} and ${esc(minutesWords(f.downP75Secs))} minutes (recorded by this app, ${esc(f.asOf)}).`;
+    const fw = figureWords(f);
+    return ` At <a href="/${esc(id)}/">${esc(shortName(d))}</a>, a crossing of the same type, half of all closures last between ${esc(fw.a)} and ${esc(fw.b)} minutes (${esc(fw.sourceShort)}).`;
   }
   return '';
+}
+
+// "Portslade (under 0.1 miles)": the nearer of the stations either side along the line (as Nearby
+// stations lists them, same distance), else the nearest station of all. On all 67 pages of 13 Dec
+// 2026 the two are the same station.
+function nearestStationLine(n, lat, lon) {
+  const ns = NEAR_STATIONS[n];
+  const along = ns ? ns.sides.map(sd => stationByCrs.get(sd.station)).filter(Boolean)
+    .map(st => ({ st, d: milesBetween(lat, lon, st.lat, st.lon) })).sort((a, b) => a.d - b.d)[0] : null;
+  const best = along || nearestStation(lat, lon);
+  return `${best.st.name} (${fmtMiles(best.d)})`;
 }
 
 // One row: a crossing with a page is a link (live ones tagged), one without is plain text.
@@ -625,7 +726,7 @@ function soonPage(e, r, all, rows, liveSentence, template) {
     { jsonLd: jsonLdText, nearby, liveSentence,
       typeHow: esc(TYPE_HOW[typeCode]) + sameTypeFigures(typeCode, rows),
       localMap: localMapHtml(slug, name, e.road, e.town, ns.st.crs, ns.st.name),
-      stationRow: `<dt>Nearest station</dt><dd>${esc(ns.st.name)}, ${esc(fmtMiles(ns.d))} in a straight line</dd>` });
+      stationRow: `<dt>Nearest station</dt><dd>${esc(nearestStationLine(e.n, e.lat, e.lon))}</dd>` });
 }
 
 function countyPage(county, entries, template) {

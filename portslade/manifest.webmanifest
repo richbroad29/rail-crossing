@@ -1,7 +1,7 @@
 {
   "name": "Portslade Crossing",
   "short_name": "Crossing",
-  "description": "When will the barriers at Portslade Level Crossing (Boundary Road, Portslade by Sea, East Sussex) next go down? Live predictions from train times and railway signalling.",
+  "description": "When will Portslade Level Crossing on Boundary Road next close? It closes about 152 times a day, usually for 2 to 3½ minutes. Live times for every train.",
   "id": "/portslade/",
   "start_url": "./",
   "scope": "./",

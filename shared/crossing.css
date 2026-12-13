@@ -167,8 +167,24 @@ h1.hdr-title{margin:6px 0 0}
 /* About this crossing, How it works, Quick links: section headings and their content */
 .about-hdr{font-size:19px;font-weight:800;letter-spacing:-.3px;margin:0 0 10px}
 .about-list{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 14px;font-size:14px;line-height:1.5}
-.about-list dt{color:var(--rc-faint);font-weight:600;white-space:nowrap}
+/* Labels wrap at 7.5em (2026-12-13) so the longer ones (Time closed per day) leave room for the answers. */
+.about-list dt{color:var(--rc-faint);font-weight:600;max-width:7.5em}
 .about-list dd{margin:0;color:var(--rc-text-2)}
+/* Where the About figures come from: one quiet line under the list (2026-12-13). */
+.about-source{margin:12px 0 0;font-size:12.5px;line-height:1.45;color:var(--rc-dim)}
+.about-source a{color:var(--rc-link)}
+/* Questions about the crossing (2026-12-13): the homepage's Common questions look (.hp-q in
+   home.css), native <details> so the answers stay in the HTML and need no script. */
+.cq{border-bottom:1px solid var(--rc-line-soft)}
+.cq:last-child{border-bottom:0}
+.cq summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:10px 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cq summary::-webkit-details-marker{display:none}
+.cq summary h3{font-size:15px;line-height:1.35;font-weight:650;color:var(--rc-text-2);margin:0}
+.cq summary::after{content:'›';flex-shrink:0;width:20px;text-align:center;font-size:22px;line-height:1;color:var(--rc-dim);transform:rotate(90deg);transition:transform .2s ease}
+.cq[open] summary::after{transform:rotate(-90deg)}
+.cq summary:active{background:var(--rc-press)}
+.cq p{padding:0 0 14px;font-size:14px;line-height:1.5;color:var(--rc-dim)}
+@media (prefers-reduced-motion:reduce){.cq summary::after{transition:none}}
 .nowrap{white-space:nowrap}
 .about-map{display:block;margin:0 0 12px}
 .about-map img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--rc-line-soft)}
