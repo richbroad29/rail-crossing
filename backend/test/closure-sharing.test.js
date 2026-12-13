@@ -88,11 +88,30 @@ check('today\'s settings read from the definition', out.today.mergeOppositeMaxGa
 check('the barrier in the feed (the draft has liveBarrier): beforeUp over every pair; overdue over the kept pair and the two whose barrier rose more than 10 s after the first train\'s planned barrier-up (closures 2 and 5)',
   [!!draft.liveBarrier, out.beforeUp.n, out.overdue.n], [true, 4, 3]);
 
+console.log('D. A separate x per combination of the two trains (step 7)');
+{ // Two combinations that need different x: "up s > down t" is kept at 30 s and raised at 60 s (any x 30-59 is right);
+  // "up n > down t" is kept at 5 s and raised at 15 s (5-14). One x gets 30 pairs a day wrong; one each gets none.
+  const P = [], T0 = Date.parse('2026-11-02T12:00:00Z');
+  for (let d = 0; d < 10; d++) for (let i = 0; i < 30; i++) {
+    const at = T0 + d * 864e5 + i * 6e4, base = { aDir: 'up', bDir: 'down', bType: 't', aGroup: null, downGroup: null, upSecs: 60 };
+    P.push({ ...base, at, aType: 's', gap: 30, kept: true }, { ...base, at, aType: 's', gap: 60, kept: false },
+      { ...base, at, aType: 'n', gap: 5, kept: true }, { ...base, at, aType: 'n', gap: 15, kept: false });
+  }
+  const c = CS.combinations(P, { resamples: 200 });
+  const tt = c.rows.filter(r => r.split === 'type > type');
+  check('every day tested with x chosen from the other 9: one x 30 wrong a day; by type > type none, at every minimum', [c.days, c.folds, tt.map(r => [r.min, r.oneX, r.splitX])],
+    [10, 10, [[20, 30, 0], [50, 30, 0], [100, 30, 0]]]);
+  check('...worth showing Rich, with its values from all the days (30 s and 5 s; one x 5 s otherwise)',
+    [c.worth.includes('type > type'), c.single, c.values['type > type'].map(v => [v.k, v.x]).sort()], [true, 5, [['up n > down t', 5], ['up s > down t', 30]]]);
+}
+
 console.log('C. The holds file');
 const h = CS.holdsFile(out, { opposite: 10, beforeUp: 10, overdue: 120 }, 'test', true);
 check('Rich\'s pick written where write-definition.js reads it, with the counts as provenance',
   [h.mergeOppositeMaxGapSecs, h.holdForNextSecs, /4 pairs over 1 days/.test(h._provenance), /picked 10/.test(h._provenance)], [10, { beforeUp: 10, overdue: 120 }, true, true]);
 check('...no barrier in the feed: no holdForNextSecs', 'holdForNextSecs' in CS.holdsFile(out, { opposite: 30 }, 'test', false), false);
+check('...rewriting a file keeps what it replaces as _previous', CS.holdsFile(out, { opposite: 0, beforeUp: 0, overdue: 114 }, 'test', true, { holdForNextSecs: { beforeUp: 60, overdue: 90 }, mergeOppositeMaxGapSecs: 20, _provenance: 'old' })._previous,
+  { holdForNextSecs: { beforeUp: 60, overdue: 90 }, mergeOppositeMaxGapSecs: 20, _provenance: 'old' });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

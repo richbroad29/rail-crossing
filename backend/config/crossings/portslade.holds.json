@@ -1,0 +1,5 @@
+{
+  "_comment": "Which trains share a closure: Rich's pick from tools/closure-sharing.js (crossing-launch CLOSURE-SHARING.md). Read by tools/write-definition.js.",
+  "_provenance": "tools/closure-sharing.js 2026-12-13: 5402 pairs over 30 days, gap = planned barrier-up to planned barrier-down. x scanned every second from 0 s; chosen = the lowest within 5% of the fewest wrong. Opposite: 3584 pairs, kept share under half from 30-45 s, best 23 s, chosen 11 s, picked 11. Same direction: 1818 pairs, kept 13 (the engine: only when they overlap). Decided: Rich, 13 Dec 2026 (one x per setting; per-combination splits tested every day against the others: none more than 5% better). Measured on Rich's groups (logic tool settings v61, data to 1 Dec from Network Rail's EIR barrier log); the live page (older rules, portslade.json 20 s) is unchanged until Portslade switches to its groups.",
+  "mergeOppositeMaxGapSecs": 11
+}
