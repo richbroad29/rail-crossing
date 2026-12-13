@@ -48,14 +48,17 @@ part of this step). One x for trains in opposite directions, one for trains in t
    Split the pairs into **opposite** and **same** direction.
 2. **The table (code).** For each kind of pair, the share kept by gap: below -30, -30-0, 0-15, 15-30, 30-45,
    45-60, 60-90, 90-120, 120 s and over, with the number of pairs in each band.
-3. **x (code).** For each candidate x (0, 10, 20 ... 120 s) count, per day, the pairs the rule gets wrong each
-   way, with the minutes each way:
-   - **page says open while the barrier stays down**: gap > x but kept (Rich's first barrier-up measure);
-   - **page says closed while the barrier goes up**: gap <= x but raised.
-   The best x is the one with the fewest wrong pairs a day; between two within 0.2 a day of each other, the one
-   with fewer "page says open while the barrier stays down". That is about where the kept share crosses half.
-   If no x beats keeping it down only when the planned closures overlap (Portslade's same-direction pairs: the
-   barrier went up between 97% of them), the rule for that kind is "only when they overlap".
+3. **x (code).** For each candidate (never, only when they overlap, 0, 10, 20 ... 120, 150, 180 s) count, per
+   day, the pairs the rule gets wrong each way, with the minutes each way:
+   - **called two, barrier stayed down**: gap > x but kept. Without the barrier in the feed, the page says open
+     while the barrier is down (Rich's first barrier-up measure).
+   - **called one, barrier went up**: gap <= x but raised.
+   The best x is the one with the fewest wrong pairs a day: about where the kept share crosses half. The output
+   also lists every x within 0.2 a day of it. Show that range to Rich as information: a flat count is not
+   decided by code.
+   For the same direction the engine has no setting: it merges only when the planned closures overlap, and the
+   count leaves out its queue hold, so it overstates merges there. Report the same-direction count; change nothing
+   unless it shows the barrier kept down for most overlapping pairs.
 4. **Where the barrier is in the feed (Yapton):** the same pairs also give the two holds.
    - `holdForNextSecs.beforeUp` is the same question asked while the barrier is down: x over every pair, both
      kinds together.
@@ -79,9 +82,14 @@ part of this step). One x for trains in opposite directions, one for trains in t
    The same-direction rule today is "only when they overlap" in the engine (no setting). If a crossing's
    same-direction x comes out above 0, stop and tell Rich: the engine has no setting for it yet.
 
-**Command:** not in the repo yet. `backend/tools/closure-sharing.js <id>` (steps 1-4 from the logic tool's
-data file and Rich's saved settings) is the next thing to build, on Rich's go. Until it exists, do steps 1-4 as a
-script kept with the crossing's data, not in the repo, and say so to Rich.
+**Command (steps 1-4, then step 6):**
+
+    node tools/closure-sharing.js <definition.json> <id>.routes.json <id>.json <id>.ctx.json [--from DATE] [--to DATE] [--json FILE]
+    node tools/closure-sharing.js ... --write config/crossings/<id>.holds.json --pick opposite=N[,beforeUp=N,overdue=N] --decided "Rich, <date>"
+
+The definition is the one written from Rich's locked settings (`tools/write-logic.js` or `tools/write-definition.js`);
+the data and ctx files are the logic tool's. Built 13 Dec 2026 on `claude/pld-guard` ab5953c, to land on
+`claude/yapton-bf`.
 
 ## A crossing with no barrier in the feed (Portslade)
 
