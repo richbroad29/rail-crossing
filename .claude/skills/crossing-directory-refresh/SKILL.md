@@ -145,14 +145,16 @@ and nothing to look up by hand.
 
 ## C. Live crossing pages
 
-Each live crossing's About block carries figures and a map picture that go stale (ticket 12):
+Each live crossing's About block carries figures and a map picture that go stale (ticket 12; since 14 Dec 2026
+the About block is the crossing's questions, and coming-soon crossings with a barrier record carry figures too):
 1. **Figures** (13 Dec 2026: the page dates and sources them itself): `node backend/scripts/crossing-figures.js
    --crossing <id> --from <date> --to <date>` (whole UK days) from the best record of its closures: the newest
    real barrier record if one came in (Network Rail's EIR log, `--barrier-csv <file>`; the letter must say Open
    Government Licence), else on the VPS the app's own record of the last 4 weeks (older days were made by older
    prediction rules; broken days from `~/rc-data/pack/KNOWN-FAULTS.json` go in `--no-data <d,d>`). Check the days
-   it prints as "line closed" were engineering closures. Paste the printed block into `presentation.figures` in
-   the definition on backend-v2, commit, push (no restart needed: the backend never reads it).
+   it prints as "line closed" were engineering closures. Paste the printed block into
+   `scripts/data/crossing-figures.json` on main under the crossing's number (14 Dec 2026: figures moved off the
+   definitions, so a coming-soon crossing with a barrier record can have them too). Nothing on backend-v2 changes.
 2. **Map pictures:** on the Mac, after `git fetch`, `node scripts/render-local-maps.mjs` (all live
    crossings; opens Chrome off-screen). Look at each `<id>/local-map.webp`.
 3. `node scripts/build-crossings.js`, `--check`, screenshot one page, and ask Rich before pushing.

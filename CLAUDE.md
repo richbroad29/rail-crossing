@@ -204,6 +204,13 @@ Built from the burger-menu wayfinder map (`.scratch/burger-menu/`, local only; d
   trains going that way commonly finish) come from `scripts/data/crossing-stations.json`, made by
   `node scripts/derive-crossing-stations.js <cif-full.json.gz>` from an archived timetable. Junction
   crossings the geometry can't place are pinned by hand in `crossing-stations-overrides.json`.
+- **The About block** on every crossing page, live or coming soon (Rich, 14 Dec 2026): the heading "About
+  <name>", the local map, then questions as searchers ask them (Where is…? How long does it stay down…? When is
+  it busiest?…), collapsed, each answer naming the crossing, mirrored in FAQPage data, then the figures' source
+  and dates. Written by `questions()` in `build-crossings.js`. A page shows only its own crossing's figures,
+  from `scripts/data/crossing-figures.json` (keyed by crossing number; made by `backend/scripts/crossing-figures.js`
+  from a Network Rail barrier log or the app's own record of the last 4 weeks); a crossing without figures gets
+  only the questions it can answer.
 - **MapLibre will not draw in headless Chrome on this Mac, nor in a hidden/background tab** (2026-11-12:
   cost an hour). To see a map: a real Chrome window off-screen driven over DevTools (as
   `render-local-maps.mjs` does), or ask Rich to bring the Claude Chrome window to the front.

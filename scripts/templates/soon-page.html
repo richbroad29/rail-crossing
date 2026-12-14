@@ -54,15 +54,13 @@
     <p class="soon-fund">Want it live sooner? <a data-track="gofundme: {{slug}} page" href="https://www.gofundme.com/f/predict-level-crossing-closures-across-britain" target="_blank" rel="noopener">Support the project on GoFundMe</a></p>
   </div>
 
+  <!-- About the crossing: the same questions as a live page, with this crossing's own facts
+       (build-crossings.js questions()); its figure questions appear once it has figures. -->
   <section class="section about" aria-labelledby="aboutHdr">
-    <h2 class="about-hdr" id="aboutHdr">About this crossing</h2>
+    <h2 class="about-hdr" id="aboutHdr">About {{name}}</h2>
     {{{localMap}}}
-    <dl class="about-list">
-      <dt>Where</dt><dd>{{where}}</dd>
-      {{{stationRow}}}
-      <dt>Type</dt><dd>{{typeWords}} (Network Rail type <span class="nowrap">{{typeCode}}</span>)</dd>
-      <dt>What happens</dt><dd>{{{typeHow}}}</dd>
-    </dl>
+    {{{questions}}}
+    {{{figureSource}}}
   </section>
 
   {{{nearby}}}
