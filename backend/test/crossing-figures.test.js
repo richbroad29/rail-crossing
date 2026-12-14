@@ -46,5 +46,22 @@ const csv = 'Site,Channel,Date (UTC),Time,Up/Dn,Level crossing\r\nPortslade,PE D
 check('barrier log: road closed to road open; an unfinished one is dropped', readBarrierCsv(csv),
   [{ start: Date.parse('2026-11-01T00:00:31Z'), end: Date.parse('2026-11-01T00:02:03Z') }]);
 
+// S-Class barrier log: CLOSED to RAISE_START for one crossing, a doubled line counted once, a CLOSED with no
+// RAISE_START dropped, another crossing ignored.
+const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'figs-sclass-'));
+const L = (c, phase, ft) => JSON.stringify({ ts: ft.replace('.000Z', '.400Z'), feedTime: ft, area: 'BM', crossing: c, phase });
+const lines = [L('YN', 'LOWER_START', '2026-12-06T00:06:06.000Z'), L('YN', 'CLOSED', '2026-12-06T00:06:23.000Z'),
+  L('YN', 'CLOSED', '2026-12-06T00:06:23.000Z'), L('XX', 'CLOSED', '2026-12-06T00:07:00.000Z'),
+  L('YN', 'RAISE_START', '2026-12-06T00:09:30.000Z'), L('YN', 'RAISE_START', '2026-12-06T00:09:30.000Z'),
+  L('YN', 'OPEN', '2026-12-06T00:09:36.000Z'), L('YN', 'CLOSED', '2026-12-06T00:20:00.000Z'),
+  L('YN', 'CLOSED', '2026-12-06T00:30:00.000Z'), L('YN', 'RAISE_START', '2026-12-06T00:32:00.000Z')];
+fs.writeFileSync(path.join(dir, 'barrier-2026-12-06.jsonl.gz'), zlib.gzipSync(lines.join('\n') + '\n'));
+const { readSclassDir } = require('../scripts/crossing-figures');
+check('S-Class: CLOSED to RAISE_START, doubles once, a lost RAISE_START dropped', readSclassDir(dir, 'YN', '2026-12-06', '2026-12-06'),
+  [{ start: Date.parse('2026-12-06T00:06:23Z'), end: Date.parse('2026-12-06T00:09:30Z') },
+   { start: Date.parse('2026-12-06T00:30:00Z'), end: Date.parse('2026-12-06T00:32:00Z') }]);
+fs.rmSync(dir, { recursive: true });
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail > 0 ? 1 : 0);

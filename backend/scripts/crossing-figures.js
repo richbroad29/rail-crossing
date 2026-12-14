@@ -9,6 +9,12 @@
 //   --barrier-csv <file>  the crossing's real barrier record as Network Rail releases it under EIR
 //                         (Site,Channel,Date (UTC),Time,Up/Dn,Level crossing; "Road closed" then
 //                         "Road Open"): one closure = road closed until road open. source "network-rail".
+//   --barrier-sclass <dir> --code <code>
+//                         the crossing's barrier signals in Network Rail's S-Class feed, as this app logs
+//                         them (logs/sclass/barrier-<UTC day>.jsonl.gz; the pack's sclass/ on the Mac): one
+//                         closure = CLOSED (barriers proven down) until RAISE_START, the same span as the EIR
+//                         log, on the TD clock (feedTime). <code> is the crossing's code in that log (Yapton YN).
+//                         source "network-rail-signalling".
 //   (default)             this app's own record: the daily log's `cat:"state"` lines, CLOSED until it
 //                         leaves CLOSED. A closure that spans a restart (`cat:"startup"`) or lasts over
 //                         30 min (a feed outage) is left out. source "app". Use only days made by the
@@ -33,6 +39,7 @@
 //   node scripts/crossing-figures.js --crossing yapton --from <4 weeks ago> --to <yesterday>   (on the VPS)
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const BUSY_SHARE = 0.85, LINE_CLOSED_SHARE = 0.25, MAX_APP_CLOSURE_SECS = 1800;
 
@@ -92,6 +99,33 @@ function readBarrierCsv(text) {
   return out;
 }
 
+// Network Rail's S-Class barrier signals for one crossing: CLOSED until RAISE_START. A line logged twice
+// (11 Dec 2026: two feed connections) is counted once; a CLOSED with no RAISE_START before the next CLOSED
+// (a lost message) is dropped rather than stretched.
+function readSclassDir(dir, code, from, to) {
+  const files = fs.readdirSync(dir).filter(f => /^barrier-\d{4}-\d{2}-\d{2}\.jsonl(\.gz)?$/.test(f)).sort()
+    .filter(f => { const d = f.slice(8, 18); return d >= shift(from, -1) && d <= shift(to, 1); });   // UTC files
+  const ev = [], seen = new Set();
+  for (const f of files) {
+    let buf = fs.readFileSync(path.join(dir, f)); if (f.endsWith('.gz')) buf = zlib.gunzipSync(buf);
+    for (const line of buf.toString('utf8').split('\n')) {
+      if (!line.includes(`"crossing":"${code}"`)) continue;
+      let e; try { e = JSON.parse(line); } catch { continue; }
+      if (e.crossing !== code || (e.phase !== 'CLOSED' && e.phase !== 'RAISE_START')) continue;
+      const t = Date.parse(e.feedTime || e.ts), k = e.phase + t;
+      if (seen.has(k)) continue;
+      seen.add(k); ev.push({ phase: e.phase, t });
+    }
+  }
+  ev.sort((a, b) => a.t - b.t);
+  const out = []; let start = null;
+  for (const e of ev) {
+    if (e.phase === 'CLOSED') start = e.t;
+    else if (start != null) { out.push({ start, end: e.t }); start = null; }
+  }
+  return out;
+}
+
 // This app's own record: CLOSED until it leaves CLOSED, per crossing.
 function readAppLog(dir, id, from, to) {
   const files = fs.readdirSync(dir).filter(f => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).sort()
@@ -114,17 +148,19 @@ function readAppLog(dir, id, from, to) {
   return out;
 }
 
-module.exports = { measure, readBarrierCsv, readAppLog };
+module.exports = { measure, readBarrierCsv, readSclassDir, readAppLog };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
   const val = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
   const ID = val('--crossing'), FROM = val('--from'), TO = val('--to'), CSV = val('--barrier-csv');
+  const SCLASS = val('--barrier-sclass'), CODE = val('--code');
   const DIR = val('--dir') || path.join(__dirname, '..', 'data', 'logs');
   const noData = (val('--no-data') || '').split(',').filter(Boolean);
-  if ((!ID && !CSV) || !FROM || !TO) { console.error('usage: --from YYYY-MM-DD --to YYYY-MM-DD (--barrier-csv <file> | --crossing <id>) [--no-data d,d]'); process.exit(2); }
-  const source = CSV ? 'network-rail' : 'app';
-  const closures = CSV ? readBarrierCsv(fs.readFileSync(CSV, 'utf8')) : readAppLog(DIR, ID, FROM, TO);
+  if ((!ID && !CSV && !(SCLASS && CODE)) || !FROM || !TO) { console.error('usage: --from YYYY-MM-DD --to YYYY-MM-DD (--barrier-csv <file> | --barrier-sclass <dir> --code <code> | --crossing <id>) [--no-data d,d]'); process.exit(2); }
+  const source = CSV ? 'network-rail' : SCLASS ? 'network-rail-signalling' : 'app';
+  const closures = CSV ? readBarrierCsv(fs.readFileSync(CSV, 'utf8'))
+    : SCLASS ? readSclassDir(SCLASS, CODE, FROM, TO) : readAppLog(DIR, ID, FROM, TO);
   const { _lineClosed, ...f } = measure(closures, { from: FROM, to: TO, noData });
   console.error(`${source}: ${f.days} days counted, ${f.closures} closures; left out as line closed: ${_lineClosed.join(', ') || 'none'}` +
     ` (check each WAS a line closure; a broken record goes in --no-data instead); no data: ${noData.join(', ') || 'none'}`);
