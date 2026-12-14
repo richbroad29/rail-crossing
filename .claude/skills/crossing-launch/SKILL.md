@@ -237,12 +237,15 @@ Gates 2 and 3 replaced two spread bars copied from Portslade (close sd < 45 s, o
 trimmed and failed raw (Rich, 11 Dec). The reference is an MCB-CCTV crossing: an automatic crossing should close
 tighter, so for the first non-MCB crossing bring the comparison to Rich rather than trusting the bar.
 
-## Stage 9 — Dark run — Rich's go words
+## Stage 9 — Release: public from the first deploy — Rich's go words
 
-1. **Where the dark run lives**: `listed: false` keeps it off the home page and the sitemap, but its address is
-   reachable. In a county with coming-soon pages (`SOON_COUNTIES` in `scripts/build-crossings.js`) a dark run at
-   `/<id>/` would replace the public coming-soon page with the unvalidated app, so the build stops: decide with Rich
-   where it lives (once for that county).
+**No hidden trial (Rich, 14 Dec 2026: "launch the page from day 1 in the wild and monitor it from there ... Speed is
+more important").** A crossing goes public (home page, map, sitemap) at its first deploy and is watched on live days;
+the gates before it are the replay check (Stage 8) and the release check (step 2).
+
+1. **Before the deploy, do Stage 10's "Before going live" items** (position by eye, station name and type words, its
+   figures, its local map picture) and set `listed: true` in the seed, then rewrite the definition. (`listed: false`
+   at `/<id>/` in a coming-soon county is refused by the build: it is no longer used for a trial.)
 2. **The release check** (Rich, 14 Dec 2026: once for every GROUP of crossings released together, not per crossing):
    on the commit about to be deployed, with every crossing of the release in its `config/crossings/`, run from that
    checkout `node backend/tools/server-run.js --day <a day the pack has whole> --from <a busy stretch, e.g. 07:30>
@@ -264,7 +267,7 @@ tighter, so for the first non-MCB crossing bring the comparison to Rich rather t
 5. Let it run ≥ 3 days; `crossing-audit` against the real barrier.
 - **Exit:** the replay check's gates pass on live days too.
 
-## Stage 10 — Launch — Rich's go words
+## Stage 10 — Going live: the items Stage 9 step 1 does first
 
 - **Before going live** (the page is generated, nothing is typed):
   1. **Check its position by eye** (by hand: Network Rail is sometimes 80-200 m off): its `lat`/`lon` in
@@ -290,8 +293,8 @@ tighter, so for the first non-MCB crossing bring the comparison to Rich rather t
      A coming-soon crossing that gets a barrier record (an EIR reply) can have its figures added the same way
      before it launches.
   4. Its local map picture: `node scripts/render-local-maps.mjs <id>` on the Mac (look at `<id>/local-map.webp`).
-- **Do:** set `listed: true` in the seed, rewrite the definition, "push and deploy" the server, rebuild on `main`,
-  `--check`, commit, "push". Verify the **running** page with `.claude/skills/crossing-audit/scripts/stale-check.js`.
+- **Do** (Stage 9's steps 1-4, in that order): set `listed: true` in the seed, rewrite the definition, the release check,
+  "push and deploy" the server, rebuild on `main`, `--check`, commit, "push". Verify the **running** page with `.claude/skills/crossing-audit/scripts/stale-check.js`.
 - **Then what crawlers see:** `curl -s -A OAI-SearchBot https://railcrossing.uk/<id>/` shows the title, the `<h1>`, the
   description and the About block's questions without running code; `node scripts/indexnow.mjs /<id>/ /`.
 - **Design system:** a new state or new words on the page go into the design system (`CLAUDE.md` on `main`).
