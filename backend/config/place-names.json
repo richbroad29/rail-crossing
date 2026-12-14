@@ -1,0 +1,15 @@
+{
+  "_comment": "Names the pages show for where a timetable train starts and ends that are not a station (src/place-names.js). words: CORPUS abbreviations written out (only ones whose meaning is certain); drop: marker words removed; names: a TIPLOC's name as Rich approved it (first match wins). Rich agreed proper names on 14 Dec 2026; the list of names this makes for Yapton's and Portslade's trains goes to him to approve.",
+  "words": {
+    "OUTSDE": "Outside",
+    "F.Y.": "Freight Yard",
+    "C.H.S.": "Carriage Holding Sidings",
+    "SDG": "Siding",
+    "SDGS": "Sidings",
+    "JN": "Junction",
+    "JCN": "Junction",
+    "DN": "Down"
+  },
+  "drop": ["TPS"],
+  "names": {}
+}
