@@ -146,8 +146,6 @@
     "appName": "Portslade Crossing",
     "appShortName": "Crossing",
     "stationName": "Portslade",
-    "_comment_figures": "The About block's figures (Rich, 13 Dec 2026), made by backend/scripts/crossing-figures.js from the best record of this crossing's closures: here Network Rail's own barrier log for November 2026 (EIR reply FOI2026/3016, Open Government Licence; on the Mac at ~/rc-data/eir-portslade/raw/portslade-barrier.csv), 7-8 Nov left out (line closed). Re-measured at each twice-yearly check (crossing-directory-refresh skill) from the newest barrier record, else the app's own record of the last 4 weeks. The build words and rounds them, and dates them from/to.",
-    "figures": {"source":"network-rail","from":"2026-11-01","to":"2026-11-30","days":28,"daysLineClosed":2,"daysNoData":0,"closures":4258,"downP25Secs":114,"downP75Secs":213,"perDay":152.1,"closedSecsPerDay":26596,"busiestHour":12,"busiestHourPerHour":9,"busyFrom":7,"busyTo":20,"busyPerHour":8.4},
     "_comment_directions": "How each direction slot is drawn on the website (shared/predict.js setDirections): arrow = the closure card and debug list, marker = the feedback picker, colour = the arrow's colour. The time column the picker shows comes from directions.<dir>.boardTime, not from here. Moved out of the shared code on 2026-11-12, where east/west were hard-coded; a direction with no entry is drawn as a grey dot.",
     "directions": {
       "east": { "arrow": "→", "marker": "▶", "colour": "#38BDF8" },

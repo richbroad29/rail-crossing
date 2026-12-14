@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 'use strict';
-// A live crossing's published figures (its page's About block), from the best record of its closures
-// (Rich, 13 Dec 2026). Prints the `presentation.figures` block for the crossing's definition;
-// scripts/build-crossings.js on main turns it into words.
+// A crossing's published figures (its page's About questions), from the best record of its closures
+// (Rich, 13-14 Dec 2026). Prints the block to paste into scripts/data/crossing-figures.json on main,
+// under the crossing's Network Rail crossing number; scripts/build-crossings.js turns it into words.
+// Live and coming-soon crossings alike: a coming-soon crossing gets figures from a barrier record.
 //
 // Sources, best first:
 //   --barrier-csv <file>  the crossing's real barrier record as Network Rail releases it under EIR
@@ -27,8 +28,8 @@
 //   busyPerHour               the mean closures an hour over that run
 //
 // Usage:
-//   node scripts/crossing-figures.js --crossing portslade --from 2026-11-01 --to 2026-11-30 \
-//        --barrier-csv ~/rc-data/eir-portslade/raw/portslade-barrier.csv
+//   node scripts/crossing-figures.js --from 2026-11-01 --to 2026-11-30 \
+//        --barrier-csv ~/rc-data/eir-portslade/raw/portslade-barrier.csv              (any crossing, any machine)
 //   node scripts/crossing-figures.js --crossing yapton --from <4 weeks ago> --to <yesterday>   (on the VPS)
 const fs = require('fs');
 const path = require('path');
@@ -121,7 +122,7 @@ if (require.main === module) {
   const ID = val('--crossing'), FROM = val('--from'), TO = val('--to'), CSV = val('--barrier-csv');
   const DIR = val('--dir') || path.join(__dirname, '..', 'data', 'logs');
   const noData = (val('--no-data') || '').split(',').filter(Boolean);
-  if (!ID || !FROM || !TO) { console.error('usage: --crossing <id> --from YYYY-MM-DD --to YYYY-MM-DD [--barrier-csv <file>] [--no-data d,d]'); process.exit(2); }
+  if ((!ID && !CSV) || !FROM || !TO) { console.error('usage: --from YYYY-MM-DD --to YYYY-MM-DD (--barrier-csv <file> | --crossing <id>) [--no-data d,d]'); process.exit(2); }
   const source = CSV ? 'network-rail' : 'app';
   const closures = CSV ? readBarrierCsv(fs.readFileSync(CSV, 'utf8')) : readAppLog(DIR, ID, FROM, TO);
   const { _lineClosed, ...f } = measure(closures, { from: FROM, to: TO, noData });
