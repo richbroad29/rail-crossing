@@ -9,6 +9,7 @@
 
 const https = require('https');
 const fs = require('fs');
+const { buildPlaceNames } = require('./place-names');
 const path = require('path');
 const zlib = require('zlib');
 const { URL } = require('url');
@@ -89,6 +90,14 @@ function downloadCorpus() {
   });
 }
 
+const STATION_NAMES = path.join(__dirname, '..', 'config', 'station-names.json');
+const PLACE_NAMES = path.join(__dirname, '..', 'config', 'place-names.json');
+// A config file, or {} if it is missing or broken (names then fall back to the tidied CORPUS description: never a stop).
+function readConfig(f) {
+  try { return JSON.parse(fs.readFileSync(f, 'utf8')); }
+  catch (e) { console.error(`CORPUS names: ${path.basename(f)} not read (${e.message}): place names tidied from CORPUS only`); return {}; }
+}
+
 // Strip parenthetical suffixes from NLCDESC ("VICTORIA (C) (TPS INDIC. ONLY)"
 // → "VICTORIA"). CORPUS uses these for administrative markers that aren't
 // useful end-user labels. Returns empty string if input is missing/blank;
@@ -116,22 +125,16 @@ async function loadCorpusFromDisk() {
   const parsed = JSON.parse(raw.toString('utf-8'));
   const list = parsed.TIPLOCDATA || [];
 
-  const next = new Map();
-  let skipped = 0;
-  for (const entry of list) {
-    const tip = (entry.TIPLOC || '').trim();
-    if (!tip) { skipped++; continue; }
-    const nlc = cleanDisplayName(entry.NLCDESC);
-    const tre = (entry['3ALPHA'] || '').trim();
-    const name = nlc || tre;
-    if (!name) { skipped++; continue; }
-    next.set(tip, name);
-  }
+  // The names the pages show (src/place-names.js; Rich 14 Dec 2026): stations by National Rail's names, a station's
+  // other entries by their station, everything else tidied; Rich's approved names first.
+  const { map: next, how, skipped } = buildPlaceNames(list, readConfig(STATION_NAMES).names || {}, readConfig(PLACE_NAMES));
 
   tiplocMap.clear();
   for (const [k, v] of next) tiplocMap.set(k, v);
 
-  console.log(`CORPUS: loaded ${tiplocMap.size} TIPLOCs (${skipped} skipped, ${list.length} total entries)`);
+  const kinds = {};
+  for (const k of how.values()) kinds[k] = (kinds[k] || 0) + 1;
+  console.log(`CORPUS: loaded ${tiplocMap.size} TIPLOCs (${skipped} skipped, ${list.length} total entries); names: ${JSON.stringify(kinds)}`);
   return tiplocMap.size;
 }
 
