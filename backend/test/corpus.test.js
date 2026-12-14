@@ -60,6 +60,10 @@ check('cleanDisplayName: only parens collapses to empty', _cleanDisplayName('(C)
   check('FENTON (closed, not in the station list) resolves to Fenton Manor', corpus.resolveTiploc('FENTON'), 'Fenton Manor');
   check('SOTON resolves to Southampton Central', corpus.resolveTiploc('SOTON'), 'Southampton Central');
   check('VICTRIC ("VICTORIA (C)") resolves to London Victoria', corpus.resolveTiploc('VICTRIC'), 'London Victoria');
+  // Every name Rich approved belongs to a TIPLOC that CORPUS has (a mistyped code would silently do nothing).
+  const approved = require('../config/place-names.json').names || {};
+  const missing = Object.keys(approved).filter(t => corpus.resolveTiploc(t) !== approved[t]);
+  check(`all ${Object.keys(approved).length} approved names are in use (codes not in CORPUS: none)`, missing.join(' '), '');
 
   // Unknown TIPLOC falls through to raw value.
   check('Unknown TIPLOC returns raw input', corpus.resolveTiploc('ZZZTOTALLYFAKE'), 'ZZZTOTALLYFAKE');

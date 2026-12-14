@@ -31,7 +31,8 @@ const rows = [
   { TIPLOC: 'NODESC', '3ALPHA': 'ZZQ', STANOX: '', NLC: '', NLCDESC: ' ' },
   { TIPLOC: '', '3ALPHA': 'XXX', NLCDESC: 'NOTHING' }
 ];
-const { map, how, skipped } = buildPlaceNames(rows, stations, cfg);
+// The tidying rules on their own (Rich's approved names are checked below, separately).
+const { map, how, skipped } = buildPlaceNames(rows, stations, { ...cfg, names: {} });
 const name = t => [map.get(t), how.get(t)];
 
 console.log('stations: National Rail\'s names, from the station list');
@@ -55,6 +56,12 @@ check('a row with no TIPLOC is skipped', skipped, 1);
 console.log('Rich\'s approved name comes first');
 const appr = buildPlaceNames(rows, stations, { ...cfg, names: { HORSHUS: 'Horsham sidings', VICTRIC: 'London Victoria (Central)' } });
 check('approved names win', [appr.map.get('HORSHUS'), appr.how.get('HORSHUS'), appr.map.get('VICTRIC')], ['Horsham sidings', 'approved', 'London Victoria (Central)']);
+console.log('the names Rich approved on 14 Dec (config/place-names.json)');
+const shipped = buildPlaceNames(rows, stations, cfg);
+check('HORSHUS', [shipped.map.get('HORSHUS'), shipped.how.get('HORSHUS')], ['Horsham', 'approved']);
+check('LTLHOSH', shipped.map.get('LTLHOSH'), 'Littlehampton Depot');
+check('TATNCHS', shipped.map.get('TATNCHS'), 'Tattenham Corner Sidings');
+check('names he did not change keep the rules: BOGNSID, VICTRIC', [shipped.map.get('BOGNSID'), shipped.map.get('VICTRIC')], ['Bognor Regis Sidings', 'London Victoria']);
 console.log('tidyName');
 check('small words lower inside a name', tidyName('ISLE OF GRAIN'), 'Isle of Grain');
 check('hyphens and apostrophes', tidyName("STRATFORD-UPON-AVON KING'S"), "Stratford-upon-Avon King's");

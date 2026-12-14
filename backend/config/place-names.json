@@ -1,5 +1,5 @@
 {
-  "_comment": "Names the pages show for where a timetable train starts and ends that are not a station (src/place-names.js). words: CORPUS abbreviations written out (only ones whose meaning is certain); drop: marker words removed; names: a TIPLOC's name as Rich approved it (first match wins). Rich agreed proper names on 14 Dec 2026; the list of names this makes for Yapton's and Portslade's trains goes to him to approve.",
+  "_comment": "Names the pages show for where a timetable train starts and ends that are not a station (src/place-names.js). words: CORPUS abbreviations written out (only ones whose meaning is certain); drop: marker words removed; names: a TIPLOC's name as Rich approved it (first match wins). Rich agreed proper names on 14 Dec 2026; names = the 15 he approved on 14 Dec 2026 for Yapton's and Portslade's trains (the cryptic depot, siding and signal names).",
   "words": {
     "OUTSDE": "Outside",
     "F.Y.": "Freight Yard",
@@ -10,6 +10,24 @@
     "JCN": "Junction",
     "DN": "Down"
   },
-  "drop": ["TPS"],
-  "names": {}
+  "drop": [
+    "TPS"
+  ],
+  "names": {
+    "HORSHUS": "Horsham",
+    "HORSUKF": "Horsham Sidings",
+    "LTLHOSH": "Littlehampton Depot",
+    "LTLHSHD": "Littlehampton Depot",
+    "LTLHUPS": "Littlehampton Sidings",
+    "ELGHENY": "Eastleigh East Yard",
+    "CHCHSTY": "Chichester Yard",
+    "HOVEY36": "Hove Yard",
+    "TATNCHS": "Tattenham Corner Sidings",
+    "THBDWRS": "Three Bridges Depot",
+    "WHATFHH": "Whatley Quarry",
+    "HTHRPAD": "Hither Green Depot",
+    "SLHRSTD": "Selhurst Depot",
+    "BRHM122": "Barnham",
+    "BOGNS14": "Bognor Regis"
+  }
 }
