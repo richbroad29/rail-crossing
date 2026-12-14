@@ -243,13 +243,25 @@ tighter, so for the first non-MCB crossing bring the comparison to Rich rather t
    reachable. In a county with coming-soon pages (`SOON_COUNTIES` in `scripts/build-crossings.js`) a dark run at
    `/<id>/` would replace the public coming-soon page with the unvalidated app, so the build stops: decide with Rich
    where it lives (once for that county).
-2. **Server** (only on Rich's literal "push and deploy"): push `backend-v2`, then the deploy sequence in `CLAUDE.md`
+2. **The release check** (Rich, 14 Dec 2026: once for every GROUP of crossings released together, not per crossing):
+   on the commit about to be deployed, with every crossing of the release in its `config/crossings/`, run from that
+   checkout `node backend/tools/server-run.js --day <a day the pack has whole> --from <a busy stretch, e.g. 07:30>
+   --logs ~/rc-data/pack --tt <a timetable of that day covering every crossing> --corpus <corpus-latest.json.gz>
+   --without <the release's ids> --out <file>`. It runs that commit's real server for 30 min over the recorded
+   stretch with nothing leaving the Mac (clock shifted, berth and barrier feeds replayed, every outside connection
+   refused) and asks what the pages, the homepage map and the observer ask. **PASS before "push and deploy"; STOP =
+   tell Rich which gate failed and why** (gates: start, pages, errors, streams, log, barrier: `backend/tools/server-run/lib.js`).
+   Timetable: the weekly full on or before the day (`~/rc-data/pack/schedule/cif-full-<date>-<seq>.json.gz`) covers
+   every crossing; one crossing's day timetable (`tools/replay/day-timetables.js`) is enough for a one-crossing release.
+   `--without` prints the release's memory share on the Mac, ROUGH: at Yapton two runs gave +11 and +46 MB (the same
+   server alone varied ~40 MB between runs); read the server's own `/health` memory after the deploy. Not exercised by it: Darwin's board, the station-board poll, a restart's restore.
+3. **Server** (only on Rich's literal "push and deploy"): push `backend-v2`, then the deploy sequence in `CLAUDE.md`
    (fetch, review, `merge --ff-only`, restart, verify), with the run history copied into `data/logs/runs/` before the
    restart. Verify: every feed connected once, a normal first 5-minute berth count, `/health` ok,
    `https://api.railcrossing.uk/crossing/<id>/stream` gives a snapshot at once and a heartbeat within ~10 s.
-3. **Page** (only on Rich's "push"): on `main`, `git fetch`, `node scripts/build-crossings.js`, then `--check`;
+4. **Page** (only on Rich's "push"): on `main`, `git fetch`, `node scripts/build-crossings.js`, then `--check`;
    `sh scripts/bump-assets.sh` if `shared/` changed; look at it at 390 px before pushing.
-4. Let it run ≥ 3 days; `crossing-audit` against the real barrier.
+5. Let it run ≥ 3 days; `crossing-audit` against the real barrier.
 - **Exit:** the replay check's gates pass on live days too.
 
 ## Stage 10 — Launch — Rich's go words
