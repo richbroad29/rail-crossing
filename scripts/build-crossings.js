@@ -224,6 +224,10 @@ const FIGURE_KEYS = ['source', 'from', 'to', 'days', 'daysLineClosed', 'daysNoDa
 const FIGURE_SOURCES = {
   'network-rail': { name: "Network Rail's barrier records", lead: "Figures from Network Rail's barrier records",
     licence: ' Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence v3.0</a>.' },
+  // The crossing's barrier signals in Network Rail's S-Class feed (open data under the Open Government
+  // Licence, checked 14 Dec 2026), e.g. Yapton.
+  'network-rail-signalling': { name: "Network Rail's signalling data", lead: "Figures from Network Rail's signalling data",
+    licence: ' Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence v3.0</a>.' },
   'app': { name: "this app's record", lead: 'Recorded by this app', licence: '' }
 };
 const FIGURES = (() => {
