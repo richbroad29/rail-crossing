@@ -238,7 +238,7 @@
   },
   "feedbackUrl": "https://script.google.com/macros/s/AKfycbysyTa8ic8nSz2_-_wBKnrzss2DsNAnlIrFKYa9H_We1QrxRVXl1iKh6MvWSNdE7XjbAw/exec",
   "presentation": {
-    "listed": false,
+    "listed": true,
     "appName": "Yapton Crossing",
     "appShortName": "Crossing",
     "stationName": "Yapton",
@@ -265,7 +265,7 @@
     "_comment": "Written by tools/write-logic.js from the logic tool's saved settings and data file — never edit by hand (rerun it). Read by src/groups/logic.js (checks) and src/berth-first/groups.js (each train's group, at every berth).",
     "format": 2,
     "written": {
-      "at": "2026-12-15T19:20:11.148Z",
+      "at": "2026-12-15T21:09:18.546Z",
       "by": "tools/write-logic.js",
       "settings": {
         "crossing": "yapton",

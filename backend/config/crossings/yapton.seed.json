@@ -83,7 +83,7 @@
     "ttlSecs": 240
   },
   "presentation": {
-    "listed": false,
+    "listed": true,
     "appName": "Yapton Crossing",
     "appShortName": "Crossing",
     "stationName": "Yapton",
