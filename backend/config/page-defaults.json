@@ -1,0 +1,10 @@
+{
+  "_comment": "Page settings every crossing shares unless its seed sets its own; tools/write-definition.js fills them in (Rich agreed 15 Dec 2026). feedbackUrl: the one Google Sheet every crossing's feedback goes to: each report carries its crossing id in the Sheet's 'crossing' column, so crossings stay apart (Rich: fine as long as they can be told apart). confidenceWindows: how unsure a closing time is, by what the page knows about the train (seconds either side); the page's own defaults in shared/predict.js getWindowTier, the same as Portslade's. Since 14 Aug 2026 they are not drawn as a band: a minute or more shows the countdown rounded, less shows it to the second.",
+  "feedbackUrl": "https://script.google.com/macros/s/AKfycbysyTa8ic8nSz2_-_wBKnrzss2DsNAnlIrFKYa9H_We1QrxRVXl1iKh6MvWSNdE7XjbAw/exec",
+  "confidenceWindows": {
+    "schedule_secs": 120,
+    "ldb_near_secs": 90,
+    "td_approach_secs": 60,
+    "td_protecting_secs": 30
+  }
+}

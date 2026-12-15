@@ -212,8 +212,16 @@ function composeDefinition({ id, seed, routes, groups, holds, sources = {} }) {
   }
   if (S.push !== undefined) def.push = S.push;
   if (S.live) def.live = S.live;
-  if (S.feedbackUrl) def.feedbackUrl = S.feedbackUrl;
-  def.presentation = S.presentation;
+  // The feedback Sheet's address and the confidence windows: shared by every crossing unless its seed sets its own
+  // (config/page-defaults.json; Rich 15 Dec 2026). Main's page builder refuses a crossing without either.
+  const PD = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'page-defaults.json'), 'utf8'));
+  def.feedbackUrl = S.feedbackUrl || PD.feedbackUrl;
+  if (!S.feedbackUrl) notes.push('feedbackUrl: the shared feedback Sheet (config/page-defaults.json)');
+  def.presentation = { ...S.presentation };
+  if (!def.presentation.confidenceWindows) {
+    def.presentation.confidenceWindows = { ...PD.confidenceWindows };
+    notes.push('presentation.confidenceWindows: the shared defaults (config/page-defaults.json)');
+  }
   def.groups = groups;
   return { def, problems, notes };
 }

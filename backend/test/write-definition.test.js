@@ -72,6 +72,16 @@ console.log('A. Yapton: seed + routes + groups + holds');
   check('live barrier + Rich\'s holds', def.liveBarrier, { area: 'BM', crossing: 'YN', holdForNextSecs: { beforeUp: 60, overdue: 90 } });
   check('merge gap from the holds', def.timing.mergeOppositeMaxGapSecs, 20);
   check('push, live, presentation from the seed', [def.push, def.live, def.presentation.listed], [true, { ttlSecs: 240 }, false]);
+  // Main's page builder refuses a crossing without these two (Rich agreed shared values, 15 Dec 2026).
+  const PD = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'page-defaults.json'), 'utf8'));
+  const PLD = JSON.parse(fs.readFileSync(path.join(cfgDir, 'portslade.json'), 'utf8'));
+  check('no feedback address in the seed: the shared Sheet (Portslade\'s)', [def.feedbackUrl, PD.feedbackUrl], [PLD.feedbackUrl, PLD.feedbackUrl]);
+  check('no confidence windows in the seed: the shared ones (= Portslade\'s = the page\'s defaults)', def.presentation.confidenceWindows, PLD.presentation.confidenceWindows);
+  check('both said in the notes', notes.filter(n => /page-defaults/.test(n)).length, 2);
+  const own = clone(SEED); own.feedbackUrl = 'https://example.invalid/own'; own.presentation.confidenceWindows = { schedule_secs: 99 };
+  const o = composeDefinition({ id: 'yapton', seed: own, routes: ROUTES, groups: clone(GROUPS), holds: HOLDS }).def;
+  check('a seed\'s own values win', [o.feedbackUrl, o.presentation.confidenceWindows], ['https://example.invalid/own', { schedule_secs: 99 }]);
+  check('the seed itself is not changed', SEED.presentation.confidenceWindows, undefined);
 }
 
 // ---- B. A made-up second crossing
