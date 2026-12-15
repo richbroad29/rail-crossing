@@ -64,6 +64,8 @@ check('cleanDisplayName: only parens collapses to empty', _cleanDisplayName('(C)
   const approved = require('../config/place-names.json').names || {};
   const missing = Object.keys(approved).filter(t => corpus.resolveTiploc(t) !== approved[t]);
   check(`all ${Object.keys(approved).length} approved names are in use (codes not in CORPUS: none)`, missing.join(' '), '');
+  const kept = require('../config/place-names.json').kept || [];
+  check(`all ${kept.length} kept codes are in CORPUS`, kept.filter(t => corpus.resolveTiploc(t) === t).join(' '), '');
 
   // Unknown TIPLOC falls through to raw value.
   check('Unknown TIPLOC returns raw input', corpus.resolveTiploc('ZZZTOTALLYFAKE'), 'ZZZTOTALLYFAKE');

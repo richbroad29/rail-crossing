@@ -1,5 +1,5 @@
 {
-  "_comment": "Names the pages show for where a timetable train starts and ends that are not a station (src/place-names.js). words: CORPUS abbreviations written out (only ones whose meaning is certain); drop: marker words removed; names: a TIPLOC's name as Rich approved it (first match wins). Rich agreed proper names on 14 Dec 2026; names = the 15 he approved on 14 Dec 2026 for Yapton's and Portslade's trains (the cryptic depot, siding and signal names).",
+  "_comment": "Names the pages show for where a timetable train starts and ends that are not a station (src/place-names.js). words: CORPUS abbreviations written out (only ones whose meaning is certain); drop: marker words removed; names: a TIPLOC's name as Rich approved it (first match wins); kept: TIPLOCs whose tidied name Rich has seen and kept as it reads. Each launch lists the places in neither (tools/place-names-list.js, skill Stage 10) for Rich to review. Rich agreed proper names on 14 Dec 2026 and approved the 15 names below for Yapton's and Portslade's trains (the cryptic depot, siding and signal names).",
   "words": {
     "OUTSDE": "Outside",
     "F.Y.": "Freight Yard",
@@ -29,5 +29,6 @@
     "SLHRSTD": "Selhurst Depot",
     "BRHM122": "Barnham",
     "BOGNS14": "Bognor Regis"
-  }
+  },
+  "kept": []
 }
