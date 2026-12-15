@@ -283,8 +283,10 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
      record of its closures:
      - a **real barrier record** if there is one: a Network Rail EIR barrier log, `--barrier-csv <file>` (check its
        letter says Open Government Licence: the page carries that credit);
-     - else **the app's own record** of the dark run's last 4 weeks, on the server, `--crossing <id>` (days the
-       record is broken, e.g. a feed outage in `~/rc-data/pack/KNOWN-FAULTS.json`, go in `--no-data <d,d>`).
+     - else **the app's own record** once the crossing has been live for 4 weeks (Stage 11, day 30), on the server,
+       `--crossing <id>` (days the record is broken, e.g. a feed outage in `~/rc-data/pack/KNOWN-FAULTS.json`, go in
+       `--no-data <d,d>`). With no record yet it launches without figures: the build leaves those questions out (no
+       hidden trial to measure first, Rich 14 Dec 2026).
      A kind of record the script can't read yet (S-Class barrier signals, as at Yapton) needs a reader in the
      script and its words in `FIGURE_SOURCES` (`scripts/build-crossings.js`) first: the build stops on a source it
      can't name. Check the days it prints as "line closed" were engineering closures, not a broken record. Paste
@@ -293,6 +295,17 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
      A coming-soon crossing that gets a barrier record (an EIR reply) can have its figures added the same way
      before it launches.
   4. Its local map picture: `node scripts/render-local-maps.mjs <id>` on the Mac (look at `<id>/local-map.webp`).
+  5. **Route names** (Rich, 14 Dec 2026: proper names, as National Rail writes them). Stations and a station's other
+     entries are named automatically (`backend/src/place-names.js`); the other places a train starts or ends at
+     (depots, sidings, yards, quarries, signals) read as CORPUS's description tidied, some cryptically ("Horsham Up
+     T.C."). Once per group of crossings released together, in the backend:
+     `node tools/place-names-list.js --tt <newest ~/rc-data/pack/schedule/cif-full-*.json.gz> --crossings <id>[,<id>...]`
+     (add `--corpus ~/rail-crossing/backend/data/corpus/corpus-latest.json.gz` in a worktree without one). For each
+     place under REVIEW propose a name: usually the station it prints nearby + Depot / Sidings / Yard / Quarry; a
+     signal = that station; an abbreviation you can't expand = the town alone, never a guessed meaning. Put them to
+     Rich in ONE table (shows as now | proposed), "say agreed". His names go into `config/place-names.json` `names`,
+     the ones he keeps as they read into `kept`; `node test/corpus.test.js` checks every code is in CORPUS. Reviewed
+     places never come back, so a crossing near live ones usually brings only a few.
 - **Do** (Stage 9's steps 1-4, in that order): set `listed: true` in the seed, rewrite the definition, the release check,
   "push and deploy" the server, rebuild on `main`, `--check`, commit, "push". Verify the **running** page with `.claude/skills/crossing-audit/scripts/stale-check.js`.
 - **Then what crawlers see:** `curl -s -A OAI-SearchBot https://railcrossing.uk/<id>/` shows the title, the `<h1>`, the
