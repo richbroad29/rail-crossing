@@ -195,7 +195,8 @@ Built from the burger-menu wayfinder map (`.scratch/burger-menu/`, local only; d
   `node scripts/finder-test.js` checks it.
 - **`index.html` is generated whole** from `scripts/templates/home-page.html`. Edit the template.
 - **Coming-soon pages and county lists (search plan, 2026-11).** `build-crossings.js` also writes a
-  page of fixed facts for every coming-soon crossing in `SOON_COUNTIES` (Sussex pilot) at `/<slug>/`
+  page of fixed facts for every coming-soon crossing in `SOON_COUNTIES` (the Sussex pilot; **no more counties: new pages only for
+  crossings that go live**, Rich 2026-12-15, Google having stopped showing these) at `/<slug>/`
   (`scripts/templates/soon-page.html`) and `/crossings/<county>/` lists (`county-page.html`). The
   slug is the address the crossing KEEPS when it goes live: a live definition's id must equal it,
   a published address may never move, and a dark run in those counties stops the build (all three

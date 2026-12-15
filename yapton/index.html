@@ -3,24 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="generator" content="scripts/build-crossings.js">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Crossing">
 <meta name="theme-color" content="#0B5C78">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="../shared/icon-180.png">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" type="image/svg+xml" href="../shared/icon.svg">
-<title>Yapton Level Crossing, Yapton | railcrossing.uk</title>
-<meta name="description" content="Yapton Level Crossing is on Yapton Lane, Yapton (West Sussex). Barriers lowered by a signaller watching the crossing on CCTV. Nearest station: Ford. Live barrier times are coming soon: request them for this crossing.">
+<title>Yapton Level Crossing, Yapton Lane: live barrier times</title>
+<meta name="description" content="When will Yapton Level Crossing on Yapton Lane next close? It closes about 204 times a day, usually for 1½ to 3 minutes. Live times for every train.">
 <link rel="canonical" href="https://railcrossing.uk/yapton/">
-<meta name="crossing-directory" content="../shared/directory.json?v=88631cdc7b">
+<meta name="crossing-directory" content="../shared/directory.json?v=feaa80e782">
+<meta name="crossing-number" content="1939">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="railcrossing.uk">
-<meta property="og:title" content="Yapton Level Crossing, Yapton | railcrossing.uk">
-<meta property="og:description" content="Yapton Level Crossing is on Yapton Lane, Yapton (West Sussex). Barriers lowered by a signaller watching the crossing on CCTV. Nearest station: Ford. Live barrier times are coming soon: request them for this crossing.">
+<meta property="og:title" content="Yapton Level Crossing, Yapton Lane: live barrier times">
+<meta property="og:description" content="When will Yapton Level Crossing on Yapton Lane next close? It closes about 204 times a day, usually for 1½ to 3 minutes. Live times for every train.">
 <meta property="og:url" content="https://railcrossing.uk/yapton/">
 <meta property="og:image" content="https://railcrossing.uk/shared/icon-512.png">
 <meta name="twitter:card" content="summary">
 <link rel="stylesheet" href="../shared/theme.css?v=202612142137">
 <link rel="stylesheet" href="../shared/crossing.css?v=202612142137">
+<link rel="stylesheet" href="../shared/closure-card.css?v=202612142137">
 <link rel="stylesheet" href="../shared/menu.css?v=202612142137">
 <script type="application/ld+json">
 {
@@ -30,8 +35,8 @@
    "@type": "WebPage",
    "@id": "https://railcrossing.uk/yapton/",
    "url": "https://railcrossing.uk/yapton/",
-   "name": "Yapton Level Crossing, Yapton | railcrossing.uk",
-   "description": "Yapton Level Crossing is on Yapton Lane, Yapton (West Sussex). Barriers lowered by a signaller watching the crossing on CCTV. Nearest station: Ford. Live barrier times are coming soon: request them for this crossing.",
+   "name": "Yapton Level Crossing, Yapton Lane: live barrier times",
+   "description": "When will Yapton Level Crossing on Yapton Lane next close? It closes about 204 times a day, usually for 1½ to 3 minutes. Live times for every train.",
    "isPartOf": {
     "@id": "https://railcrossing.uk/#website"
    },
@@ -41,8 +46,8 @@
     "additionalType": "https://www.wikidata.org/wiki/Q171448",
     "geo": {
      "@type": "GeoCoordinates",
-     "latitude": 50.83074,
-     "longitude": -0.60844
+     "latitude": 50.830744,
+     "longitude": -0.608444
     },
     "address": {
      "@type": "PostalAddress",
@@ -172,7 +177,7 @@
      "name": "When will Yapton Level Crossing next close?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "railcrossing.uk doesn't show live barrier times for Yapton Level Crossing yet. You can request them at the top of this page: requests help decide which crossings go live next."
+      "text": "The top of this page shows when the barriers at Yapton Level Crossing will next go down and come up, for every train, including freight and empty trains. The times are estimates, not a safety system: always obey the lights and barriers at the crossing."
      }
     }
    ]
@@ -182,31 +187,136 @@
 </script>
 </head>
 <body>
+<!-- The sea-blue header (2026-11 rebrand): mark and name, Menu, the crossing's name and road, and
+     the barrier status box with the drawing beside it. Its styles are in shared/menu.css (.top …)
+     and shared/crossing.css (.hdr-*, .status-*). -->
 <header class="top">
   <div class="top-in">
     <div class="top-bar">
       <a class="brand" data-track="home-link: yapton header" href="/"><img src="../shared/icon.svg" alt="" width="28" height="28">railcrossing.uk</a>
       <button class="top-menu" id="menuBtn" type="button" data-track="menu-open: yapton page" aria-controls="menuDrawer" aria-expanded="false">Menu<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     </div>
-    <h1 class="hdr-title">Yapton Level Crossing</h1>
-    <div class="hdr-road">Yapton Lane, Yapton</div>
+    <h1 class="hdr-title" id="crossingName">Yapton Level Crossing</h1>
+    <div class="hdr-road" id="crossingRoad">Yapton Lane</div>
+
+    <!-- data-nosnippet on everything live: a search snippet or AI answer quoting "closed in 7 min" from
+         the moment of the crawl would be wrong by the time anyone read it. They quote the About block. -->
+    <div class="status-card" id="statusCard" data-nosnippet>
+      <div class="status-text">
+        <div class="status-title" id="statusTitle">LOADING...</div>
+        <div class="status-msg" id="statusMsg">Fetching live train data...</div>
+      </div>
+      <div class="barrier-wrap" id="barrierWrap" aria-hidden="true">
+        <!-- Two booms, one each side. Posts flush with the ends of the road and standing ON the
+             road line (y=95), booms a constant 91 long so they stop 10 apart when down.
+             The frame is DELIBERATELY too short to contain a raised boom: 91 long pivoting at
+             y=49 needs 90 units of headroom and the viewBox gives 19, so the raised and closing
+             booms run off the top and are clipped. That is the intended trade — a frame tall
+             enough to hold them leaves half the picture empty whenever the barriers are down,
+             which is the state people look at it in. Clipped at the edge reads as "continues
+             past the frame"; drawing the boom shorter instead (an earlier attempt scaled it)
+             reads as a stubby half-boom, which is worse. Keep the length constant.
+             Move the viewBox top and you trade empty space against how much boom is visible. -->
+        <svg width="200" height="68" viewBox="0 30 200 68">
+          <rect x="2" y="45" width="8" height="50" rx="2" class="bw-post"/>
+          <rect x="190" y="45" width="8" height="50" rx="2" class="bw-post"/>
+          <!-- Every fill here comes from shared/theme.css through its class (.arm-bar, .stripe,
+               .bw-post ...): the LOADING look until updateStatus() puts a bw-* state class on
+               #barrierWrap. Never drop the classes: an SVG rect with no fill defaults to black,
+               which on a dark background is invisible, so the barrier appeared to be missing for
+               the first moment after load. -->
+          <g id="barrierArmL" style="transform-origin:6px 49px;transition:transform 1s ease">
+            <rect x="6" y="45" width="91" height="8" rx="3" class="arm-bar"/>
+            <rect x="22" y="45" width="13" height="8" rx="1" class="stripe" opacity=".3"/>
+            <rect x="48" y="45" width="13" height="8" rx="1" class="stripe" opacity=".3"/>
+            <rect x="74" y="45" width="13" height="8" rx="1" class="stripe" opacity=".3"/>
+          </g>
+          <g id="barrierArmR" style="transform-origin:194px 49px;transition:transform 1s ease">
+            <rect x="103" y="45" width="91" height="8" rx="3" class="arm-bar"/>
+            <rect x="113" y="45" width="13" height="8" rx="1" class="stripe" opacity=".3"/>
+            <rect x="139" y="45" width="13" height="8" rx="1" class="stripe" opacity=".3"/>
+            <rect x="165" y="45" width="13" height="8" rx="1" class="stripe" opacity=".3"/>
+          </g>
+          <!-- r=5.5 against an 8-wide post, so the lamp overhangs it by 1.5 on each side, and
+               reaches x=0.5 / x=199.5. The posts sit 2 in from the frame edge for exactly this
+               reason: on a post flush with the edge the outer half of the lamp would fall
+               outside the viewBox and be sliced flat. Any larger radius needs the posts moved
+               further in again. -->
+          <circle cx="6" cy="70" r="5.5" id="lightA" opacity="0"/>
+          <circle cx="194" cy="70" r="5.5" id="lightB" opacity="0"/>
+          <line x1="0" y1="95" x2="200" y2="95" class="bw-road" stroke-width="3" stroke-dasharray="10,8"/>
+        </svg>
+      </div>
+    </div>
   </div>
 </header>
 
 <div class="wrap">
-
-  <div class="soon-card">
-    <div class="soon-title">Live barrier times coming soon</div>
-    <p class="soon-msg">railcrossing.uk doesn't show live barrier times for this crossing yet. Requests help decide which crossings go live next.</p>
-    <a class="soon-btn" data-track="request: Yapton (Yapton Lane, Yapton) #1939 | request-from: yapton page" href="https://docs.google.com/forms/d/e/1FAIpQLSdlD0Bm0jzDolWCKgJ4S3d8Bu9Pa8FCF6VmENbRcHAYHqzEXQ/viewform?usp=pp_url&amp;entry.310342749=Yapton&amp;entry.330374812=Yapton%20Lane" target="_blank" rel="noopener">Request live times for this crossing</a>
-    <p class="soon-fund">Want it live sooner? <a data-track="gofundme: yapton page" href="https://www.gofundme.com/f/predict-level-crossing-closures-across-britain" target="_blank" rel="noopener">Support the project on GoFundMe</a></p>
+  <!-- A two-slot timeline of the next two events, each "when it happens" over "how long the
+       state it starts lasts". The slots are POSITIONAL, not fixed roles: slot 0 is always
+       whatever happens next, so it is Next Open while the barriers are down and Next Close
+       while the crossing is clear. Slot 2 sits off the right edge holding the event after
+       those two; it exists so the strip can be pushed along when one happens.
+       Every line has an id because the audit harnesses drive this file through a stub DOM
+       that implements getElementById and nothing else. -->
+  <div class="cards" data-nosnippet>
+    <div class="cards-track" id="cardsTrack">
+      <div class="card">
+        <div class="card-label" id="c0label"></div>
+        <div class="card-value cv-idle" id="c0value">--</div>
+        <div class="card-sub" id="c0sub"></div>
+      </div>
+      <div class="card">
+        <div class="card-label" id="c1label"></div>
+        <div class="card-value cv-idle" id="c1value">--</div>
+        <div class="card-sub" id="c1sub"></div>
+      </div>
+      <div class="card">
+        <div class="card-label" id="c2label"></div>
+        <div class="card-value cv-idle" id="c2value"></div>
+        <div class="card-sub" id="c2sub"></div>
+      </div>
+    </div>
   </div>
 
-  <!-- About the crossing: the same questions as a live page, with this crossing's own facts
-       (build-crossings.js questions()); its figure questions appear once it has figures. -->
+  <div id="debugPanel" class="debug-panel hidden"></div>
+
+  <!-- HIDDEN 2026-11-06 at Rich's request; kept so it can come back. To restore, remove
+       "hidden" from this div. All the code behind it (openFeedbackPicker etc. in
+       shared/crossing.js) is untouched. The observer app has its own capture flow and is
+       unaffected. -->
+  <div class="section hidden" id="accuracySection">
+    <div style="font-size:12px;font-weight:600;margin-bottom:6px">Help improve accuracy</div>
+    <div style="font-size:11px;color:var(--rc-dim);margin-bottom:8px">Tap when you see the barriers move:</div>
+    <div class="feedback-btns">
+      <button class="fb-btn fb-closed" onclick="openFeedbackPicker('closing')">Barriers Closing Now</button>
+      <button class="fb-btn fb-open" onclick="openFeedbackPicker('opening')">Barriers Opening Now</button>
+    </div>
+    <div class="fb-picker hidden" id="fbPicker"></div>
+    <div class="fb-msg hidden" id="fbMsg"></div>
+  </div>
+
+  <div class="section section-plain">
+    <div class="section-hdr">
+      <h2 class="sec-h2">Upcoming closures</h2>
+      <button class="refresh-btn" id="refreshBtn" data-track="refresh: yapton page" onclick="refreshData()"></button>
+    </div>
+    <!-- Placeholder cards the size of real ones, so the list doesn't push the page down when the
+         first closures arrive (that shift was 0.09 CLS on a phone; Google's limit is 0.1). The usual
+         first view is three closures and Show More, so three rows and a hidden Show More stand in;
+         renderClosures() replaces the lot. -->
+    <div id="closureList" data-nosnippet><div class="cr-row cr-skel" aria-hidden="true"><span class="cr-when">&nbsp;</span><span class="cr-trains"><span class="cr-train">Fetching live data...</span></span><span class="cr-under">&nbsp;</span></div><div class="cr-row cr-skel" aria-hidden="true"><span class="cr-when">&nbsp;</span><span class="cr-trains"><span class="cr-train">&nbsp;</span></span><span class="cr-under">&nbsp;</span></div><div class="cr-row cr-skel" aria-hidden="true"><span class="cr-when">&nbsp;</span><span class="cr-trains"><span class="cr-train">&nbsp;</span></span><span class="cr-under">&nbsp;</span></div><button class="show-more-btn" type="button" tabindex="-1" aria-hidden="true" disabled style="visibility:hidden">Show more closures</button></div>
+    <button class="show-more-btn hidden" id="showMoreBtn" data-track="show-more: yapton page" onclick="showMoreClosures()">Show more closures</button>
+  </div>
+
+  <!-- About the crossing (Rich, 14 Dec 2026): the heading, the local map, then questions as
+       searchers ask them, collapsed (native <details>: the answers stay in the HTML for search and
+       answer engines), then where the figures come from. All written in at build time
+       (build-crossings.js questions()), so crawlers read them without running code. The live
+       status above stays code-driven. -->
   <section class="section about" aria-labelledby="aboutHdr">
     <h2 class="about-hdr" id="aboutHdr">About Yapton Level Crossing</h2>
-    <a class="about-map" data-track="map-link: yapton local map" href="/map/#s=FOD" aria-label="Open the live train map at Ford"><img src="local-map.webp" width="360" height="240" decoding="async" alt="Street map of about 550 metres around Yapton Level Crossing on Yapton Lane, Yapton."></a>
+    <div class="about-map"><img src="local-map.webp" width="360" height="240" decoding="async" alt="Street map of about 550 metres around Yapton Level Crossing on Yapton Lane, Yapton."></div>
     <div class="cq-list">
       <details class="cq"><summary><h3>Where is Yapton Level Crossing?</h3></summary><p>Yapton Level Crossing is on Yapton Lane in Yapton, Arun, West Sussex.</p></details>
       <details class="cq"><summary><h3>What is the nearest station to Yapton Level Crossing?</h3></summary><p>The nearest station to Yapton Level Crossing is Ford station, 1.3 miles away.</p></details>
@@ -216,7 +326,7 @@
       <details class="cq"><summary><h3>When is Yapton Level Crossing busiest?</h3></summary><p>On an average day Yapton Level Crossing is busiest between 7am and 9pm, with 11 closures an hour on average (Network Rail's signalling data, 16 November to 13 December 2026). The busiest hour is 12pm to 1pm, with 12 closures on average.</p></details>
       <details class="cq"><summary><h3>What type of level crossing is at Yapton?</h3></summary><p>Yapton Level Crossing has barriers lowered by a signaller watching the crossing on CCTV (Network Rail type MCB-CCTV).</p></details>
       <details class="cq"><summary><h3>Why are the barriers at Yapton Level Crossing down for so long?</h3></summary><p>A signaller watches the crossing on CCTV, lowers full barriers across the whole road and checks it is clear before the train is allowed through. The barriers come down well before the train arrives, so closures last longer than at an automatic crossing.</p></details>
-      <details class="cq"><summary><h3>When will Yapton Level Crossing next close?</h3></summary><p>railcrossing.uk doesn't show live barrier times for Yapton Level Crossing yet. You can request them at the top of this page: requests help decide which crossings go live next.</p></details>
+      <details class="cq"><summary><h3>When will Yapton Level Crossing next close?</h3></summary><p>The top of this page shows when the barriers at Yapton Level Crossing will next go down and come up, for every train, including freight and empty trains. The times are estimates, not a safety system: always obey the lights and barriers at the crossing.</p></details>
     </div>
     <p class="about-source">Figures from Network Rail's signalling data, 16 November to 13 December 2026, leaving out 3 days with no record. Contains public sector information licensed under the <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" target="_blank" rel="noopener">Open Government Licence v3.0</a>.</p>
   </section>
@@ -230,17 +340,40 @@
     <div class="near-list"><a class="pm-row" data-track="nearby-page-tap: yapton -&gt; ford" href="/ford/"><span class="pm-row-main"><span class="pm-name">Ford Level Crossing</span><span class="pm-sub">Ford Road, Ford</span></span><span class="pm-dist">1.4 mi</span><span class="pm-chev" aria-hidden="true">›</span></a><a class="pm-row" data-track="nearby-page-tap: yapton -&gt; woodgate" href="/woodgate/"><span class="pm-row-main"><span class="pm-name">Woodgate Level Crossing</span><span class="pm-sub">Lidsey Road / Westergate Street, Barnham</span></span><span class="pm-dist">2.7 mi</span><span class="pm-chev" aria-hidden="true">›</span></a><a class="pm-row" data-track="nearby-page-tap: yapton -&gt; lyminster" href="/lyminster/"><span class="pm-row-main"><span class="pm-name">Lyminster Level Crossing</span><span class="pm-sub">Lyminster Road, Wick</span></span><span class="pm-dist">2.9 mi</span><span class="pm-chev" aria-hidden="true">›</span></a></div>
   </section>
 
-  <section class="section" aria-labelledby="siteHdr">
-    <h2 class="about-hdr" id="siteHdr">About railcrossing.uk</h2>
-    <p class="info-text">railcrossing.uk predicts when level crossing barriers will go down and come back up, for every train, including freight. It's free and works on any phone. It's live at <a href="/portslade/">Portslade Level Crossing</a> now.</p>
-  </section>
+  <div class="section">
+    <h2 class="about-hdr">How it works</h2>
+    <!-- 2026-12-11: the same three steps as the homepage FAQ and /about/, so the pages agree. The why
+         (what closures cost a high street) is on /about/, not here. -->
+    <div class="info-text">
+      <p>railcrossing.uk predicts every closure at Yapton Level Crossing from three kinds of railway data, and the estimate sharpens as each train gets closer:</p>
+      <ol>
+        <li><b>Hours ahead: the timetable.</b> Every train booked to pass, including freight and empty trains that never appear on station departure boards.</li>
+        <li><b>In the last two hours: live running times.</b> National Rail's real-time estimates show whether a train is running early or late.</li>
+        <li><b>In the final few minutes: the signalling.</b> Network Rail's signalling data shows where each train is on the line. That tells us when it's close enough for the barriers to come down, and when it has cleared the crossing so they can go back up.</li>
+      </ol>
+      <p>If a train is held at a red signal, the barriers can stay down for longer. The page then says "train held" and shows the least time left, rather than a countdown that might be wrong.</p>
+      <p><a data-track="about-link: yapton how it works" href="/about/">Why railcrossing.uk exists</a></p>
+    </div>
+    <a class="feedback-link" data-track="feedback-form: yapton page" href="https://forms.gle/MvEes4H9pqSVyKpS8" target="_blank">Share feedback</a>
+  </div>
 
-  <nav class="footer-nav" aria-label="Site"><a data-track="home-link: yapton page footer" href="/">Home</a><a data-track="about-link: yapton page footer" href="/about/">About</a><a href="/crossings/west-sussex/">West Sussex crossings</a><a data-track="map-link: yapton page footer" href="/map/">Map</a></nav>
-  <div class="footer">Estimates only · Not a safety system · Always obey signals &amp; barriers</div>
-  <div class="footer footer-credit">Crossing list: Network Rail, OGL. Stations: NaPTAN (Department for Transport), OGL. Road and town names © OpenStreetMap contributors.</div>
+  <div class="section">
+    <h2 class="about-hdr">Quick links</h2>
+    <div class="setup-row">
+      <a class="setup-btn" data-track="request-from: yapton page" href="https://forms.gle/Tv3UcPDVcLygoG1D9" target="_blank" style="text-decoration:none">Request your local crossing</a>
+      <a class="setup-btn coffee-btn" data-track="gofundme: yapton page" href="https://www.gofundme.com/f/predict-level-crossing-closures-across-britain" target="_blank" rel="noopener" style="text-decoration:none">Support on GoFundMe</a>
+    </div>
+  </div>
+
+  <div class="error hidden" id="errorBox"></div>
+  <nav class="footer-nav" aria-label="Site"><a data-track="home-link: yapton page footer" href="/">Home</a><a data-track="about-link: yapton page footer" href="/about/">About</a><a data-track="county-link: yapton page footer" href="/crossings/west-sussex/">West Sussex crossings</a><a data-track="map-link: yapton page footer" href="/map/">Map</a><a data-track="request-from: yapton page footer" href="https://forms.gle/Tv3UcPDVcLygoG1D9" target="_blank" rel="noopener">Request a crossing</a></nav>
+  <div class="footer">Estimates only · Not a safety system · Always obey signals & barriers</div>
 </div>
 
-<!-- The burger menu, as on live crossing pages (no Add as app: this page isn't an app yet). -->
+<!-- The burger menu (burger-menu ticket 04, Option A side drawer). Static markup, so Home is a real
+     link crawlers can follow and the Add as app button exists for crossing.js from the start;
+     shared/menu.js fills Recent and the results from the crossing directory on first open
+     (ticket 08: the directory loads only then). -->
 <div class="pm-backdrop" id="menuBackdrop" hidden></div>
 <nav class="pm-drawer" id="menuDrawer" aria-label="Menu" hidden>
   <div class="pm-dbody">
@@ -254,11 +387,29 @@
     <label class="pm-search" for="menuSearch"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="menuSearch" type="search" autocomplete="off" placeholder="Town, road or postcode" aria-label="Search crossings by town, road or postcode"></label>
     <div class="pm-results" id="menuResults" aria-live="polite"></div>
   </div>
+  <div class="pm-dfoot">
+    <button class="add-app-btn hidden pm-app" id="addAppBtn" type="button" data-track="add-app: yapton menu" onclick="addAsApp()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg>Add as app</button>
+  </div>
 </nav>
 
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <h3 id="modalTitle"></h3>
+    <div id="modalBody"></div>
+    <button class="modal-close" onclick="closeModal()">Got it</button>
+  </div>
+</div>
+
 <script src="../shared/track.js?v=202612142137"></script>
+<script src="../shared/predict.js?v=202612142137"></script>
+<script src="../shared/stream.js?v=202612142137"></script>
+<script src="../shared/closure-card.js?v=202612142137"></script>
+<script src="../shared/crossing.js?v=202612142137"></script>
 <script src="../shared/finder.js?v=202612142137"></script>
 <script src="../shared/menu.js?v=202612142137"></script>
+<script>
+initCrossing('yapton');
+</script>
 <script data-goatcounter="https://richbroad29.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>
 </body>

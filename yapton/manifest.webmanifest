@@ -1,0 +1,17 @@
+{
+  "name": "Yapton Crossing",
+  "short_name": "Crossing",
+  "description": "When will Yapton Level Crossing on Yapton Lane next close? It closes about 204 times a day, usually for 1½ to 3 minutes. Live times for every train.",
+  "id": "/yapton/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FBF7F0",
+  "theme_color": "#0B5C78",
+  "icons": [
+    { "src": "../shared/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "../shared/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "../shared/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -278,7 +278,7 @@
 {"n":1936,"name":"Adversane","road":"Adversane Lane","town":"Adversane","la":"Horsham","cc":"West Sussex","country":"England","county":"West Sussex","lat":50.99776,"lon":-0.46773,"alt":["B2133"],"pg":"adversane"},
 {"n":1937,"name":"Cray Lane","road":"Broomers Hill Lane","town":"Marehill","la":"Horsham","cc":"West Sussex","country":"England","county":"West Sussex","lat":50.97355,"lon":-0.49133,"pg":"cray-lane"},
 {"n":1938,"name":"Hardham","road":"off London Road","town":"Stopham","la":"Horsham","cc":"West Sussex","country":"England","county":"West Sussex","lat":50.94838,"lon":-0.52801,"alt":["London Road"],"pg":"hardham"},
-{"n":1939,"name":"Yapton","road":"Yapton Lane","town":"Yapton","la":"Arun","cc":"West Sussex","country":"England","county":"West Sussex","lat":50.83074,"lon":-0.60844,"alt":["B2132","North End Road"],"pg":"yapton"},
+{"n":1939,"name":"Yapton Level Crossing","road":"Yapton Lane","town":"Yapton","la":"Arun","cc":"West Sussex","country":"England","county":"West Sussex","lat":50.83074,"lon":-0.60844,"alt":["B2132","North End Road"],"id":"yapton"},
 {"n":1940,"name":"Woodhorn","road":"Woodhorn Lane","town":"Oving","la":"Chichester","cc":"West Sussex","country":"England","county":"West Sussex","lat":50.83136,"lon":-0.70588,"pg":"woodhorn"},
 {"n":1941,"name":"Clay Lane","road":"Clay Lane","town":"Fishbourne","la":"Chichester","cc":"West Sussex","country":"England","county":"West Sussex","lat":50.83756,"lon":-0.80315,"pg":"clay-lane"},
 {"n":1942,"name":"New Fishbourne","road":"Salthill Road","town":"Fishbourne","la":"Chichester","cc":"West Sussex","country":"England","county":"West Sussex","lat":50.83894,"lon":-0.81436,"pg":"new-fishbourne"},

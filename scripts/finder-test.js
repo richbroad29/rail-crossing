@@ -66,9 +66,15 @@ const n3 = F.nearest(here, 3);
 check('nearest: 3 results', n3.top.length, 3);
 check('nearest from Portslade: Portslade is first', n3.top[0].e.n, 1950);
 check('nearest: no "nearest live" when one of the 3 is live', n3.nearestLive, null);
-const far = F.nearest({ lat: 57.48, lon: -4.22 }, 3);   // Inverness
-check('nearest from Inverness: none live, so a nearest live crossing', far.nearestLive && far.nearestLive.e.id, 'portslade');
-check('miles Portslade to Inverness about 487 (worked by hand: 459 mi north, 163 mi west)', Math.abs(far.nearestLive.d - 487) < 3, true);
+const INV = { lat: 57.48, lon: -4.22 };   // Inverness: no live crossing among its 3
+const far = F.nearest(INV, 3);
+// Worked out here, not by finder.js (flat earth at the middle latitude, 69.1 miles a degree), over every live crossing,
+// so a launch doesn't break it. By hand, Portslade to Inverness: 459 miles north, 163 west = 487.
+const flat = e => Math.hypot((INV.lat - e.lat) * 69.1, (INV.lon - e.lon) * 69.1 * Math.cos((INV.lat + e.lat) / 2 * Math.PI / 180));
+const liveByDistance = dir.crossings.filter(e => e.id).sort((a, b) => flat(a) - flat(b));
+check('the flat sum gives Portslade to Inverness as the hand working does (487)', Math.abs(flat(liveByDistance.find(e => e.id === 'portslade')) - 487) < 3, true);
+check('nearest from Inverness: none live, so the nearest live crossing', far.nearestLive && far.nearestLive.e.id, liveByDistance[0].id);
+check('...and its distance in miles', Math.abs(far.nearestLive.d - flat(liveByDistance[0])) < 3, true);
 // request link
 const soon = F.byNumber(2624);
 check('request link pre-fills town and road', F.requestUrl(soon).includes('entry.310342749=Acton') && F.requestUrl(soon).includes('entry.330374812=East%20Churchfield'), true);

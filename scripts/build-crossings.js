@@ -499,7 +499,7 @@ function homePage(defs, rows, dirText, dirUrl, template, countyList) {
   const soonText = soon.toLocaleString('en-GB');
   const liveSentence = live.length === 1
     ? `One so far: ${live[0][1].name}, on ${live[0][1].road} ${inPlace(rows[live[0][0]])}.`
-    : `${live.length} so far: ${andList(live.map(([id, d]) => `${d.name} (${rows[id].town})`))}.`;
+    : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][live.length] || live.length} so far: ${andList(live.map(([id, d]) => `${d.name} (${rows[id].town})`))}.`;
   const liveAt = live.length <= 3 ? `Live at ${andList(live.map(([, d]) => shortName(d)))}` : `Live at ${live.length} crossings`;
   const description = `See when level crossing barriers will next go down, and for how long. Free live predictions from train times and Network Rail signalling. ${liveAt}, with ${soonText} more crossings across Great Britain coming soon.`;
   // The Live crossings list: real links in the page (crawlable; the screen-reader route), grouped by
@@ -609,7 +609,9 @@ const ROBOTS = `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`;
 // station, nearby crossings, local map) and a request button, and each county with pages gets a
 // list. A crossing's page lives at /<slug>/ from its first day, coming soon or live: a launch must
 // never move it, or what search engines have learned about it is lost.
-const SOON_COUNTIES = ['East Sussex', 'West Sussex'];      // the pilot. null = every county
+// NO MORE COUNTIES (Rich, 15 Dec 2026): a new crossing page goes up only when its crossing goes live. Google showed these
+// 66 for about 8 days, then almost stopped (397 -> 157 -> 14 showings, 26 Nov-13 Dec): nearly all the same words, no figures.
+const SOON_COUNTIES = ['East Sussex', 'West Sussex'];
 const RESERVED = new Set(['shared', 'map', 'scripts', 'docs', 'crossings', 'backend', 'map-service', 'analysis-data', 'observe', 'about']);
 const slugify = s => String(s).toLowerCase().replace(/&/g, ' and ').replace(/['’]/g, '')
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');

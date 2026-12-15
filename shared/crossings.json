@@ -104,5 +104,41 @@
       "td_approach_secs": 60,
       "td_protecting_secs": 30
     }
+  },
+  "yapton": {
+    "_generated": "From backend/config/crossings/yapton.json by scripts/build-crossings.js. Do not edit; edit the definition and rebuild.",
+    "name": "Yapton Level Crossing",
+    "road": "Yapton Lane",
+    "station": null,
+    "closeBefore": {
+      "up": 1.7,
+      "down": 2.1
+    },
+    "openAfter": {
+      "up": 0.4,
+      "down": 0.3
+    },
+    "directions": {
+      "up": {
+        "arrow": "→",
+        "marker": "▶",
+        "colour": "#38BDF8",
+        "boardTime": "departure"
+      },
+      "down": {
+        "arrow": "←",
+        "marker": "◀",
+        "colour": "#FB923C",
+        "boardTime": "departure"
+      }
+    },
+    "feedbackUrl": "https://script.google.com/macros/s/AKfycbysyTa8ic8nSz2_-_wBKnrzss2DsNAnlIrFKYa9H_We1QrxRVXl1iKh6MvWSNdE7XjbAw/exec",
+    "push": true,
+    "confidenceWindows": {
+      "schedule_secs": 120,
+      "ldb_near_secs": 90,
+      "td_approach_secs": 60,
+      "td_protecting_secs": 30
+    }
   }
 }
