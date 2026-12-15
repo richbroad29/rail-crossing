@@ -275,6 +275,9 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
      note it in `position_check`, set `hand_checked=yes`.
   2. `presentation.stationName`, and a plain-words entry for its Network Rail type in `TYPE_WORDS`
      (`scripts/build-crossings.js`) if no live crossing has that type yet.
+     The feedback Sheet's address and the confidence windows need nothing: `tools/write-definition.js` writes the
+     shared ones from `config/page-defaults.json` (one Sheet for every crossing, each report marked with its crossing;
+     the page's own default windows) unless the seed sets its own. Main's build refuses a crossing without them.
   3. **Its figures** (13-14 Dec 2026). The page's About block is its questions (where, nearest station, how long it
      stays down, closures a day, time closed a day, busiest time and hour, type, why so long, when it next closes),
      written by the build from the crossing's own facts: the figure questions and the source-and-dates line under
