@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const S = require('../style.js');
+const S = require('../../shared/map-style.js');
 const fx = require(path.join(__dirname, 'fixtures/openfreemap-styles.json'));
 
 // Apply a plan to a style the way layers.js does through MapLibre, and report the result.

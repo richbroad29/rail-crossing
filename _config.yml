@@ -8,3 +8,6 @@ exclude:
   - GLOSSARY.md
   - docs/
   - scripts/
+  # The live train map, taken down on 17 Dec 2026 (Rich: "decommission the page. Keep the code"): its code stays
+  # here, off the site. /map/ is now redirect-map.html (noindex, sends visitors to the homepage map).
+  - map/

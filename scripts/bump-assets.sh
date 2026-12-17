@@ -33,7 +33,7 @@ TOKEN=${1:-$(date -u +%Y%m%d%H%M)}
 # (marked with the generator meta tag), wherever they are.
 FILES="index.html $({ grep -l -e 'initCrossing(' -e 'name="generator" content="scripts/build-crossings.js"' */index.html crossings/*/index.html 2>/dev/null || true; } | tr '\n' ' ')"
 
-# shared/… plus map/… : the homepage also loads map/style.js (the map's look, shared with /map).
+# shared/… (and map/…, for the train map code kept in map/; off the site since 2026-12-17).
 perl -pi -e "s{((?:src|href)=\")((?:\.\./)*(?:shared|map)/[A-Za-z0-9._-]+\.(?:js|css))(?:\?v=[^\"]*)?\"}{\$1\$2?v=$TOKEN\"}g" $FILES
 
 # The live train map (map/) keeps its code beside its page, so its tags name a bare file

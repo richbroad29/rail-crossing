@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('../motion.js');
 const DC = require('../declutter.js');
-const S = require('../style.js');
+const S = require('../../shared/map-style.js');
 
 const T = (id, extra) => Object.assign({ id, hc: '2A12', lat: 50.8, lon: -0.1, hdg: 90, area: 'LA', berth: '0004', at: 1, pl: 's' }, extra);
 

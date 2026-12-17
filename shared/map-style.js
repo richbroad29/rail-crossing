@@ -1,3 +1,7 @@
+// Moved here from map/style.js on 2026-12-17, when the live train map (/map/) was taken down: the
+// homepage map and scripts/render-local-maps.mjs use it too. The train map code in map/ loads it
+// from here (../shared/map-style.js).
+//
 // Adjustments we make to the OpenFreeMap base styles, as DATA: planStyle(style, theme) reads the
 // style JSON and returns a list of operations; layers.js applies them through MapLibre's API.
 // Keeping the plan pure means it is tested without a browser (against trimmed copies of the real

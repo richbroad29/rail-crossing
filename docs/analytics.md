@@ -33,7 +33,7 @@ A crossing is always named the same way, so one crossing's taps add up across th
 | `postcode-tap: <crossing>` | A live crossing tapped in the closest-to-a-postcode results (dropdown or cards) |
 | `postcode-show-on-map: homepage` / `portslade menu` | "Show on map" pressed under a postcode's closest crossings (from a menu it opens the homepage map at that postcode) |
 | `search-see-more: portslade menu` | "See more" pressed under a crossing page's menu search (it opens the homepage with the search filled in; the search is counted once, on the crossing page) |
-| `train-map-search: <words>` / `train-map-search (no results): <words>` | Something searched for in the live train map's own search (train codes and stations), counted the same way as the crossing searches but kept separate from them |
+| `train-map-search: <words>` / `train-map-search (no results): <words>` | Something searched for in the live train map's own search (train codes and stations), counted the same way as the crossing searches but kept separate from them. None since 2026-12-17 (the train map was taken down) |
 | `train-map-pick: train <code>` / `station <name> (<code>)` | A result picked from the train map's search, e.g. `train-map-pick: station Brighton (BTN)` |
 | `location-button: homepage` / `portslade menu` | "Show nearby" / "Find closest" pressed |
 | `location-result: found` / `blocked` / `unavailable` / `unsupported` | What happened next: found you, location blocked, no fix, or the browser can't share location |
@@ -45,12 +45,12 @@ A crossing is always named the same way, so one crossing's taps add up across th
 | `app-installed: <page>` | An install that completed, however it was started (our button or the browser's own menu). Only Chrome-family browsers report this: Android, and desktop Chrome/Edge. iPhone never does |
 | `gofundme: <where>` | A GoFundMe link pressed: `homepage FAQ`, `homepage footer`, `portslade page`, `map card` (the homepage map's coming-soon card, since 2026-12-11), `<slug> page` (a coming-soon page's card, since 2026-12-11), `about page` |
 | `about-link: <where>` | A link to /about/ (since 2026-12-11): `homepage FAQ`, `homepage footer`, `<crossing> menu` (the sidebar, below Home), `<crossing> page footer`, `<crossing> how it works`, `<county> county footer` |
-| `map-link: <where>` | A link to the live train map: `homepage footer`, `portslade page footer`, `portslade local map` (the street-map picture in About this crossing) |
+| `map-link: <where>` | A "Map" link or a crossing page's street-map picture: `homepage footer`, `<crossing> page footer`, `<county> county footer`, `about footer`, `<crossing> local map` (the street-map picture in About this crossing). Until 2026-12-17 they opened the live train map (/map/); since then the footer link opens the homepage map (`/#map`) and the picture opens it centred on that crossing, 10 km across (`/?crossing=<number>#map`) |
 | `home-link: <where>` | A link back to the homepage from a crossing page: `portslade menu`, `portslade page footer`, `portslade header` (the logo and name in the sea-blue header, since the 2026-11 rebrand; also `<slug> header` on coming-soon pages and `<county> county header` on county lists) |
 | `county-link: <where>` | A link to a county's list of crossings: `homepage` (Crossings by county), `<crossing> page footer` |
 | `county-tap: <county> -> <crossing>` | A crossing tapped in a county list (`/crossings/<county>/`); names are page addresses |
 | `nearby-page-tap: <from> -> <to>` | A crossing tapped in a coming-soon page's Nearby crossings; names are page addresses |
-| `station-tap: <crossing> -> <CRS>` | A station tapped in a crossing page's Nearby stations (opens the live train map there) |
+| `station-tap: <crossing> -> <CRS>` | A station tapped in a crossing page's Nearby stations. Until 2026-12-17 it opened the live train map at that station; since then the homepage map centred on the crossing (`/?crossing=<number>#map`) |
 | `menu-open: portslade page` | The burger menu opened |
 | `show-more: portslade page` | Show More pressed under the upcoming closures |
 | `refresh: portslade page` | The refresh button pressed |

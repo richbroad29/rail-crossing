@@ -8,7 +8,7 @@
 
   var DEFAULT_API = 'https://api.railcrossing.uk';
   var API_BASE = geo.resolveApiBase(location.search, DEFAULT_API);
-  // Light base: OpenFreeMap "positron" (see style.js for the flattening applied on top). ?light=liberty
+  // Light base: OpenFreeMap "positron" (see ../shared/map-style.js for the flattening applied on top). ?light=liberty
   // is kept as a review switch so the two can be compared on the same view.
   var LIGHT_BASE = new URLSearchParams(location.search).get('light') === 'liberty' ? 'liberty' : 'positron';
   var STYLE = { light: 'https://tiles.openfreemap.org/styles/' + LIGHT_BASE, dark: 'https://tiles.openfreemap.org/styles/dark' };

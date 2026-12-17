@@ -361,8 +361,7 @@ function page(id, d, r, template) {
     url: `${SITE}/${id}/`, where: f.where, stationName: p.stationName,
     typeCode: f.typeCode, typeWords: f.typeWords, directoryUrl: `../${directoryUrl}`, crossingNumber: d.crossingNumber
   };
-  const station = d.ldb && d.ldb.station;
-  const localMap = localMapHtml(id, d.name, d.road, r.town, station, p.stationName);
+  const localMap = localMapHtml(id, d.name, d.road, r.town, d.crossingNumber);
   const cp = COUNTY_PAGES[f.county];
   const me = DIR.find(x => x.n === Number(d.crossingNumber));
   const qs = questions({ name: d.name, road: d.road, r, typeCode: f.typeCode, typeWords: f.typeWords,
@@ -384,8 +383,8 @@ function page(id, d, r, template) {
 
 // The local map picture, when scripts/render-local-maps.mjs has made one (ticket 12). NOT lazy: on a
 // phone it is the largest thing in the first screen (Google's LCP element), and lazy-loading it
-// delays exactly the paint Google times. Tapping it opens the live train map at the station.
-function localMapHtml(slug, name, road, town, stationCrs, stationName) {
+// delays exactly the paint Google times. Tapping it opens the homepage map around the crossing (homeMapUrl).
+function localMapHtml(slug, name, road, town, crossingNumber) {
   const lmPath = path.join(ROOT, slug, 'local-map.json');
   if (!fs.existsSync(lmPath) || !fs.existsSync(path.join(ROOT, slug, 'local-map.webp'))) return '';
   const lm = JSON.parse(fs.readFileSync(lmPath, 'utf8'));
@@ -394,9 +393,15 @@ function localMapHtml(slug, name, road, town, stationCrs, stationName) {
   const alt = `Street map of about ${lm.widthMetres} metres around ${name}${road ? ` on ${road}` : ''}, ${town}` +
     (near.length ? `, with ${andList(near)} nearby.` : '.');
   const img = `<img src="local-map.webp" width="360" height="240" decoding="async" alt="${esc(alt)}">`;
-  return stationCrs
-    ? `<a class="about-map" data-track="map-link: ${esc(slug)} local map" href="/map/#s=${esc(stationCrs)}" aria-label="Open the live train map at ${esc(stationName)}">${img}</a>`
-    : `<div class="about-map">${img}</div>`;
+  return `<a class="about-map" data-track="map-link: ${esc(slug)} local map" href="${esc(homeMapUrl(crossingNumber))}" aria-label="${esc(`See ${name} on the map`)}">${img}</a>`;
+}
+// The homepage map, starting on one crossing: in the middle, with 10 km across showing (shared/home.js, startView).
+// The street-map picture and the Nearby stations rows link here (Rich, 17 Dec 2026; until then the live train map,
+// /map/, which was taken down that day). #map scrolls the homepage to its map.
+function homeMapUrl(crossingNumber) {
+  const n = Number(crossingNumber);
+  if (!Number.isInteger(n) || n <= 0) throw new Error(`homeMapUrl: no crossing number (${crossingNumber})`);
+  return `/?crossing=${n}#map`;
 }
 
 function manifest(id, d, r) {
@@ -679,7 +684,7 @@ function crossingRow(e, sub, track, dist) {
 
 // The station on each side of the crossing along its line, up side first, each "towards" where trains
 // going that way commonly finish (scripts/derive-crossing-stations.js, from the timetable). Rows look
-// like the nearby crossings'; each opens the live train map at that station.
+// like the nearby crossings'; each opens the homepage map around the crossing (Rich, 17 Dec 2026).
 const NEAR_STATIONS = (() => {
   const p = path.join(ROOT, 'scripts', 'data', 'crossing-stations.json');
   return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')).crossings : {};
@@ -692,7 +697,7 @@ function nearbySections(slug, e, all) {
     if (!st || (!to && !sd.end)) return '';
     const line2 = to ? `Towards ${to.name}` : 'End of the line';
     const mi = fmtMiles(milesBetween(e.lat, e.lon, st.lat, st.lon)).replace(' miles', ' mi');
-    return `<a class="pm-row" data-track="station-tap: ${esc(slug)} -> ${esc(st.crs)}" href="/map/#s=${esc(st.crs)}"><span class="pm-row-main"><span class="pm-name">${esc(st.name)}</span><span class="pm-sub">${esc(line2)}</span></span><span class="pm-dist">${esc(mi)}</span><span class="pm-chev" aria-hidden="true">›</span></a>`;
+    return `<a class="pm-row" data-track="station-tap: ${esc(slug)} -> ${esc(st.crs)}" href="${esc(homeMapUrl(e.n))}"><span class="pm-row-main"><span class="pm-name">${esc(st.name)}</span><span class="pm-sub">${esc(line2)}</span></span><span class="pm-dist">${esc(mi)}</span><span class="pm-chev" aria-hidden="true">›</span></a>`;
   }).join('') : '';
   const stations = stRows ? `<section class="section" aria-labelledby="stnHdr">\n    <h2 class="about-hdr" id="stnHdr">Nearby stations</h2>\n    <div class="near-list">${stRows}</div>\n  </section>\n  ` : '';
   // The three nearest other crossings, anywhere in Great Britain.
@@ -731,7 +736,7 @@ function soonPage(e, r, all, rows, liveSentence, template) {
       directoryUrl: `../${directoryUrl}`, requestUrl: requestUrlFor(e), where: whereLine(e.road, r),
       typeCode, typeWords, county, countyUrl: cp ? cp.path : '/' },
     { jsonLd: jsonLdText, nearby, liveSentence,
-      localMap: localMapHtml(slug, name, e.road, e.town, ns.st.crs, ns.st.name),
+      localMap: localMapHtml(slug, name, e.road, e.town, e.n),
       questions: questionsHtml(qs), figureSource: figureSourceHtml(fw) });
 }
 

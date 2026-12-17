@@ -11,7 +11,7 @@
   var q = $('hpQ'), dd = $('hpDD'), nearBtn = $('nearBtn'), clearBtn = $('hpClear');
   var strip = $('nearStrip'), stripIn = $('nearStripIn'), placeCard = $('placeCard'), mapStatus = $('mapStatus');
   if (!F || !q) return;
-  // The map library: the same version, place and integrity hash as /map (map/index.html).
+  // The map library: the same version, place and integrity hash as the train map code (map/index.html).
   var LIB_SRI = '5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp';
   var ready = F.load();
   ready.catch(function () { /* each caller reports it where it shows */ });
@@ -233,6 +233,10 @@
     }
     if (e.target.closest('[data-unsel]')) MAP.unselect();
   });
+  // Arriving from a crossing page (the street-map picture in its About block, or a Nearby station; Rich, 17 Dec 2026):
+  // ?crossing=<crossing number>. The map starts on that crossing (MAP's startView). Works for every crossing in the
+  // directory, live or coming soon, so a new crossing's page needs nothing more.
+  var arrivedN = Number(new URLSearchParams(location.search).get('crossing')) || 0;
   // Arriving from the menu's "See more": the query filled in, the dropdown open, the map fitted.
   var arrived = new URLSearchParams(location.search).get('q');
   // A postcode from the menu's "Show on map": straight to its closest crossings on the map.
@@ -248,7 +252,7 @@
     ready.then(function () { MAP.fitTo(hits().hits); });
   }
 
-  // ---- the map (ticket 08: /map's library, tiles and calm dark style; no train code) -------------
+  // ---- the map (ticket 08: the train map's library, tiles and calm style; no train code) ----------
   var MAP = (function () {
     var map = null, pending = [], sel = null, overlays = [], dotState = {}, youPos = null;
     var FINE = window.matchMedia && matchMedia('(pointer: fine)').matches;   // mouse: a tighter tap area
@@ -268,6 +272,15 @@
     // Room at the top for the Expand map / Add as app buttons, at the bottom for the legend. (The top
     // was 120 while the search box floated over the map, before the 2026-11 rebrand moved it above.)
     function pad() { return { top: 60, bottom: 70, left: 30, right: 30 }; }
+    // The first view: the whole of GB, or the crossing the visitor arrived from (arrivedN, Rich 17 Dec 2026): the
+    // crossing in the middle with 10 km across showing, on any screen. A box 5 km either side of it, east to west, with
+    // no height, fitted with no padding: its width alone sets the zoom, so the map's width is 10 km on the ground.
+    function startView() {
+      var c = arrivedN && F.byNumber(arrivedN);
+      if (!c) return { bounds: GB, padding: pad() };
+      var halfDeg = 5 / (111.32 * Math.cos(c.lat * Math.PI / 180));   // 5 km in degrees of longitude, at its latitude
+      return { bounds: [[c.lon - halfDeg, c.lat], [c.lon + halfDeg, c.lat]], padding: 0 };
+    }
     function whenReady(fn) { if (map && map.loaded()) fn(); else pending.push(fn); }
     function fail() {
       mapStatus.textContent = 'The map couldn’t load. Search and the list of live crossings below still work.';
@@ -283,7 +296,7 @@
         document.head.appendChild(s);
       });
     }
-    // The same 10 lines as map/layers.js applyStylePlan: map/style.js decides, this applies.
+    // The same 10 lines as map/layers.js applyStylePlan: shared/map-style.js decides, this applies.
     function applyPlan(ops) {
       ops.forEach(function (o) {
         try {
@@ -299,9 +312,10 @@
     // page's CSS cannot reach them. Read once the stylesheet has applied (it loads before this file).
     function tok(name) { return getComputedStyle(document.documentElement).getPropertyValue('--rc-' + name).trim(); }
     function build(list) {
+      var view = startView();
       try {
         map = new maplibregl.Map({
-          container: 'map', style: 'https://tiles.openfreemap.org/styles/' + (tok('map-base') || 'dark'), bounds: GB, fitBoundsOptions: { padding: pad() },
+          container: 'map', style: 'https://tiles.openfreemap.org/styles/' + (tok('map-base') || 'dark'), bounds: view.bounds, fitBoundsOptions: { padding: view.padding },
           minZoom: 4, maxZoom: 17, maxBounds: [[-32, 40], [26, 70]], attributionControl: false, dragRotate: false,
           pitchWithRotate: false, touchPitch: false, renderWorldCopies: false,
           // On the page the map lets the page scroll (2026-11-25, see setFull below): one finger and the
@@ -329,10 +343,10 @@
       setTimeout(function () { if (!loaded) fail(); }, 20000);
       map.on('load', function () {
         loaded = true; mapStatus.hidden = true;
-        // Whole-GB view, fitted now the page has its final size (the constructor's fit can run
-        // before the layout settles and cut the south coast off). A pending view (a search to fit,
-        // Nearby, a known location) replaces it below.
-        map.resize(); map.fitBounds(GB, { padding: pad(), animate: false });
+        // The first view (whole GB, or the crossing arrived from), fitted now the page has its final size (the
+        // constructor's fit can run before the layout settles and cut the south coast off). A pending view (a search
+        // to fit, Nearby, a known location) replaces it below.
+        map.resize(); map.fitBounds(view.bounds, { padding: view.padding, animate: false });
         if (window.RM && RM.style) applyPlan(RM.style.planStyle(map.getStyle(), tok('map-plan') || 'dark'));
         // The visitor's position under everything (its accuracy circle must not tint the dots), the dot itself on top.
         map.addSource('you', { type: 'geojson', data: EMPTY });
@@ -526,7 +540,7 @@
     Promise.all([ready, loadLib()]).then(function (res) { build(res[0]); }, fail);
     // Already allowed location (never prompts): start zoomed to the visitor.
     F.quietLocation().then(function (here) {
-      if (here && !arrived) whenReady(function () { map.jumpTo({ center: [here.lon, here.lat], zoom: 11 }); });
+      if (here && !arrived && !arrivedN) whenReady(function () { map.jumpTo({ center: [here.lon, here.lat], zoom: 11 }); });
       if (here) YOU.show(here);
     });
     return { fitTo: fitTo, showNear: showNear, unselect: unselect, setDot: setDot, setYou: setYou, wrap: wrap };

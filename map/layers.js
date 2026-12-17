@@ -252,7 +252,7 @@
     if (src && src.setData) src.setData(geojson);
   }
 
-  // Apply the plan from style.js (hide station POIs, recolour dark labels, ...).
+  // Apply the plan from shared/map-style.js (hide station POIs, recolour dark labels, ...).
   function applyStylePlan(map, ops) {
     ops.forEach(function (o) {
       try {

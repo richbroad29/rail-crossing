@@ -134,7 +134,7 @@ html,body{margin:0;background:${T('map-sea')}}#m{width:${W}px;height:${H}px}
 .lx{width:13px;height:13px;border-radius:50%;background:${T('lamp')};border:2.5px solid #fff;box-shadow:0 0 0 1.5px ${T('text')},0 0 0 5px rgba(220,38,38,.35)}
 .lxl{position:absolute;top:22px;left:9px;transform:translateX(-50%);white-space:nowrap;text-align:center;background:#fff;color:${T('text')};font:700 9.5px/1.2 'Schibsted Grotesk',-apple-system,system-ui,sans-serif;padding:2px 5px;border-radius:5px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .cr{position:absolute;right:0;bottom:0;font:9px/1.2 'Schibsted Grotesk',-apple-system,system-ui,sans-serif;color:${T('dim')};background:${T('map-attrib')};padding:1px 4px;border-radius:3px}</style>
-<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script><script src="/map/style.js"></script></head>
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script><script src="/shared/map-style.js"></script></head>
 <body><div id="m"></div><div class="cr">© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap</div><script>
 var map = new maplibregl.Map({ container: 'm', style: 'https://tiles.openfreemap.org/styles/${T('map-base')}', center: [${e.lon}, ${e.lat}],
   zoom: ${ZOOM}, interactive: false, attributionControl: false, fadeDuration: 0, preserveDrawingBuffer: true });
@@ -186,7 +186,7 @@ const server = createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (pages[u.pathname]) { res.writeHead(200, { 'content-type': 'text/html' }); return res.end(pages[u.pathname]); }
   if (u.pathname === '/shared/fonts/schibsted-grotesk-latin.woff2') { res.writeHead(200, { 'content-type': 'font/woff2' }); return res.end(readFileSync(join(ROOT, 'shared', 'fonts', 'schibsted-grotesk-latin.woff2'))); }
-  if (u.pathname === '/map/style.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(readFileSync(join(ROOT, 'map', 'style.js'))); }
+  if (u.pathname === '/shared/map-style.js') { res.writeHead(200, { 'content-type': 'text/javascript' }); return res.end(readFileSync(join(ROOT, 'shared', 'map-style.js'))); }
   res.writeHead(404); res.end();
 }).listen(0);
 const sport = server.address().port;

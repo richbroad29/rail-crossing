@@ -29,7 +29,7 @@
  * NOT here, on purpose:
  *   - The observer app (portslade/observe/) has its own look in observe.css. It shares
  *     closure-card.css, which falls back to the observer's dark values when this file is absent.
- *   - The live train map (/map/) has its own light and dark tokens in map/map.css.
+ *   - The live train map (map/, off the site since 2026-12-17) has its own light and dark tokens in map/map.css.
  *   - The logo (shared/icon.svg) and the app icons are artwork, drawn in their own files.
  */
 @font-face{font-family:'Schibsted Grotesk';font-style:normal;font-weight:400 900;font-display:swap;
@@ -159,7 +159,7 @@
 
   /* the homepage map (shared/home.js reads the pin and map values) */
   --rc-map-base:positron;                 /* OpenFreeMap style name */
-  --rc-map-plan:light;                    /* map/style.js planStyle theme: light or dark */
+  --rc-map-plan:light;                    /* shared/map-style.js planStyle theme: light or dark */
   --rc-map-sea:var(--map-ground);         /* behind the map before its tiles arrive */
   --rc-map-glass:rgba(255,255,255,.92);   /* white at 92%: the legend over the map */
   --rc-map-attrib:rgba(255,255,255,.8);   /* white at 80%: the OpenStreetMap credit */
