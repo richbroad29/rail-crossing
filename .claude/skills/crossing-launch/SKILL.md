@@ -260,11 +260,24 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
    server alone varied ~40 MB between runs); read the server's own `/health` memory after the deploy. Not exercised by it: Darwin's board, the station-board poll, a restart's restore.
 3. **Server** (only on Rich's literal "push and deploy"): push `backend-v2`, then the deploy sequence in `CLAUDE.md`
    (fetch, review, `merge --ff-only`, restart, verify), with the run history copied into `data/logs/runs/` before the
-   restart. Verify: every feed connected once, a normal first 5-minute berth count, `/health` ok,
-   `https://api.railcrossing.uk/crossing/<id>/stream` gives a snapshot at once and a heartbeat within ~10 s.
+   restart.
+   - **Network Rail before the restart, without connecting** (Yapton's launch, 15-16 Dec: our own test connections and
+     the train map's reconnects kept the login banned; every attempt during a ban restarts its 20 minutes): NO test
+     connection, from any machine. On the server: `/health` `nrod.holdUntil` null and `nrod.lastRefusalAt` older than
+     21 min, and no `refused our login` in the journal (short `--since`). A hold on = wait it out, then restart.
+     The restart connects through `src/nrod-gate.js`: train positions, then VSTP 10 s later, then TRUST.
+   - **Server capacity before adding a crossing** (Yapton's launch night, 16 Dec: CPU steal 92%, swapping, both pages
+     stalled 21:20-21:25): read the server's `/health` memory and `free -m` available before the deploy and again an
+     hour after, and give Rich both figures with the release check's `--without` share. Live-crossings ticket 02 sets the
+     limits (on launch night 160-250 MB was available, with the train map running, when it stalled).
+   - Verify: every feed connected once (`Network Rail: <feed> connecting` in the journal, ~10 s apart), a normal first
+     5-minute berth count, `/health` ok, `https://api.railcrossing.uk/crossing/<id>/stream` gives a snapshot at once
+     and a heartbeat within ~10 s, and **the page record is on**: the journal's `Page record:` line names the crossing
+     (every crossing served by berth-first; `src/push.js` PageRecorder) and `/health` `push.<id>.record` counts grow.
 4. **Page** (only on Rich's "push"): on `main`, `git fetch`, `node scripts/build-crossings.js`, then `--check`;
    `sh scripts/bump-assets.sh` if `shared/` changed; look at it at 390 px before pushing.
-5. Let it run ≥ 3 days; `crossing-audit` against the real barrier.
+5. Let it run ≥ 3 days; `crossing-audit` against the real barrier, reading what the page was told from the server's
+   record (Stage 11), never from a recorder on the Mac (Rich, 17 Dec: no long Mac runs).
 - **Exit:** the replay check's gates pass on live days too.
 
 ## Stage 10 — Going live: the items Stage 9 step 1 does first
@@ -318,9 +331,14 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
 ## Stage 11 — Watch — code
 
 - `crossing-audit` on days 1, 7 and 30; findings into `crossing-audit/KNOWN-ISSUES.md` tagged with the id.
-- Monthly for the first quarter, then quarterly: rebuild the tool's data (Stage 4), rewrite the definition (Stage 7:
-  the berth timings are recalculated, Rich's settings unchanged unless he changes them), and run the replay check
-  with `--vs-def` the live definition before deploying the new one.
+- **What the page was told** comes from the server's own record (live-crossings ticket 03, live 17 Dec 2026): the daily
+  app log's `cat:"page"` lines (state on change, a snapshot every 15 min, every change the page was sent). On the
+  server, `node tools/page-record.js --crossing <id> --out <dir> data/logs/<date>.jsonl*` writes the same two files the
+  Mac recorder did at Yapton's launch (`stream-<date>.jsonl`, `state-<date>.jsonl`), which the audit scripts read; copy
+  only that small output to the Mac. A crossing still on the classic engine is recorded by its `closures` lines.
+- **No refit until the improvement strategy** (Rich, 15 Dec 2026: "once we have a critical mass of crossings, we will
+  work out our strategy for continuous improvement"). No scheduled rebuild of the tool's data or the definition before
+  then; a fault an audit finds goes to Rich as a ticket, measured on every live crossing (generic, not per crossing).
 
 ## Before adding crossings in bulk
 

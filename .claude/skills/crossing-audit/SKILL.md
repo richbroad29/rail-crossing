@@ -20,7 +20,14 @@ These are ordered. Getting 1 wrong wastes the whole session.
 
 1. **Start the recorder before doing anything else.** Time-series data is perishable; code
    reading is not. Every minute spent orienting first is a minute of trains lost forever.
-   `scripts/record.sh` then read code while it streams.
+   `scripts/record.sh` then read code while it streams. **A crossing served by berth-first
+   (Yapton from 16 Dec 2026) is already recorded by the server** (live-crossings ticket 03, live
+   17 Dec): the daily app log's `cat:"page"` lines hold every message its page was sent and its
+   state on every change, kept 120 days. Read them instead of recording, any day back to 17 Dec
+   14:05 UTC: on the server `node backend/tools/page-record.js --crossing <id> --out <dir>
+   backend/data/logs/<date>.jsonl*`, copy the two small files it writes (`stream-<date>.jsonl`,
+   `state-<date>.jsonl`, the Mac recorder's format) to the Mac. Never a multi-hour recorder on the
+   Mac (Rich, 17 Dec 2026: he will not keep the laptop open and plugged in).
 2. **Pin what is actually deployed, and watch for restarts.** Backend HEAD on the VPS, live
    frontend hash, and `/health` uptime sampled throughout. A mid-window restart silently
    invalidates conclusions — this happened (2026-07-25 20:58) and nearly produced a false
