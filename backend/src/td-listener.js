@@ -9,6 +9,10 @@ const { EventEmitter } = require('events');
 const { londonDateStamp } = require('./time-utils');
 const { SClassDecoder, parseDataBytes } = require('./sclass-decoder');
 const { TD_LOG_ROOT, tdLogDir, tdLogFile, isValidArea } = require('./td-paths');
+// When an attempt may be made, and how long to wait after each ending: one gate for our whole Network Rail login
+// (live-crossings ticket 01). This file decides only WHAT to do; the gate decides WHEN.
+const gate = require('./nrod-gate');
+const FEED = 'td';
 
 // Single shared emitter — index.js wires its 'berth' events into each crossing-state's
 // recordTdEvent method (see berthEvent below for what each one means).
@@ -108,7 +112,6 @@ let cclassExtraLogged = 0;
 let sclassRawLogged = 0;
 let sclassEventsLogged = 0;
 let surveyLogged = 0;
-let connectAttempts = 0;
 let lastSummaryAt = Date.now();
 
 // ---- feed liveness (register #21) --------------------------------------------------------
@@ -171,19 +174,35 @@ let lastForcedAt = null;
 // kept: every message was handled twice for 6.5 hours. Now nothing is ADDED while a reconnect is
 // under way; the watchdog can only REPLACE one that is stuck (cancelReconnect), and a connect whose
 // attempt has been replaced is dropped on arrival (connect()). test/feed-retry.test.js replays it.
+//
+// Since 17 Dec 2026 (ticket 01) the retry asks the login's gate (nrod-gate.js) when it comes due: a refusal, the
+// spacing between attempts or another feed going first can move it later. It is re-armed, still the one retry.
 function scheduleReconnect(delayMs, why) {
   if (retry || attempt) return;                        // already on the way back: one loop only
   console.error(`TD reconnecting in ${Math.round(delayMs / 1000)}s (${why})`);
-  const r = { timer: null, dueAt: Date.now() + delayMs };
-  r.timer = setTimeout(() => { if (retry !== r) return; retry = null; connect(); }, delayMs);
+  armRetry(Date.now() + delayMs);
+}
+
+function armRetry(dueAt) {
+  const r = { timer: null, dueAt };
+  r.timer = setTimeout(() => {
+    if (retry !== r) return;
+    retry = null;
+    const g = gate.check(FEED);
+    if (!g.ok) { armRetry(g.at); return; }             // not yet: the same single retry, later
+    connect();
+  }, Math.max(0, dueAt - Date.now()));
   retry = r;
+  gate.waiting(FEED, dueAt);
 }
 
 // Abandon the reconnect under way: a waiting retry is cancelled, and an attempt in flight is
 // disowned, so its answer, if it ever comes, is dropped rather than kept beside a newer one.
 function cancelReconnect() {
   if (retry) { clearTimeout(retry.timer); retry = null; }
+  if (attempt) gate.abandoned(FEED);
   attempt = null;
+  gate.waiting(FEED, null);
 }
 
 // Is a reconnect under way and still on time? Then it IS the recovery, and needs no help.
@@ -215,7 +234,7 @@ function checkFeedLiveness(now = Date.now()) {
   // Reset the clock so a reconnect that is slow to deliver does not re-trigger every tick.
   lastMessageAt = now;
   cancelReconnect();                                 // a stuck reconnect is replaced, never added to
-  scheduleReconnect(0, 'watchdog: feed silent');
+  scheduleReconnect(gate.dropped(FEED, now), 'watchdog: feed silent');
   return true;
 }
 
@@ -496,6 +515,7 @@ function connect() {
   const me = { startedAt: Date.now() };
   attempt = me;
   const mine = () => attempt === me;
+  gate.started(FEED, me.startedAt);
 
   // `settled` bounds the attempt. stompit.connect can in principle neither call back nor
   // error — which is what the 2026-09-22 journal looks like, a reconnect scheduled at 22:28:10
@@ -507,10 +527,8 @@ function connect() {
     settled = true;
     if (!mine()) return;                               // replaced: the newer attempt is in charge
     attempt = null;
-    connectAttempts++;
-    const backoff = Math.min(60000, 1000 * Math.pow(2, connectAttempts));
     console.error(`TD STOMP connect timed out after ${CONNECT_TIMEOUT_MS / 1000}s`);
-    scheduleReconnect(backoff, 'connect timeout');
+    scheduleReconnect(gate.result(FEED, 'failed'), 'connect timeout');
   }, CONNECT_TIMEOUT_MS);
 
   // stompit returns the client synchronously and only sends CONNECT once the socket is up, so
@@ -526,13 +544,12 @@ function connect() {
     clearTimeout(timer);
     attempt = null;
     if (err) {
-      const backoff = Math.min(60000, 1000 * Math.pow(2, connectAttempts));
-      connectAttempts++;
+      const kind = gate.classify(err);
       console.error(`TD STOMP connect failed: ${err.message}`);
-      scheduleReconnect(backoff, 'connect failed');
+      scheduleReconnect(gate.result(FEED, kind), `connect ${kind}`);
       return;
     }
-    connectAttempts = 0;
+    gate.result(FEED, 'connected');
     if (currentClient) dropClient();                   // one connection: an older one is let go, not kept
     currentClient = client;
     console.log(`TD STOMP connected to ${HOST}:${PORT}, subscribing to ${TOPIC}`);
@@ -544,7 +561,7 @@ function connect() {
         // an otherwise-live socket left the process connected to nothing, silently, forever.
         console.error('TD subscribe failed:', subErr.message);
         dropClient();
-        scheduleReconnect(2000, 'subscribe failed');
+        scheduleReconnect(gate.dropped(FEED), 'subscribe failed');
         return;
       }
       message.readString('utf-8', (readErr, body) => {
@@ -560,7 +577,7 @@ function connect() {
       if (client !== currentClient) return;            // an old connection's last words: already let go
       console.error('TD STOMP error:', e.message);
       dropClient();
-      scheduleReconnect(2000, 'socket error');
+      scheduleReconnect(gate.dropped(FEED), 'socket error');
     });
   });
   hardenClient(pending);
@@ -594,7 +611,7 @@ function start(opts = {}) {
     watchdogTimer = setInterval(() => checkFeedLiveness(), WATCHDOG_TICK_MS);
     if (watchdogTimer.unref) watchdogTimer.unref();
   }
-  connect();
+  scheduleReconnect(0, 'start');                       // through the gate: a ban from before a restart is honoured
 }
 
 module.exports = {
@@ -620,6 +637,7 @@ module.exports = {
     if ('forcedReconnects' in st) forcedReconnects = st.forcedReconnects;
   },
   _constantsForTest: { STALE_MS, WATCHDOG_TICK_MS, CONNECT_TIMEOUT_MS, STUCK_GRACE_MS },
+  _retryDueAtForTest: () => (retry ? retry.dueAt : null),
   // The watchdog's last act is to ask for a reconnect, so testing it reaches connect(), which
   // needs the STOMP library. Injecting a stub keeps the socket out of the test without
   // weakening what is asserted: whether a reconnect is ATTEMPTED is the behaviour under test,
@@ -629,6 +647,8 @@ module.exports = {
   // and run one attempt, without start()'s watchdog.
   _setEndpointForTest(host, port) { endpoint = { host, port }; },
   _connectForTest() { connect(); },
+  // A start through the gate, as start() does it, without the log folders and the watchdog timer.
+  _startForTest() { feedStartedAt = Date.now(); scheduleReconnect(0, 'start'); },
   _setCrossingAreasForTest: setCrossingAreas,
   _processMessageForTest: processMessage,
   _setLogFilesForTest({ td, cclass, survey, tdAll }) { if (td) tdFileFor = td; if (cclass) cclassFile = cclass; if (survey) surveyFile = survey; if (tdAll) tdAllFile = tdAll; },

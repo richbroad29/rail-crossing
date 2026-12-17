@@ -17,6 +17,7 @@ const tdListener = require('./td-listener');
 const tdRotation = require('./td-rotation');
 const sclassRotation = require('./sclass-rotation');
 const feedLogger = require('./feed-logger');
+const nrodGate = require('./nrod-gate');
 const cifFetcher = require('./cif-fetcher');
 const cifArchive = require('./cif-archive');
 const { applyNewerUpdate } = require('./timetable-update');
@@ -439,6 +440,9 @@ async function main() {
   tdListener.on('barrier', (ev) => engines.barrier(ev));   // the real barrier, where a berth-first definition reads it
   // The listener hears each crossing's td.area and, for a berth-first crossing, every area its
   // routes cross (td-paths.crossingTdAreas).
+  // Every Network Rail connection asks one gate when it may try (live-crossings ticket 01); its state is kept on disk
+  // so a restart honours a ban that started before it.
+  nrodGate.configure({ file: path.join(__dirname, '..', 'data', 'nrod-gate.json') });
   tdListener.start({ areas: crossingTdAreas(crossingsConfig, routesById) });
 
   // Shadow logging (berth-first-v1-plan §3), only for crossings that have a shadow: both engines'

@@ -29,6 +29,9 @@ const zlib = require('zlib');
 const { pipeline } = require('stream');
 const { londonDateStamp } = require('./time-utils');
 const { hardenClient } = require('./td-listener');
+// When an attempt may be made, and how long to wait after each ending: one gate for our whole Network Rail login,
+// shared with the TD listener (nrod-gate.js, live-crossings ticket 01). Feed keys are the gate's feed names.
+const gate = require('./nrod-gate');
 
 const HOST = 'publicdatafeeds.networkrail.co.uk';
 const PORT = 61618;
@@ -57,10 +60,10 @@ let logRoot = LOG_ROOT;
 // Readers of a feed's messages (start({ on: { vstp: fn } })): VSTP is read by berth-first engines since Yapton ticket 26
 // part 2 (src/vstp.js). Called after the message is logged; a reader's fault is caught and costs nothing else.
 let readers = {};
-// key -> { client, retry: { timer, dueAt } | null, attempt: { startedAt } | null, attempts, lastMessageAt, startedAt,
+// key -> { client, retry: { timer, dueAt } | null, attempt: { startedAt } | null, lastMessageAt, startedAt,
 //         received, written, forced }. While disconnected: one retry waiting OR one attempt in flight, never more.
 const state = {};
-const freshState = now => ({ client: null, retry: null, attempt: null, attempts: 0, lastMessageAt: null,
+const freshState = now => ({ client: null, retry: null, attempt: null, lastMessageAt: null,
   startedAt: now, received: 0, written: 0, forced: 0 });
 
 function dirFor(key) { return path.join(logRoot, key); }
@@ -105,20 +108,35 @@ function dropClient(key) {
 
 // ONE retry loop per feed: the 9-11 Dec 2026 fault and its fix are described at td-listener.js's
 // scheduleReconnect. TRUST had it too (two connections, every message logged twice, 06:10-12:44 on 11 Dec).
+// When it comes due the retry asks the login's gate, which can move it later (re-armed, still the one retry).
 function scheduleReconnect(key, delayMs, why) {
   const st = state[key];
   if (st.retry || st.attempt) return;                  // already on the way back: one loop only
   console.error(`${key} feed: reconnecting in ${Math.round(delayMs / 1000)}s (${why})`);
-  const r = { timer: null, dueAt: Date.now() + delayMs };
-  r.timer = setTimeout(() => { if (st.retry !== r) return; st.retry = null; connect(key); }, delayMs);
+  armRetry(key, Date.now() + delayMs);
+}
+
+function armRetry(key, dueAt) {
+  const st = state[key];
+  const r = { timer: null, dueAt };
+  r.timer = setTimeout(() => {
+    if (st.retry !== r) return;
+    st.retry = null;
+    const g = gate.check(key);
+    if (!g.ok) { armRetry(key, g.at); return; }
+    connect(key);
+  }, Math.max(0, dueAt - Date.now()));
   st.retry = r;
+  gate.waiting(key, dueAt);
 }
 
 // Abandon the reconnect under way: cancel a waiting retry, disown an attempt in flight.
 function cancelReconnect(key) {
   const st = state[key];
   if (st.retry) { clearTimeout(st.retry.timer); st.retry = null; }
+  if (st.attempt) gate.abandoned(key);
   st.attempt = null;
+  gate.waiting(key, null);
 }
 
 function reconnectOnTime(st, now) {
@@ -134,15 +152,15 @@ function connect(key) {
   const me = { startedAt: Date.now() };
   st.attempt = me;
   const mine = () => st.attempt === me;                // false once the watchdog replaces this attempt
+  gate.started(key, me.startedAt);
   let settled = false;
-  const backoff = () => Math.min(60000, 1000 * Math.pow(2, st.attempts++));
   const timer = setTimeout(() => {
     if (settled) return;
     settled = true;
     if (!mine()) return;
     st.attempt = null;
     console.error(`${key} feed: connect timed out`);
-    scheduleReconnect(key, backoff(), 'connect timeout');
+    scheduleReconnect(key, gate.result(key, 'failed'), 'connect timeout');
   }, CONNECT_TIMEOUT_MS);
 
   const pending = stompit.connect({
@@ -162,11 +180,12 @@ function connect(key) {
     clearTimeout(timer);
     st.attempt = null;
     if (err) {
+      const kind = gate.classify(err);
       console.error(`${key} feed: connect failed: ${err.message}`);
-      scheduleReconnect(key, backoff(), 'connect failed');
+      scheduleReconnect(key, gate.result(key, kind), `connect ${kind}`);
       return;
     }
-    st.attempts = 0;
+    gate.result(key, 'connected');
     if (st.client) dropClient(key);                    // one connection: an older one is let go, not kept
     st.client = client;
     console.log(`${key} feed: connected, subscribing to ${topic}`);
@@ -175,7 +194,7 @@ function connect(key) {
       if (subErr) {
         console.error(`${key} feed: subscribe failed: ${subErr.message}`);
         dropClient(key);
-        scheduleReconnect(key, backoff(), 'subscribe failed');
+        scheduleReconnect(key, gate.dropped(key), 'subscribe failed');
         return;
       }
       message.readString('utf-8', (readErr, body) => {
@@ -187,7 +206,7 @@ function connect(key) {
       if (client !== st.client) return;                // an old connection's last words
       console.error(`${key} feed: STOMP error: ${e.message}`);
       dropClient(key);
-      scheduleReconnect(key, backoff(), 'socket error');
+      scheduleReconnect(key, gate.dropped(key), 'socket error');
     });
   });
   hardenClient(pending);
@@ -205,7 +224,7 @@ function checkLiveness(now = Date.now()) {
     dropClient(key);
     st.lastMessageAt = now;
     cancelReconnect(key);                              // a stuck reconnect is replaced, never added to
-    scheduleReconnect(key, 0, 'watchdog: feed silent');
+    scheduleReconnect(key, gate.dropped(key, now), 'watchdog: feed silent');
   }
 }
 
@@ -273,7 +292,7 @@ function start({ on = {} } = {}) {
   const now = Date.now();
   for (const key of Object.keys(FEEDS)) {
     state[key] = freshState(now);
-    connect(key);
+    scheduleReconnect(key, 0, 'start');                // through the gate: one at a time, 10 s apart, after TD
   }
   setInterval(() => checkLiveness(), WATCHDOG_TICK_MS).unref();
   setTimeout(function tick() {
@@ -312,5 +331,6 @@ module.exports = {
   _setStompitForTest(stub) { stompit = stub; },
   _connectForTest(key) { connect(key); },
   _checkLivenessForTest: now => checkLiveness(now),
-  _stateForTest: key => state[key]
+  _stateForTest: key => state[key],
+  _startForTest: () => { for (const key of Object.keys(FEEDS)) { state[key] = freshState(Date.now()); scheduleReconnect(key, 0, 'start'); } }
 };

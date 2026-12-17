@@ -159,13 +159,23 @@ console.log('\n  -- 9-11 Dec 2026: a reconnect under way and on time is left alo
 
 console.log('\n  -- the watchdog actually asks for a reconnect --');
 {
+  // Since 17 Dec 2026 (live-crossings ticket 01) a dropped connection waits 15-30 s before its first retry, through
+  // the login's gate (src/nrod-gate.js; its timing is replayed in test/feed-retry.test.js). Here: that the watchdog
+  // schedules that retry, and that it is a real attempt when it comes due.
+  require('../src/nrod-gate')._resetForTest();
   const before = attempts.length;
-  listener._setFeedStateForTest({ lastMessageAt: NOW - STALE_MS - 1000, feedStartedAt: NOW - 3600000,
+  const t = Date.now();
+  listener._setFeedStateForTest({ lastMessageAt: t - STALE_MS - 1000, feedStartedAt: t - 3600000,
     currentClient: {}, forcedReconnects: 0 });
-  muted(() => listener._checkFeedLiveness(NOW));
-  // scheduleReconnect(0) defers by a tick, so let the timer run.
+  muted(() => listener._checkFeedLiveness(t));
+  const due = listener._retryDueAtForTest();
+  checkTruthy('the watchdog schedules a retry 15-30 s out', due != null && due - t >= 15000 && due - t <= 30000 + 50);
+  // Let it come due now rather than in real seconds: the same retry, re-armed for this instant through the gate.
+  listener._setFeedStateForTest({ lastMessageAt: Date.now(), feedStartedAt: t - 3600000, currentClient: null,
+    forcedReconnects: 1, retryDueAt: null });
+  listener._startForTest();
   const done = () => {
-    checkTruthy('a connect attempt was made after the watchdog fired', attempts.length > before);
+    checkTruthy('a connect attempt is made when the retry comes due', attempts.length > before);
     console.log();
     if (fail > 0) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
     console.log(`All ${pass} tests passed.`);

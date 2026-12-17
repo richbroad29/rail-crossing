@@ -1,6 +1,7 @@
 const http = require('http');
 const tdListener = require('./td-listener');
 const feedLogger = require('./feed-logger');
+const nrodGate = require('./nrod-gate');
 
 // opts.berthFirstHealth (optional): () => each berth-first engine's feed state, by crossing and role (engines.js).
 // opts.push (optional): a PushHub (push.js), serving GET /crossing/:id/stream.
@@ -62,6 +63,9 @@ function createApi(crossingStates, port = 3000, opts = {}) {
           td,
           // Log-only feeds (VSTP, TRUST): reported, never part of `status` — nothing predicts from them.
           feeds: feedLogger.feedHealth(),
+          // Our Network Rail login (ticket 01): a refusal's hold, refusals in a row, attempts in the last hour. Reported,
+          // never part of `status`: a hold while every feed is connected costs nothing. Read it before a deploy.
+          nrod: nrodGate.health(),
           ...(berthFirst && Object.keys(berthFirst).length ? { berthFirst } : {}),
           // Darwin's board (ticket 25): reported, never part of `status` (a quiet feed is the timetable's case, not a fault).
           ...(opts.darwinBoardHealth ? { darwinBoard: (() => { try { return opts.darwinBoardHealth(); } catch (e) { return { error: e.message }; } })() } : {}),
