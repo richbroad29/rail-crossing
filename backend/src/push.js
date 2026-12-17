@@ -25,6 +25,8 @@ const REFRESH_MS = 60e3;
 const CHECK_MS = 1000;
 const MAX_BUFFERED = 256 * 1024;   // a page this far behind is dropped; it reconnects and starts from a snapshot
 const MAX_PAGES = 20000;           // open streams per process; past it a page is refused (503) and polls instead
+const RECORD_TICK_MS = 1000;       // the page record (PageRecorder, below): one check a second per recorded crossing
+const RECORD_SNAPSHOT_MS = 15 * 60e3;
 
 // What the page reads of a closure and of its trains (shared/predict.js buildClosures / parseTrains, closure-card.js).
 const CLOSURE_FIELDS = ['start', 'predictedStart', 'end', 'closeConfirmed', 'closePending', 'holdingOpen', 'barrier',
@@ -150,6 +152,13 @@ function mirror(a, b, msg) {
 
 function sse(event, data) { return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`; }
 
+// A snapshot message: everything the page reads, as of `now`.
+function snapshotMsg(view, now) {
+  return { t: now, age: now - view.ref, closures: view.closures,
+    count: view.closureCount, positions: view.positions, unavailable: view.unavailable,
+    forecast: view.forecast, fcount: view.forecastCount };
+}
+
 // One crossing's stream: its pages, and what they were last sent.
 class CrossingStream {
   constructor(id, engine, hub) {
@@ -173,11 +182,7 @@ class CrossingStream {
     }
   }
 
-  _snapshotMsg(view, now) {
-    return { t: now, age: now - view.ref, closures: view.closures,
-      count: view.closureCount, positions: view.positions, unavailable: view.unavailable,
-      forecast: view.forecast, fcount: view.forecastCount };
-  }
+  _snapshotMsg(view, now) { return snapshotMsg(view, now); }
 
   add(res, now = Date.now()) {
     const first = !this.clients.size;
@@ -224,6 +229,57 @@ class CrossingStream {
   }
 }
 
+// ---- The server's own record of what a page is told (live-crossings ticket 03, 17 Dec 2026) ------------------------------
+// Rich, 17 Dec: "We should be keeping a record of what the Yapton page says just like the Portslade record." Portslade's
+// classic engine is recorded by its `closures` lines (engines.js, only for a crossing with a shadow); a crossing SERVED
+// by berth-first (Yapton) was recorded by nothing, so its day-1 audit had to use a recorder on Rich's Mac, which lost
+// 09:13-11:27 on 17 Dec when the lid closed.
+//
+// The record is the page's own messages: the same view (pageView), brought up and compared the same way (bringUp, diff,
+// mirror), so a `change` line is byte for byte what a page watching then was sent. Written to the daily app log as
+// { ts, cat: "page", crossing, ev, data }:
+//   ev "snapshot"  data = a snapshot message: at the start, and every RECORD_SNAPSHOT_MS (the page's own come every 60 s;
+//                  the record needs one only to start reading from, and each change applies exactly as on the page);
+//   ev "change"    data = a change message, whenever anything the page reads has changed;
+//   ev "state"     data = { state, nextClose, nextOpen, why }: the API's state (UNAVAILABLE while the engine can't
+//                  predict), on every change of it, as the Mac recorder logged it (~/rc-data/yapton/live/record.mjs).
+// No heartbeats. Checked once a second (RECORD_TICK_MS), not on every recompute: bounded work per crossing, times to the
+// second. Differences from Portslade's `closures` lines, named: changes not whole lists, the page's fields (pageView)
+// not closureSummary's, and positions + forecast trains included. tools/page-record.js turns a day's lines back into
+// the Mac recorder's two files (stream-<date>.jsonl, state-<date>.jsonl), so the audit scripts read either.
+class PageRecorder {
+  constructor(id, engine, write) {
+    this.id = id; this.engine = engine; this.write = write;
+    this.last = null; this.lastSnapshotAt = 0; this.state = null;
+    this.stats = { snapshots: 0, changes: 0, states: 0 };
+  }
+
+  check(now = Date.now()) {
+    const engine = typeof this.engine === 'function' ? this.engine() : this.engine;   // the hub's: looked up each time
+    const api = engine.getApiState(STREAM_LIMIT);
+    const v = pageView(api);
+    if (v.ref == null) v.ref = now;
+    const st = api.unavailable ? 'UNAVAILABLE' : api.state;
+    if (!this.state || this.state !== st) {
+      this.write('state', { state: st, nextClose: api.nextCloseTime || null, nextOpen: api.nextOpenTime || null,
+        ...(api.unavailable ? { why: api.unavailable.reason } : {}) });
+      this.state = st; this.stats.states++;
+    }
+    if (!this.last || now - this.lastSnapshotAt >= RECORD_SNAPSHOT_MS) {
+      this.write('snapshot', snapshotMsg(v, now));
+      this.last = v; this.lastSnapshotAt = now; this.stats.snapshots++;
+      return;
+    }
+    const a = bringUp(this.last, v.ref);
+    const msg = diff(a, v);
+    this.last = msg ? mirror(a, v, msg) : a;
+    if (msg) {
+      msg.t = now; msg.age = now - v.ref;
+      this.write('change', msg); this.stats.changes++;
+    }
+  }
+}
+
 // Every crossing's stream, and the one timer that checks them.
 class PushHub {
   constructor(engines, opts = {}) {
@@ -232,6 +288,30 @@ class PushHub {
     this._timer = null;
     this.checkMs = opts.checkMs || CHECK_MS;
     this.maxPages = opts.maxPages || MAX_PAGES;
+    this.recorders = new Map();      // id -> PageRecorder (record())
+    this._recordTimer = null;
+  }
+
+  // Keep the page record (PageRecorder) for every crossing whose serving engine is berth-first, or those `which` picks.
+  // write(id, ev, data): index.js -> logger.log('page', { crossing: id, ev, data }). A recorder's fault is logged and
+  // costs only that second's line: it never reaches the pages.
+  record(write, which = eng => !!eng && eng.engine === 'berth-first') {
+    for (const [id, engine] of Object.entries(this.engines)) {
+      if (which(engine)) this.recorders.set(id, new PageRecorder(id, () => this.engines[id], (ev, data) => write(id, ev, data)));
+    }
+    if (!this.recorders.size || this._recordTimer) return [...this.recorders.keys()];
+    this._recordTimer = setInterval(() => this.recordTick(), RECORD_TICK_MS);
+    if (typeof this._recordTimer.unref === 'function') this._recordTimer.unref();
+    return [...this.recorders.keys()];
+  }
+
+  recordTick(now = Date.now()) {
+    for (const r of this.recorders.values()) {
+      try { r.check(now); } catch (e) {
+        if (!r.failedAt || now - r.failedAt > 600e3) console.error(`[${r.id}] page record failed: ${e && e.message}`);
+        r.failedAt = now;
+      }
+    }
   }
 
   // An SSE request for crossing `id`. Returns false if there is no such crossing.
@@ -276,8 +356,10 @@ class PushHub {
   status() {
     const out = {};
     for (const [id, s] of this.streams) if (s.clients.size || s.stats.snapshots) out[id] = { pages: s.clients.size, ...s.stats };
+    for (const [id, r] of this.recorders) out[id] = { ...(out[id] || {}), record: { ...r.stats } };
     return out;
   }
 }
 
-module.exports = { PushHub, CrossingStream, pageView, diff, bringUp, mirror, STREAM_LIMIT, HEARTBEAT_MS, REFRESH_MS };
+module.exports = { PushHub, CrossingStream, PageRecorder, pageView, diff, bringUp, mirror, snapshotMsg, STREAM_LIMIT,
+  HEARTBEAT_MS, REFRESH_MS, RECORD_SNAPSHOT_MS };

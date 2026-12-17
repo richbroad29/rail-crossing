@@ -9,6 +9,8 @@
 //   C. CrossingStream: a snapshot on connect, a change the moment it happens (the engine's onChange), a heartbeat
 //      after 10 s of nothing, a snapshot every 60 s; the pages already watching catch up before a newcomer's snapshot;
 //      the last page leaving stops the engine telling it; a page too far behind is dropped.
+//   E. PageRecorder (live-crossings ticket 03): the record writes exactly the page's change messages, a snapshot at the
+//      start and every 15 min, the API state on change; the hub records berth-first crossings, with no page watching.
 // The page's side (shared/stream.js) is tested on main (crossing-audit/scripts/stream-test.js), and the two together
 // over replayed days by ~/rc-data/yapton/yrep-push4.js.
 // usage: node test/push.test.js
@@ -208,6 +210,64 @@ console.log('D. PushHub');
   full.attach('yapton', req, r);
   check('past the cap: 503, the page polls instead', [full.attach('yapton', req, { writeHead(c) { h2.push(c); }, end() {} }), h2], [true, [503]]);
   clearInterval(full._timer);
+}
+
+console.log('E. PageRecorder: the server\'s own record of what the page is told (live-crossings ticket 03)');
+{
+  const { PageRecorder, RECORD_SNAPSHOT_MS } = require('../src/push');
+  // The same sequence of engine states through a page's stream and through the record, side by side: each change the
+  // record writes must be exactly the change the page was sent.
+  const page = { out: [], writableLength: 0, write(t) { this.out.push(t); return true; } };
+  const sentChanges = () => page.out.join('').split('\n\n').filter(x => x.startsWith('event: change')).map(x => JSON.parse(x.split('\n')[1].slice(6)));
+  const eng = { engine: 'berth-first', a: api([closure(60, 180)]), getApiState() { return this.a; } };
+  const lines = [];
+  const rec = new PageRecorder('yapton', eng, (ev, data) => lines.push({ ev, data }));
+  const s = new CrossingStream('yapton', eng);
+  s.add(page, T0);
+  rec.check(T0);
+  check('first check: the state, then a snapshot of the view', lines.map(l => l.ev), ['state', 'snapshot']);
+  check('...the state as the Mac recorder logged it', lines[0].data, { state: 'OPEN', nextClose: null, nextOpen: null });
+  check('...the snapshot is the page\'s snapshot', lines[1].data, s._snapshotMsg(pageView(eng.a), T0));
+  const steps = [
+    [1000, a => a],                                                                              // nothing changed
+    [2000, a => later(a, 2, b => { b.upcomingClosures[0].closeConfirmed = true; })],             // a field
+    [5000, a => later(a, 3, b => { b.upcomingClosures[0].trains = [train('1N19'), train('6O68')]; })],   // its trains
+    [9000, a => later(a, 4, b => { b.berthFirst.trains[0].berth = 'BH74'; })],                  // a train moved berth
+    [15000, a => later(a, 6, b => { b.upcomingClosures.push(closure(400, 500)); b.closureCount = 2; })],
+    [21000, a => later(a, 6, b => { b.upcomingClosures[1].closeMin = true; })],                  // a minimum from here on
+    [22000, a => later(a, 1, b => { b.upcomingClosures[1].predictedStart = mv(b.upcomingClosures[1].predictedStart, 1); })],
+    [40000, a => later(a, 18, b => { b.unavailable = { reason: 'feed', since: iso(T0 + 39e3), message: 'x' }; b.upcomingClosures = []; b.closureCount = 0; })]
+  ];
+  for (const [ms, f] of steps) { eng.a = f(eng.a); s.check(T0 + ms); rec.check(T0 + ms); }
+  const recChanges = lines.filter(l => l.ev === 'change').map(l => l.data);
+  check('the record\'s changes are the page\'s changes, message for message', recChanges, sentChanges());
+  check('...6 of them: not on the step with nothing new, nor on the minimum moving on with the clock', recChanges.length, 6);
+  check('an outage: a state line, UNAVAILABLE and why', lines.filter(l => l.ev === 'state').slice(-1)[0].data,
+    { state: 'UNAVAILABLE', nextClose: null, nextOpen: null, why: 'feed' });
+  const n = lines.length;
+  rec.check(T0 + 41000);
+  check('nothing new a second later: nothing written (no heartbeats)', lines.length, n);
+  rec.check(T0 + RECORD_SNAPSHOT_MS);
+  check('a snapshot again 15 minutes after the first', lines.slice(-1)[0].ev, 'snapshot');
+  check('...the record\'s stats', rec.stats, { snapshots: 2, changes: 6, states: 2 });
+}
+{
+  // The hub records berth-first crossings only (a classic crossing has its `closures` lines), checks them once a second
+  // without any page watching, and a recorder's fault stays its own.
+  const bf = { engine: 'berth-first', getApiState() { return api([closure(60, 180)]); } };
+  const classic = { getApiState() { return api([closure(60, 180)]); } };
+  const broken = { engine: 'berth-first', getApiState() { throw new Error('boom'); } };
+  const hub = new PushHub({ yapton: bf, portslade: classic, other: broken });
+  const got = [];
+  const ids = hub.record((id, ev) => got.push(`${id}:${ev}`));
+  clearInterval(hub._recordTimer);
+  check('which crossings are recorded: the berth-first ones', ids, ['yapton', 'other']);
+  const err = console.error; let said = 0; console.error = () => { said++; };
+  hub.recordTick(T0); hub.recordTick(T0 + 1000);
+  console.error = err;
+  check('no page watching: still recorded', got, ['yapton:state', 'yapton:snapshot']);
+  check('a broken engine: said once, the others unaffected', said, 1);
+  check('health shows the record', hub.status().yapton.record, { snapshots: 1, changes: 0, states: 1 });
 }
 
 console.log(`\nAll ${pass + fail} checks: ${pass} passed, ${fail} failed.`);

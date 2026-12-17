@@ -400,7 +400,12 @@ async function main() {
   const darwinBoard = startDarwinBoard();
 
   // Start API server
-  createApi(crossingStates, PORT, { berthFirstHealth: () => engines.feedHealth(), push: new PushHub(crossingStates),
+  const pushHub = new PushHub(crossingStates);
+  // The record of what each berth-first page is told (live-crossings ticket 03): the page's own messages, in the daily
+  // log as cat "page" (push.js PageRecorder). Portslade's classic page is recorded by its `closures` lines (engines.js).
+  const recorded = pushHub.record((id, ev, data) => logger.log('page', { crossing: id, ev, data }));
+  if (recorded.length) console.log(`Page record: ${recorded.join(', ')} (daily log, cat "page")`);
+  createApi(crossingStates, PORT, { berthFirstHealth: () => engines.feedHealth(), push: pushHub,
     map: new MapHub(crossingStates), darwinBoardHealth: darwinBoard ? () => darwinBoard.status() : null });
 
   // Start TD feed listener and daily log rotation (additive — does not affect LDB/state path).
