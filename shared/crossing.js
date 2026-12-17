@@ -147,6 +147,7 @@ function forecastBeforeGap(time, gapMs, fcs) {
 var CARD_SHIFT_MS = 550;
 var cardLeftKind = null;   // 'open' | 'close' — what is in the left slot right now
 var cardShiftEnd = 0;      // while now < this, an animation owns the DOM; don't touch it
+var cardShiftId = 0;       // the slide a waiting animation frame belongs to; the snap-back moves it on
 
 // One card = one upcoming event: when it happens, over how long the state it starts lasts.
 function buildEventCard(kind, pr, closedForMs, openForMs) {
@@ -222,6 +223,7 @@ function renderEventCards(pr, t, closedForMs, openForMs) {
   if (t < cardShiftEnd) return;
   if (cardShiftEnd) {
     cardShiftEnd = 0;
+    cardShiftId++;                          // that slide is over, whether or not its frame has run yet
     track.style.transition = 'none';        // snap back without animating the return
     track.classList.remove('shifted');
     track.offsetHeight;                     // reflow, so the removal is not transitioned
@@ -239,9 +241,16 @@ function renderEventCards(pr, t, closedForMs, openForMs) {
   }
   // Stage the arriving card off-screen, then push. Slot 1 already holds evs[0] — it is the
   // same event, one position along — so the strip stays continuous through the move.
+  // The slide starts in the next animation frame, which is not always before the next redraw: a browser holds frames
+  // back while the page is hidden (another tab or app in front) but keeps its timers and the stream running, so the
+  // snap-back can come first. A frame that runs after its slide was snapped back must do nothing, or it slides the strip
+  // with nothing left to undo it: the second box's event in the first box and the empty third slot in the second until
+  // the barrier next changes (live-crossings ticket 05, Rich's Yapton screenshot of 16 Dec 18:57;
+  // .claude/skills/crossing-audit/scripts/event-cards-test.js).
   fillEventCard(2, evs[1], t, heldT);
   cardShiftEnd = t + CARD_SHIFT_MS;
-  window.requestAnimationFrame(function () { track.classList.add('shifted'); });
+  var id = ++cardShiftId;
+  window.requestAnimationFrame(function () { if (id === cardShiftId) track.classList.add('shifted'); });
 }
 
 // Colours live in shared/theme.css. The code only says WHICH tone applies, as a class, so the
@@ -522,6 +531,12 @@ function showNoLiveData() {
     $('c' + i + 'sub').textContent = '';
   }
   cardLeftKind = null;   // so the first good poll fills the cards in place, not with a slide
+  // A slide still under way ends here too: no redraw of the cards follows while there is no data to snap it back, and
+  // a strip left slid would show the emptied second slot and the staged third (ticket 05).
+  if (cardShiftEnd) {
+    cardShiftEnd = 0; cardShiftId++;
+    $('cardsTrack').classList.remove('shifted');
+  }
 }
 
 function updateStatus() {
