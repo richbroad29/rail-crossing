@@ -267,19 +267,22 @@
     var SOON_R = [4, 2.5, 7, 3, 9, 4, 12, 5], LIVE_PLUS = 1.1 * (6.5 + 5) / 2 - 5;
     var LIVE = { r: SOON_R.map(function (v, i) { return i % 2 ? Math.round((v + LIVE_PLUS) * 1000) / 1000 : v; }), w: 1.5 };
     var BAR_REF = 10;   // the dot radius the closed dot's bar image is drawn for (scaled with the dot)
+    var SEL_BAND = 2.5; // how much of a highlighted live dot's dark disc shows outside its white ring (sel-live)
     var EMPTY = { type: 'FeatureCollection', features: [] };
     var GB = [[-6.3, 49.95], [1.8, 58.7]];
     // Room at the top for the Expand map / Add as app buttons, at the bottom for the legend. (The top
     // was 120 while the search box floated over the map, before the 2026-11 rebrand moved it above.)
     function pad() { return { top: 60, bottom: 70, left: 30, right: 30 }; }
     // The first view: the whole of GB, or the crossing the visitor arrived from (arrivedN, Rich 17 Dec 2026): the
-    // crossing in the middle with 10 km across showing, on any screen. A box 5 km either side of it, east to west, with
-    // no height, fitted with no padding: its width alone sets the zoom, so the map's width is 10 km on the ground.
+    // crossing in the middle with 20 km across showing, on any screen, and highlighted (highlight below). A box 10 km
+    // either side of it, east to west, with no height, fitted with no padding: its width alone sets the zoom, so the
+    // map's width is 20 km on the ground. (Rich asked for 10 km first, then 20 km the same day.)
+    var ARRIVE_ACROSS_KM = 20;
     function startView() {
       var c = arrivedN && F.byNumber(arrivedN);
       if (!c) return { bounds: GB, padding: pad() };
-      var halfDeg = 5 / (111.32 * Math.cos(c.lat * Math.PI / 180));   // 5 km in degrees of longitude, at its latitude
-      return { bounds: [[c.lon - halfDeg, c.lat], [c.lon + halfDeg, c.lat]], padding: 0 };
+      var halfDeg = ARRIVE_ACROSS_KM / 2 / (111.32 * Math.cos(c.lat * Math.PI / 180));   // half the width in degrees of longitude, at its latitude
+      return { bounds: [[c.lon - halfDeg, c.lat], [c.lon + halfDeg, c.lat]], padding: 0, crossing: c };
     }
     function whenReady(fn) { if (map && map.loaded()) fn(); else pending.push(fn); }
     function fail() {
@@ -364,6 +367,12 @@
           paint: { 'circle-radius': r, 'circle-color': tok('pin-soon'), 'circle-stroke-color': tok('pin-soon-ring'), 'circle-stroke-width': DOT.w } });
         map.addLayer({ id: 'sel-dot', type: 'circle', source: 'crossings', filter: ['==', ['get', 'n'], -1],
           paint: { 'circle-radius': 7, 'circle-color': tok('pin-selected'), 'circle-stroke-color': tok('pin-selected-ring'), 'circle-stroke-width': 2 } });
+        // A LIVE crossing highlighted (the one a visitor arrived from; a tapped live dot opens its page instead): the
+        // tapped dot's dark disc and white ring, drawn just wider than the live dot and UNDER it, so the barrier's own
+        // green or red still shows in the middle (red, amber and green belong to the barrier alone). Rich, 17 Dec 2026.
+        map.addLayer({ id: 'sel-live', type: 'circle', source: 'crossings', filter: ['==', ['get', 'n'], -1],
+          paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom']].concat(LIVE.r.map(function (v, i) { return i % 2 ? v + LIVE.w + SEL_BAND : v; })),
+            'circle-color': tok('pin-selected'), 'circle-stroke-color': tok('pin-selected-ring'), 'circle-stroke-width': 2 } });
         // Live dots: green while the barriers are up, red with a white bar while down, hollow with no live data (set
         // per crossing by DOTS below, as feature state). Until DOTS says, hollow: never a green it cannot vouch for.
         var S = ['coalesce', ['feature-state', 's'], 'none'], ring = tok('pin-live-ring');
@@ -390,6 +399,9 @@
           paint: { 'circle-radius': 7, 'circle-color': tok('pin-you'), 'circle-stroke-color': tok('pin-you-ring'), 'circle-stroke-width': 2.5 } });
         Object.keys(dotState).forEach(function (n) { map.setFeatureState({ source: 'crossings', id: +n }, { s: dotState[n] }); });
         drawYou();
+        // Arrived from a crossing page: that crossing highlighted as a tapped dot is (no request card: the visitor has just
+        // come from the page that has the request button). It stays until another crossing is chosen or Nearby is used.
+        if (view.crossing) { sel = view.crossing; highlight(view.crossing); }
         map.on('click', onTap);
         if (FINE) map.on('mousemove', function (e) { map.getCanvas().style.cursor = pick(e.point) ? 'pointer' : ''; });
         var p = pending; pending = []; p.forEach(function (fn) { fn(); });
@@ -417,9 +429,15 @@
       if (c.id) { location.href = F.href(c); return; }
       select(c);
     }
+    // One crossing highlighted at a time, or none: a coming-soon one as the dark tapped dot, a live one ringed (sel-live).
+    function highlight(c) {
+      if (!map || !map.getLayer('sel-dot')) return;
+      map.setFilter('sel-dot', ['==', ['get', 'n'], c && !c.id ? c.n : -1]);
+      map.setFilter('sel-live', ['==', ['get', 'n'], c && c.id ? c.n : -1]);
+    }
     function select(c) {
       sel = c;
-      map.setFilter('sel-dot', ['==', ['get', 'n'], c.n]);
+      highlight(c);
       placeCard.innerHTML = '<div class="hp-place-top"><div><span class="pm-tag">' + ICON.soon + 'Coming soon</span>' +
         '<b>' + esc(c.name) + '</b><span class="s">' + esc(F.place(c)) + ' · ' + esc(c.county) + '</span></div>' +
         '<button class="hp-x" type="button" data-unsel aria-label="Close">' + ICON.close + '</button></div>' +
@@ -432,7 +450,7 @@
     }
     function unselect() {
       sel = null; placeCard.hidden = true;
-      if (map && map.getLayer('sel-dot')) map.setFilter('sel-dot', ['==', ['get', 'n'], -1]);
+      highlight(null);
     }
     function marker(lngLat, html, anchor) {
       var el = document.createElement('div'); el.innerHTML = html;

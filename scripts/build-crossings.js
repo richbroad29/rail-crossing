@@ -395,7 +395,7 @@ function localMapHtml(slug, name, road, town, crossingNumber) {
   const img = `<img src="local-map.webp" width="360" height="240" decoding="async" alt="${esc(alt)}">`;
   return `<a class="about-map" data-track="map-link: ${esc(slug)} local map" href="${esc(homeMapUrl(crossingNumber))}" aria-label="${esc(`See ${name} on the map`)}">${img}</a>`;
 }
-// The homepage map, starting on one crossing: in the middle, with 10 km across showing (shared/home.js, startView).
+// The homepage map, starting on one crossing: in the middle, highlighted, with 20 km across showing (shared/home.js, startView).
 // The street-map picture and the Nearby stations rows link here (Rich, 17 Dec 2026; until then the live train map,
 // /map/, which was taken down that day). #map scrolls the homepage to its map.
 function homeMapUrl(crossingNumber) {
