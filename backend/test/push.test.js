@@ -252,8 +252,8 @@ console.log('E. PageRecorder: the server\'s own record of what the page is told 
   check('...the record\'s stats', rec.stats, { snapshots: 2, changes: 6, states: 2 });
 }
 {
-  // The hub records berth-first crossings only (a classic crossing has its `closures` lines), checks them once a second
-  // without any page watching, and a recorder's fault stays its own.
+  // The hub records EVERY served crossing, whatever its engine (Rich, 17 Dec, on crossings still to come: "It should"),
+  // checks them once a second without any page watching, and a recorder's fault stays its own.
   const bf = { engine: 'berth-first', getApiState() { return api([closure(60, 180)]); } };
   const classic = { getApiState() { return api([closure(60, 180)]); } };
   const broken = { engine: 'berth-first', getApiState() { throw new Error('boom'); } };
@@ -261,13 +261,37 @@ console.log('E. PageRecorder: the server\'s own record of what the page is told 
   const got = [];
   const ids = hub.record((id, ev) => got.push(`${id}:${ev}`));
   clearInterval(hub._recordTimer);
-  check('which crossings are recorded: the berth-first ones', ids, ['yapton', 'other']);
+  check('which crossings are recorded: every served one, classic too', ids, ['yapton', 'portslade', 'other']);
   const err = console.error; let said = 0; console.error = () => { said++; };
   hub.recordTick(T0); hub.recordTick(T0 + 1000);
   console.error = err;
-  check('no page watching: still recorded', got, ['yapton:state', 'yapton:snapshot']);
+  check('no page watching: still recorded', got, ['yapton:state', 'yapton:snapshot', 'portslade:state', 'portslade:snapshot']);
   check('a broken engine: said once, the others unaffected', said, 1);
   check('health shows the record', hub.status().yapton.record, { snapshots: 1, changes: 0, states: 1 });
+  check('...for the classic crossing too', hub.status().portslade.record, { snapshots: 1, changes: 0, states: 1 });
+  // index.js leaves out a crossing whose page is already logged (engines.pageLogged): `which` is given the id.
+  const hub2 = new PushHub({ yapton: bf, portslade: classic, other: broken });
+  const ids2 = hub2.record(() => {}, (eng, id) => !!eng && id !== 'portslade');
+  clearInterval(hub2._recordTimer);
+  check('a crossing already logged can be left out (which gets the id)', ids2, ['yapton', 'other']);
+}
+{
+  // A classic crossing's record (no computedAt: each answer counts as computed when it is read, as push.js _view does):
+  // a change is recorded, a held close that only moves on with the clock is not a change, and the state is logged.
+  const lines = []; let now = T0, end = 180, state = 'OPEN';
+  const held = () => ({ ...closure(60, 240), predictedStart: iso(now + 45e3), closePending: true });
+  const classicApi = () => ({ crossingId: 'portslade', state, upcomingClosures: [closure(20, end), held()], closureCount: 2 });
+  const { PageRecorder } = require('../src/push');
+  const rec = new PageRecorder('portslade', { getApiState: classicApi }, (ev, data) => lines.push({ ev, data }));
+  rec.check(now);
+  check('classic: starts with its state and a snapshot', lines.map(l => l.ev), ['state', 'snapshot']);
+  check('...no forecast or positions (the classic engine has none)', [lines[1].data.forecast, lines[1].data.positions], [[], []]);
+  now = T0 + 1000; rec.check(now); now = T0 + 2000; rec.check(now);
+  check('classic: a held close moving on with the clock is not a change', lines.length, 2);
+  end = 210; now = T0 + 3000; rec.check(now);
+  check('classic: a changed open is one change line', lines.slice(2).map(l => [l.ev, l.data.c]), [['change', [{ i: 0, end: iso(T0 + 210e3) }]]]);
+  state = 'CLOSING_SOON'; now = T0 + 4000; rec.check(now);
+  check('classic: a change of state is logged', lines.slice(-1)[0], { ev: 'state', data: { state: 'CLOSING_SOON', nextClose: null, nextOpen: null } });
 }
 
 console.log(`\nAll ${pass + fail} checks: ${pass} passed, ${fail} failed.`);

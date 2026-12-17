@@ -185,6 +185,12 @@ class CrossingEngines {
   // fn(shadow) for each crossing's shadow, under the shadow fault guard.
   forShadows(what, fn) { for (const id of Object.keys(this.shadows)) this._toShadow(id, what, fn); }
 
+  // Is crossing `id`'s page already in the daily log without push.js's page record (live-crossings ticket 03)? A classic
+  // crossing with a shadow (Portslade) logs its closures on every change (logClosureChanges, above): that is its record.
+  // A berth-first page shows more than those lines hold (forecast rows, positions, minimums), and a crossing without a
+  // shadow logs nothing here, so both are left to the page record.
+  pageLogged(id) { return !!this.shadows[id] && !!this.serving[id] && (this.serving[id].engine || 'classic') === 'classic'; }
+
   // Every engine, serving and shadow, as [id, role, engine].
   all() {
     const out = Object.entries(this.serving).map(([id, e]) => [id, 'serving', e]);

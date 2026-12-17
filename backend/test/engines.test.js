@@ -239,6 +239,24 @@ console.log('\nEvent routing (ticket 17): an event goes only to the engines that
   check('...and every call made was acted on (none wasted)', Object.values(acted).reduce((a, b) => a + b, 0), total);
 }
 
+console.log('\nWhich pages are already logged (the page record leaves them out: live-crossings ticket 03)\n');
+{
+  const cfg = {
+    portslade: { td: { area: 'A1' }, shadowEngine: 'berth-first' },              // classic + shadow: its closures lines
+    yapton: { td: { area: 'A2' }, engine: 'berth-first' },                       // berth-first, no shadow
+    plain: { td: { area: 'A3' } },                                               // classic, no shadow
+    bfShadowed: { td: { area: 'A4' }, engine: 'berth-first', shadowEngine: 'classic' },
+  };
+  const stub = kind => () => ({ ...(kind === 'berth-first' ? { engine: 'berth-first' } : {}), ownsTdArea: () => false,
+    updateLdbTrains() {}, updateScheduleTrains() {} });
+  const e = new CrossingEngines(cfg, {}, { factories: { classic: stub('classic'), 'berth-first': stub('berth-first') }, log: () => {} });
+  check('classic with a shadow (Portslade): logged by its closures lines', e.pageLogged('portslade'), true);
+  check('berth-first, no shadow (Yapton): not logged, so recorded', e.pageLogged('yapton'), false);
+  check('classic, no shadow: not logged, so recorded', e.pageLogged('plain'), false);
+  check('berth-first with a shadow: its page shows more than closures lines hold, so recorded', e.pageLogged('bfShadowed'), false);
+  check('an unknown crossing: not logged', e.pageLogged('nowhere'), false);
+}
+
 console.log('\nCopies keep Dates and Maps\n');
 {
   const src = { d: new Date(T0), m: new Map([['a', 1]]), nested: [{ x: 1 }] };

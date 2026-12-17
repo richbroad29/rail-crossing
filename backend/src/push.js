@@ -233,7 +233,12 @@ class CrossingStream {
 // Rich, 17 Dec: "We should be keeping a record of what the Yapton page says just like the Portslade record." Portslade's
 // classic engine is recorded by its `closures` lines (engines.js, only for a crossing with a shadow); a crossing SERVED
 // by berth-first (Yapton) was recorded by nothing, so its day-1 audit had to use a recorder on Rich's Mac, which lost
-// 09:13-11:27 on 17 Dec when the lid closed.
+// 09:13-11:27 on 17 Dec when the lid closed. Rich, 17 Dec, on crossings still to come: "It should" (be recorded), and
+// one record each ("agreed"): so every served crossing NOT already recorded is (index.js, engines.pageLogged): every
+// berth-first crossing, and a classic one without a shadow (a definition with no `engine`, or one at a station with a
+// departure board, which berth-first cannot serve yet), which would otherwise be recorded by nothing. A classic
+// crossing with a shadow (Portslade) is recorded by its `closures` lines. For a page that polls instead of streaming,
+// the record is the same answer the poll reads (getApiState(6)), as changes, checked every second.
 //
 // The record is the page's own messages: the same view (pageView), brought up and compared the same way (bringUp, diff,
 // mirror), so a `change` line is byte for byte what a page watching then was sent. Written to the daily app log as
@@ -292,12 +297,13 @@ class PushHub {
     this._recordTimer = null;
   }
 
-  // Keep the page record (PageRecorder) for every crossing whose serving engine is berth-first, or those `which` picks.
+  // Keep the page record (PageRecorder) for the served crossings `which(engine, id)` picks: by default every one, whatever
+  // its engine; index.js leaves out a crossing whose page is already logged (engines.pageLogged).
   // write(id, ev, data): index.js -> logger.log('page', { crossing: id, ev, data }). A recorder's fault is logged and
   // costs only that second's line: it never reaches the pages.
-  record(write, which = eng => !!eng && eng.engine === 'berth-first') {
+  record(write, which = eng => !!eng) {
     for (const [id, engine] of Object.entries(this.engines)) {
-      if (which(engine)) this.recorders.set(id, new PageRecorder(id, () => this.engines[id], (ev, data) => write(id, ev, data)));
+      if (which(engine, id)) this.recorders.set(id, new PageRecorder(id, () => this.engines[id], (ev, data) => write(id, ev, data)));
     }
     if (!this.recorders.size || this._recordTimer) return [...this.recorders.keys()];
     this._recordTimer = setInterval(() => this.recordTick(), RECORD_TICK_MS);
