@@ -6,16 +6,20 @@
 // Two faults, two sets of cases:
 //
 // 9-11 Dec 2026, ONE retry loop per feed and never two connections. The app restarted at 22:03:58 UTC on 9 Dec and the
-// broker refused every new session ("AMQ339009 Exception getting session") until it was itself restarted at 06:09 UTC
-// on 11 Dec. The watchdog used to start a reconnect beside the retry already waiting (30-40 attempts a minute by
-// 02:00), and when the broker came back two loops connected and both were kept: every TD and TRUST message twice.
+// broker refused every new session ("AMQ339009 Exception getting session") until 06:09 UTC on 11 Dec (a ban that began
+// 8 Dec 19:53; what ended it is unknown: CACI, 17 Dec, says a broker restart does not clear a ban). The watchdog used
+// to start a reconnect beside the retry already waiting (30-40 attempts a minute by 02:00), and when the broker came
+// back two loops connected and both were kept: every TD and TRUST message twice.
 //
 // Network Rail's ban (live-crossings ticket 01, 17 Dec 2026). CACI, 16 Dec: too many connection attempts in a short
 // time ban the login for 20 minutes, and "If you connect again in that time before the ban is removed, the timer
 // resets to 20 minutes again". Our feeds retried within 60 s of every refusal, so a ban, once started, never ended
-// until Network Rail restarted its broker (the 32 hours above). The fake broker here enforces that rule. Also replayed:
+// for as long as we kept trying (the 32 hours above). The fake broker here enforces that rule. Also replayed:
 // a broker restart (14 Dec 11:05, one refusal that was NOT a ban), three feeds dropping together (16 Dec 21:21), a
 // deploy, a restart during a ban, and a connection that keeps dropping (the train map's pattern).
+//
+// The heart-beat (nrod-gate.js rule 5, 17 Dec 2026): every CONNECT asks for 60000,15000, and Network Rail's answer is
+// kept and said. The fake broker answers as Artemis does: "<our y>,<our x, or half its cap if lower>".
 
 // ---- a fake clock ---------------------------------------------------------------------------------------------------
 let now = Date.parse('2026-12-09T22:03:58Z');
@@ -48,7 +52,7 @@ const SEC = 1000, MIN = 60 * SEC, HOUR = 60 * MIN;
 // (AMQ339009 to everyone, as while starting up). With `bans` on it also keeps Network Rail's rule: while banned, every
 // attempt is refused AND restarts the 20 minutes.
 function makeBroker() {
-  const b = { mode: 'up', bans: false, banUntil: 0, attempts: [], clients: [] };
+  const b = { mode: 'up', bans: false, banUntil: 0, attempts: [], clients: [], ttlMax: Infinity };
   const feedOf = opts => { const m = /^rail-crossing-(vstp|trust)-/.exec(opts.connectHeaders['client-id']); return m ? m[1] : 'td'; };
   b.stompit = {
     connect(opts, cb) {
@@ -59,10 +63,12 @@ function makeBroker() {
         else if (b.bans && now < b.banUntil) { b.banUntil = now + 20 * MIN; res = 'refused'; }
         else if (b.mode === 'refusing') res = 'refused';
         else res = 'connected';
-        b.attempts.push({ at, feed, res });
+        b.attempts.push({ at, feed, res, heartBeat: opts.connectHeaders['heart-beat'] });
         if (res === 'unreached') return cb(Object.assign(new Error('connect ECONNREFUSED 18.135.122.120:61618'), { code: 'ECONNREFUSED' }));
         if (res === 'refused') return cb(new Error('AMQ339009 Exception getting session'));
-        const c = { feed, alive: true, subs: [], handlers: {}, at: now,
+        const [cx, cy] = String(opts.connectHeaders['heart-beat']).split(',').map(Number);
+        const answer = `${cy},${cx * 2 > b.ttlMax ? b.ttlMax / 2 : cx}`;  // StompFrameHandlerV11: serverPingPeriod,clientPingResponse
+        const c = { feed, alive: true, subs: [], handlers: {}, at: now, headers: { 'heart-beat': answer },
           subscribe(o, s) { this.subs.push(s); },
           on(ev, fn) { this.handlers[ev] = fn; return this; },
           destroy() { this.alive = false; }, disconnect() { this.alive = false; } };
@@ -306,6 +312,36 @@ console.log('\nA connection that keeps dropping (the train map: ~50 drops a day,
   });
   const w = waits[waits.length - 1];
   check('after 11 minutes up, the next drop waits 15-30 s again', w >= 15 * SEC && w <= 30 * SEC + 1000, true);
+}
+
+console.log('\nThe heart-beat: 60000,15000 on every connection, and Network Rail\'s answer kept\n');
+{
+  const b = fresh();
+  startAll();
+  run(b, 2 * MIN);
+  const sent = [...new Set(b.attempts.map(a => `${a.feed} ${a.heartBeat}`))].sort().join(' | ');
+  check('TD, TRUST and VSTP each ask for 60000,15000', sent, 'td 60000,15000 | trust 60000,15000 | vstp 60000,15000');
+  const h = gate.health(now).heartBeat;
+  check('/health: what we send', h.sent, '60000,15000');
+  check('/health: Network Rail\'s answer per feed (taken whole)', JSON.stringify(h.answers), JSON.stringify({ td: '15000,60000', vstp: '15000,60000', trust: '15000,60000' }));
+
+  // A broker that caps the cut-off at 60 s: it answers 15000,30000 and the journal says so at once.
+  const b2 = fresh();
+  b2.ttlMax = 60 * SEC;
+  const errs = [];
+  const e = console.error; console.error = m => errs.push(String(m));
+  const l = console.log; console.log = () => {};
+  try { td._startForTest(); F._startForTest(); advance(2 * MIN); } finally { console.error = e; console.log = l; }
+  check('capped: the answer is kept', gate.health(now).heartBeat.answers.td, '15000,30000');
+  check('capped: one line per feed says it will be cut', errs.filter(m => /heart-beat CAPPED/.test(m)).length, 3);
+  check('capped: the line names the cut-off and the fix', /cuts us after 60 s of silence but we send every 60 s.*15000,15000/.test(errs.find(m => /CAPPED/.test(m)) || ''), true);
+
+  // The gate's own reading of an answer.
+  const q = fn => { const e1 = console.error, l1 = console.log; console.error = () => {}; console.log = () => {}; try { return fn(); } finally { console.error = e1; console.log = l1; } };
+  check('answer 15000,60000: not capped', q(() => gate.heartBeat('td', '15000,60000')).capped, false);
+  check('answer 15000,120000: not capped (it asks for less often)', q(() => gate.heartBeat('td', '15000,120000')).capped, false);
+  check('answer 0,15000: capped', q(() => gate.heartBeat('td', '0,15000')).capped, true);
+  check('no answer at all: kept as null, not capped', JSON.stringify(q(() => gate.heartBeat('td', undefined))), JSON.stringify({ sent: '60000,15000', answer: null, capped: false }));
 }
 
 console.log('\nWhat a failed connect means\n');

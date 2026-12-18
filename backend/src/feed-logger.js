@@ -167,7 +167,7 @@ function connect(key) {
     host: HOST, port: PORT,
     connectHeaders: {
       host: '/', login: process.env.NR_FEED_USER, passcode: process.env.NR_FEED_PASS,
-      'heart-beat': '15000,15000', 'client-id': `rail-crossing-${key}-${process.pid}`
+      'heart-beat': gate.HEART_BEAT, 'client-id': `rail-crossing-${key}-${process.pid}`
     }
   }, (err, client) => {
     if (settled || !mine()) {                          // timed out, or replaced: never a second client
@@ -186,6 +186,7 @@ function connect(key) {
       return;
     }
     gate.result(key, 'connected');
+    gate.heartBeat(key, client.headers && client.headers['heart-beat']);
     if (st.client) dropClient(key);                    // one connection: an older one is let go, not kept
     st.client = client;
     console.log(`${key} feed: connected, subscribing to ${topic}`);

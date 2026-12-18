@@ -7,9 +7,13 @@
 // Why. Network Rail's support (CACI, 16 Dec 2026): "multiple connection attempts in a short amount of time" ban the
 // login for 20 minutes, "If you connect again in that time before the ban is removed, the timer resets to 20 minutes
 // again". A ban does not cut connections already open; it refuses new ones with "AMQ339009 Exception getting session".
-// Our feeds used to retry within 60 s of every failure, so once banned they kept the ban alive themselves. Both long
-// outages ended only when Network Rail restarted its broker: 9 Dec 22:04 to 11 Dec 06:09 (32 h without train data),
-// and the train map's 15 Dec 19:08 to 16 Dec 10:44.
+// Our feeds used to retry within 60 s of every failure, so once banned they kept the ban alive themselves: 8 Dec 19:53
+// to 11 Dec 06:09 (32 h of it without train data on this server), and the train map's 15 Dec 19:08 to 16 Dec 10:44.
+// CACI again, 17 Dec: every login counts, accepted or refused; a ban ends only after 20 minutes with no attempt; a broker
+// restart does NOT clear it (so what ended those two is unknown). Their threshold, "around 50-100 connection attempts
+// every 15 minutes", does not fit our own bans: 8, 15 and 16 Dec each came at about the 51st login since a quiet spell
+// of 20+ minutes, spread over 3-4 hours, with only 4 in the 15 minutes before each (ticket 01). The logins came from
+// drops; heart-beat below is what keeps a pause in this process from becoming a drop.
 //
 // The rules (numbers: ticket 01's proposal, agreed 17 Dec):
 //   1. A refusal means wait. After a first refusal, ONE more attempt 60-90 s later: on 14 Dec 11:05:46, while the broker
@@ -25,7 +29,8 @@
 //      file (index.js: data/nrod-gate.json), read back at start and re-read whenever another process changed it, so a
 //      deploy or a second program on the same login cannot cut a ban short. Without configure() it lives in memory
 //      only (unit tests never write into data/).
-// /health shows it (health()): the hold, refusals in a row, attempts in the last hour.
+//   5. One heart-beat for every connection (HEART_BEAT, below), and Network Rail's answer to it kept per feed.
+// /health shows it (health()): the hold, refusals in a row, attempts in the last hour, the heart-beat answers.
 
 const fs = require('fs');
 const path = require('path');
@@ -40,7 +45,14 @@ const C = {
   DROP_CAP_MS: 2 * MIN,
   STABLE_MS: 10 * MIN,
   UNREACHED_MS: [30 * SEC, 60 * SEC],
-  HISTORY_MS: 60 * MIN
+  HISTORY_MS: 60 * MIN,
+  // Rule 5. CONNECT's heart-beat is "we send every x ms, send us yours every y ms". Network Rail's broker (ActiveMQ
+  // Artemis) cuts a connection that sends nothing for 2 x x: the drops logged as AMQ229014 "Did not receive data ...
+  // within the 30000ms connection TTL" came from x = 15000. We send nothing but that heart-beat, so with 15000 any pause
+  // of 15-30 s in this process (a server short of CPU, live-crossings ticket 02) cut the connection, and every cut cost
+  // a login on the way back. 60000: cut after 120 s, so a pause of at least 60 s survives. CACI, 17 Dec 2026: "You can
+  // give that a try". y stays 15000 (the broker's heart-beat to us; the watchdogs read the feeds' own traffic anyway).
+  HEART_BEAT: '60000,15000'
 };
 const PRIORITY = ['td', 'vstp', 'trust'];
 
@@ -54,7 +66,7 @@ function freshShared() {
   return { holdUntil: null, refusals: 0, lastRefusalAt: null, lastAttemptAt: null, attempts: [], inFlight: null };
 }
 function feed(name) {
-  if (!feeds[name]) feeds[name] = { fails: 0, connectedAt: null, dueAt: null };
+  if (!feeds[name]) feeds[name] = { fails: 0, connectedAt: null, dueAt: null, heartBeat: null };
   return feeds[name];
 }
 const between = ([lo, hi]) => lo + Math.floor(random() * (hi - lo + 1));
@@ -204,6 +216,31 @@ function dropped(name, now = Date.now()) {
   return backoff(f);
 }
 
+// Rule 5: Network Rail's answer to our heart-beat, from a new connection's CONNECTED frame (`client.headers`). Artemis
+// answers "<its heart-beat to us>,<how often it holds us to sending>": with ours taken whole, "15000,60000". It holds us to
+// less when it caps the cut-off (connectionTtlMax): then the second number is half its cap, but the STOMP rule has us
+// send at the larger of the two, so a cap below 120 s cuts us every time we go quiet for longer than the cap. Said in
+// the journal at once, so a deploy shows it within seconds of connecting. Returns the answer as kept.
+function heartBeat(name, header) {
+  const ours = Number(String(C.HEART_BEAT).split(',')[0]);
+  const m = /^\s*(\d+)\s*,\s*(\d+)\s*$/.exec(header == null ? '' : String(header));
+  const holdsUsTo = m ? Number(m[2]) : null;
+  const capped = holdsUsTo != null && holdsUsTo < ours;
+  feed(name).heartBeat = { sent: C.HEART_BEAT, answer: header == null ? null : String(header), capped };
+  if (holdsUsTo === 0) {                               // it wants none: we send none, and its own time-out applies
+    console.error(`Network Rail: ${name} heart-beat answered ${header} to our ${C.HEART_BEAT}: we send none at all, so `
+      + `the broker's own time-out decides when a quiet connection is cut. Put HEART_BEAT back to 15000,15000 if this one drops`);
+  } else if (capped) {
+    console.error(`Network Rail: ${name} heart-beat CAPPED: it answered ${header} to our ${C.HEART_BEAT}, so it cuts us after `
+      + `${(2 * holdsUsTo) / 1000} s of silence but we send every ${ours / 1000} s: this connection will be cut. Put HEART_BEAT `
+      + `back to 15000,15000 (nrod-gate.js) and redeploy`);
+  } else {
+    console.log(`Network Rail: ${name} heart-beat ${C.HEART_BEAT}, answered ${header == null ? '(nothing)' : header}`
+      + (m ? `: we send every ${Math.max(holdsUsTo, ours) / 1000} s, cut after ${(2 * Math.max(holdsUsTo, ours)) / 1000} s of silence` : ''));
+  }
+  return feed(name).heartBeat;
+}
+
 // A feed's retry is waiting until `dueAt` (null: nothing waiting). Read by check() for who goes first.
 function waiting(name, dueAt) { feed(name).dueAt = dueAt == null ? null : dueAt; }
 
@@ -220,12 +257,15 @@ function health(now = Date.now()) {
     refusalsInARow: st.refusals,
     lastRefusalAt: iso(st.lastRefusalAt),
     attemptsLastHour: recent.length,
-    lastAttempts: recent.slice(-6).map(a => ({ at: iso(a.at), feed: a.feed, outcome: a.outcome }))
+    lastAttempts: recent.slice(-6).map(a => ({ at: iso(a.at), feed: a.feed, outcome: a.outcome })),
+    heartBeat: { sent: C.HEART_BEAT, answers: Object.fromEntries(PRIORITY.filter(n => feeds[n] && feeds[n].heartBeat)
+      .map(n => [n, feeds[n].heartBeat.answer])) }
   };
 }
 
 module.exports = {
-  configure, check, started, result, dropped, waiting, abandoned, classify, health, CONSTANTS: C, PRIORITY,
+  configure, check, started, result, dropped, waiting, abandoned, classify, health, heartBeat, HEART_BEAT: C.HEART_BEAT,
+  CONSTANTS: C, PRIORITY,
   _resetForTest() { st = freshShared(); feeds = {}; file = null; lastSeenMtime = null; random = Math.random; },
   _stateForTest: () => ({ ...st, feeds })
 };

@@ -504,7 +504,7 @@ function connect() {
       'host': '/',
       'login': process.env.NR_FEED_USER,
       'passcode': process.env.NR_FEED_PASS,
-      'heart-beat': '15000,15000',
+      'heart-beat': gate.HEART_BEAT,                 // nrod-gate.js rule 5
       'client-id': `rail-crossing-${process.pid}`
     }
   };
@@ -550,6 +550,7 @@ function connect() {
       return;
     }
     gate.result(FEED, 'connected');
+    gate.heartBeat(FEED, client.headers && client.headers['heart-beat']);
     if (currentClient) dropClient();                   // one connection: an older one is let go, not kept
     currentClient = client;
     console.log(`TD STOMP connected to ${HOST}:${PORT}, subscribing to ${TOPIC}`);
