@@ -273,7 +273,9 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
    - Verify: every feed connected once (`Network Rail: <feed> connecting` in the journal, ~10 s apart), a normal first
      5-minute berth count, `/health` ok, `https://api.railcrossing.uk/crossing/<id>/stream` gives a snapshot at once
      and a heartbeat within ~10 s, and **the page record is on**: the journal's `Page record:` line names the crossing
-     (every crossing served by berth-first; `src/push.js` PageRecorder) and `/health` `push.<id>.record` counts grow.
+     and `/health` `push.<id>.record` counts grow. Every crossing is recorded once (live-crossings ticket 03, live 19 Dec
+     2026): a berth-first one, and a classic one without a shadow, by the page record (`src/push.js` PageRecorder); a
+     classic crossing with a berth-first shadow (Portslade) by its `closures` lines instead, so that line leaves it out.
 4. **Page** (only on Rich's "push"): on `main`, `git fetch`, `node scripts/build-crossings.js`, then `--check`;
    `sh scripts/bump-assets.sh` if `shared/` changed; look at it at 390 px before pushing.
 5. Let it run ≥ 3 days; `crossing-audit` against the real barrier, reading what the page was told from the server's
@@ -335,7 +337,9 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
   app log's `cat:"page"` lines (state on change, a snapshot every 15 min, every change the page was sent). On the
   server, `node tools/page-record.js --crossing <id> --out <dir> data/logs/<date>.jsonl*` writes the same two files the
   Mac recorder did at Yapton's launch (`stream-<date>.jsonl`, `state-<date>.jsonl`), which the audit scripts read; copy
-  only that small output to the Mac. A crossing still on the classic engine is recorded by its `closures` lines.
+  only that small output to the Mac. Every crossing is recorded once: a berth-first one, and a classic one without a
+  shadow, by these `page` lines (the journal's `Page record:` line names them); a classic crossing with a berth-first
+  shadow (Portslade) by its `closures` lines instead, which `page-record.js` does not read.
 - **No refit until the improvement strategy** (Rich, 15 Dec 2026: "once we have a critical mass of crossings, we will
   work out our strategy for continuous improvement"). No scheduled rebuild of the tool's data or the definition before
   then; a fault an audit finds goes to Rich as a ticket, measured on every live crossing (generic, not per crossing).
