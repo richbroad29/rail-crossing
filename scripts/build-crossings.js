@@ -383,7 +383,8 @@ function page(id, d, r, template) {
 
 // The local map picture, when scripts/render-local-maps.mjs has made one (ticket 12). NOT lazy: on a
 // phone it is the largest thing in the first screen (Google's LCP element), and lazy-loading it
-// delays exactly the paint Google times. Tapping it opens the homepage map around the crossing (homeMapUrl).
+// delays exactly the paint Google times; fetchpriority="high" starts it ahead of the scripts (PageSpeed,
+// 2026-12-19). Tapping it opens the homepage map around the crossing (homeMapUrl).
 function localMapHtml(slug, name, road, town, crossingNumber) {
   const lmPath = path.join(ROOT, slug, 'local-map.json');
   if (!fs.existsSync(lmPath) || !fs.existsSync(path.join(ROOT, slug, 'local-map.webp'))) return '';
@@ -392,7 +393,7 @@ function localMapHtml(slug, name, road, town, crossingNumber) {
   const near = (lm.stations || []).map(st => `${st} station`).concat(lm.businesses.slice(0, 6).map(b => b.name));
   const alt = `Street map of about ${lm.widthMetres} metres around ${name}${road ? ` on ${road}` : ''}, ${town}` +
     (near.length ? `, with ${andList(near)} nearby.` : '.');
-  const img = `<img src="local-map.webp" width="360" height="240" decoding="async" alt="${esc(alt)}">`;
+  const img = `<img src="local-map.webp" width="360" height="240" decoding="async" fetchpriority="high" alt="${esc(alt)}">`;
   return `<a class="about-map" data-track="map-link: ${esc(slug)} local map" href="${esc(homeMapUrl(crossingNumber))}" aria-label="${esc(`See ${name} on the map`)}">${img}</a>`;
 }
 // The homepage map, starting on one crossing: in the middle, highlighted, with 20 km across showing (shared/home.js, startView).

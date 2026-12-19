@@ -32,8 +32,9 @@
 <meta property="og:url" content="https://railcrossing.uk/">
 <meta property="og:image" content="https://railcrossing.uk/shared/icon-512.png">
 <meta name="twitter:card" content="summary">
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css"
-      integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<!-- The map library's own stylesheet is loaded with its code by shared/home.js (loadLib), not here: a
+     stylesheet from another site in the head held the whole first screen back ~0.7 s on a phone (PageSpeed,
+     2026-12-19) for a map that cannot draw before its code has arrived anyway. -->
 <link rel="stylesheet" href="shared/theme.css">
 <link rel="stylesheet" href="shared/menu.css">
 <link rel="stylesheet" href="shared/home.css">

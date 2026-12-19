@@ -22,11 +22,12 @@
 <meta property="og:url" content="https://railcrossing.uk/">
 <meta property="og:image" content="https://railcrossing.uk/shared/icon-512.png">
 <meta name="twitter:card" content="summary">
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css"
-      integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
-<link rel="stylesheet" href="shared/theme.css?v=202612172227">
-<link rel="stylesheet" href="shared/menu.css?v=202612172227">
-<link rel="stylesheet" href="shared/home.css?v=202612172227">
+<!-- The map library's own stylesheet is loaded with its code by shared/home.js (loadLib), not here: a
+     stylesheet from another site in the head held the whole first screen back ~0.7 s on a phone (PageSpeed,
+     2026-12-19) for a map that cannot draw before its code has arrived anyway. -->
+<link rel="stylesheet" href="shared/theme.css?v=202612192135">
+<link rel="stylesheet" href="shared/menu.css?v=202612192135">
+<link rel="stylesheet" href="shared/home.css?v=202612192135">
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -185,12 +186,12 @@
   </div>
 </div>
 
-<script src="shared/track.js?v=202612172227"></script>
-<script src="shared/finder.js?v=202612172227"></script>
-<script src="shared/predict.js?v=202612172227"></script>
-<script src="shared/stream.js?v=202612172227"></script>
-<script src="shared/map-style.js?v=202612172227"></script>
-<script src="shared/home.js?v=202612172227"></script>
+<script src="shared/track.js?v=202612192135"></script>
+<script src="shared/finder.js?v=202612192135"></script>
+<script src="shared/predict.js?v=202612192135"></script>
+<script src="shared/stream.js?v=202612192135"></script>
+<script src="shared/map-style.js?v=202612192135"></script>
+<script src="shared/home.js?v=202612192135"></script>
 <script data-goatcounter="https://richbroad29.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>
 </body>

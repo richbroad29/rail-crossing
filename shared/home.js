@@ -13,6 +13,7 @@
   if (!F || !q) return;
   // The map library: the same version, place and integrity hash as the train map code (map/index.html).
   var LIB_SRI = '5+cfbwT0iiub6VsQAdn6yz16nr6sDiQoHx6tm4O8OVYXHYOxcffFmCJBL0dgdvGp';
+  var LIB_CSS_SRI = 'uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK';
   var ready = F.load();
   ready.catch(function () { /* each caller reports it where it shows */ });
 
@@ -289,15 +290,27 @@
       mapStatus.textContent = 'The map couldn’t load. Search and the list of live crossings below still work.';
       mapStatus.classList.add('is-error'); mapStatus.hidden = false;
     }
+    // The library's stylesheet comes with its code (2026-12-19): in the page head it held back the first
+    // screen. It goes in where the head link was, ahead of the site's own stylesheets, so they still
+    // override it exactly as before. The map waits for both; a stylesheet that fails to load does not
+    // stop the map (only its buttons would look plain), a script that fails does.
     function loadLib() {
       if (window.maplibregl) return Promise.resolve();
-      return new Promise(function (resolve, reject) {
+      var css = new Promise(function (done) {
+        var l = document.createElement('link');
+        l.rel = 'stylesheet'; l.href = 'https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css';
+        l.integrity = 'sha384-' + LIB_CSS_SRI; l.crossOrigin = 'anonymous';
+        l.onload = l.onerror = function () { done(); };
+        document.head.insertBefore(l, document.head.querySelector('link[rel="stylesheet"]'));
+      });
+      var js = new Promise(function (resolve, reject) {
         var s = document.createElement('script');
         s.src = 'https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js';
         s.integrity = 'sha384-' + LIB_SRI; s.crossOrigin = 'anonymous';
         s.onload = resolve; s.onerror = reject;
         document.head.appendChild(s);
       });
+      return Promise.all([js, css]);
     }
     // The same 10 lines as map/layers.js applyStylePlan: shared/map-style.js decides, this applies.
     function applyPlan(ops) {

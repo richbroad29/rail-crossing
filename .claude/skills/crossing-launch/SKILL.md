@@ -328,6 +328,14 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
   "push and deploy" the server, rebuild on `main`, `--check`, commit, "push". Verify the **running** page with `.claude/skills/crossing-audit/scripts/stale-check.js`.
 - **Then what crawlers see:** `curl -s -A OAI-SearchBot https://railcrossing.uk/<id>/` shows the title, the `<h1>`, the
   description and the About block's questions without running code; `node scripts/indexnow.mjs /<id>/ /`.
+- **Then what PageSpeed sees** (the page's fixes of 2026-12-19 must hold for every new crossing): run
+  pagespeed.web.dev on `https://railcrossing.uk/<id>/`, phone and computer. Accessibility, Best practices, SEO and
+  Agentic browsing all 100; Cumulative Layout Shift under 0.1; no browser errors (an error there is usually the page
+  asking the server for something this crossing doesn't offer). Rich runs it, or open his saved report link in Chrome
+  and read `window.__LIGHTHOUSE_MOBILE_JSON__` / `__LIGHTHOUSE_DESKTOP_JSON__` (the keyless API's quota is usually
+  spent). Anything short of that: find its cause before the next crossing. A new `font-weight` in a stylesheet needs
+  its pair of sized stand-ins in `shared/theme.css` (measure with `~/rc-data/lab/fontweights.mjs`), or that weight's
+  text jumps when the font arrives.
 - **Design system:** a new state or new words on the page go into the design system (`CLAUDE.md` on `main`).
 
 ## Stage 11 — Watch — code

@@ -39,9 +39,37 @@
   src:url(fonts/schibsted-grotesk-latin-ext.woff2) format('woff2');
   unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
 
+/* Stand-ins sized to Schibsted Grotesk (2026-12-19, PageSpeed). Until the font file arrives the page is
+   drawn in a font the device already has, then redrawn; a stand-in of a different width re-wraps the text
+   and everything below it jumps (About page: 0.13-0.17 of the screen with Roboto, Arial or Verdana, where
+   Google counts over 0.1 as poor). These are Roboto (Android) and Arial/Helvetica (Windows, and Linux's
+   Arial-width Liberation Sans/Arimo) resized to the site font, one face per weight the stylesheets use, so
+   the redraw moves nothing. size-adjust = Schibsted Grotesk's width / the stand-in's over the About and
+   Portslade pages' own text (the mean of the two; ~/rc-data/lab/fontweights.mjs). The vertical overrides
+   give Schibsted Grotesk's ascent 0.98 and descent 0.26 (no line gap), divided by the size-adjust because
+   the browser scales them by it too. Apple devices keep their own system font, listed first in --rc-font:
+   it already moves almost nothing. A new font-weight in a stylesheet needs its pair here. */
+/* Arial: weight -> size-adjust */
+@font-face{font-family:'Schibsted Grotesk fallback Arial';font-weight:400;src:local('Arial'),local('ArialMT'),local('Helvetica'),local('Liberation Sans'),local('LiberationSans'),local('Arimo');size-adjust:103.64%;ascent-override:94.56%;descent-override:25.09%;line-gap-override:0%}
+@font-face{font-family:'Schibsted Grotesk fallback Arial';font-weight:500;src:local('Arial'),local('ArialMT'),local('Helvetica'),local('Liberation Sans'),local('LiberationSans'),local('Arimo');size-adjust:105.01%;ascent-override:93.32%;descent-override:24.76%;line-gap-override:0%}
+@font-face{font-family:'Schibsted Grotesk fallback Arial';font-weight:550;src:local('Arial Bold'),local('Arial-BoldMT'),local('Helvetica Bold'),local('Helvetica-Bold'),local('Liberation Sans Bold'),local('LiberationSans-Bold'),local('Arimo Bold'),local('Arimo-Bold');size-adjust:98.34%;ascent-override:99.66%;descent-override:26.44%;line-gap-override:0%}
+@font-face{font-family:'Schibsted Grotesk fallback Arial';font-weight:600;src:local('Arial Bold'),local('Arial-BoldMT'),local('Helvetica Bold'),local('Helvetica-Bold'),local('Liberation Sans Bold'),local('LiberationSans-Bold'),local('Arimo Bold'),local('Arimo-Bold');size-adjust:99.14%;ascent-override:98.85%;descent-override:26.23%;line-gap-override:0%}
+@font-face{font-family:'Schibsted Grotesk fallback Arial';font-weight:650;src:local('Arial Bold'),local('Arial-BoldMT'),local('Helvetica Bold'),local('Helvetica-Bold'),local('Liberation Sans Bold'),local('LiberationSans-Bold'),local('Arimo Bold'),local('Arimo-Bold');size-adjust:100.05%;ascent-override:97.96%;descent-override:25.99%;line-gap-override:0%}
+@font-face{font-family:'Schibsted Grotesk fallback Arial';font-weight:700;src:local('Arial Bold'),local('Arial-BoldMT'),local('Helvetica Bold'),local('Helvetica-Bold'),local('Liberation Sans Bold'),local('LiberationSans-Bold'),local('Arimo Bold'),local('Arimo-Bold');size-adjust:100.94%;ascent-override:97.08%;descent-override:25.76%;line-gap-override:0%}
+@font-face{font-family:'Schibsted Grotesk fallback Arial';font-weight:800;src:local('Arial Bold'),local('Arial-BoldMT'),local('Helvetica Bold'),local('Helvetica-Bold'),local('Liberation Sans Bold'),local('LiberationSans-Bold'),local('Arimo Bold'),local('Arimo-Bold');size-adjust:102.84%;ascent-override:95.30%;descent-override:25.28%;line-gap-override:0%}
+/* Roboto: weight -> size-adjust */
+@font-face{font-family:'Schibsted Grotesk fallback Roboto';font-weight:400;src:local('Roboto'),local('Roboto-Regular'),local('Roboto Regular');size-adjust:104.14%;ascent-override:94.10%;descent-override:24.97%;line-gap-override:0%}
+@font-face{font-family:'Schibsted Grotesk fallback Roboto';font-weight:500;src:local('Roboto Medium'),local('Roboto-Medium');size-adjust:104.62%;ascent-override:93.67%;descent-override:24.85%;line-gap-override:0%}
+@font-face{font-family:'Schibsted Grotesk fallback Roboto';font-weight:550;src:local('Roboto Medium'),local('Roboto-Medium');size-adjust:105.48%;ascent-override:92.90%;descent-override:24.65%;line-gap-override:0%}
+@font-face{font-family:'Schibsted Grotesk fallback Roboto';font-weight:600;src:local('Roboto Bold'),local('Roboto-Bold');size-adjust:105.59%;ascent-override:92.81%;descent-override:24.62%;line-gap-override:0%}
+@font-face{font-family:'Schibsted Grotesk fallback Roboto';font-weight:650;src:local('Roboto Bold'),local('Roboto-Bold');size-adjust:106.56%;ascent-override:91.97%;descent-override:24.40%;line-gap-override:0%}
+@font-face{font-family:'Schibsted Grotesk fallback Roboto';font-weight:700;src:local('Roboto Bold'),local('Roboto-Bold');size-adjust:107.51%;ascent-override:91.15%;descent-override:24.18%;line-gap-override:0%}
+@font-face{font-family:'Schibsted Grotesk fallback Roboto';font-weight:800;src:local('Roboto Bold'),local('Roboto-Bold');size-adjust:109.53%;ascent-override:89.47%;descent-override:23.74%;line-gap-override:0%}
+
 :root{
-  /* type: Schibsted Grotesk, served from shared/fonts (SIL Open Font Licence, OFL.txt beside it) */
-  --rc-font:'Schibsted Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,system-ui,sans-serif;
+  /* type: Schibsted Grotesk, served from shared/fonts (SIL Open Font Licence, OFL.txt beside it); the two
+     stand-ins above come before the plain system fonts, Apple's own font before them */
+  --rc-font:'Schibsted Grotesk',-apple-system,BlinkMacSystemFont,'Schibsted Grotesk fallback Roboto','Schibsted Grotesk fallback Arial','Segoe UI',Roboto,system-ui,sans-serif;
 
   /* ==== 1. THE PALETTE ===================================================================== */
   /* sand: warm neutrals (page, cards, lines, the barrier drawing) */

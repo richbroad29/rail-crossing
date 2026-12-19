@@ -18,9 +18,14 @@
 <meta property="og:url" content="https://railcrossing.uk/about/">
 <meta property="og:image" content="https://railcrossing.uk/shared/icon-512.png">
 <meta name="twitter:card" content="summary">
-<link rel="stylesheet" href="../shared/theme.css?v=202612172227">
-<link rel="stylesheet" href="../shared/crossing.css?v=202612172227">
-<link rel="stylesheet" href="../shared/menu.css?v=202612172227">
+<!-- The site's font, asked for before the stylesheets (2026-12-19, PageSpeed). This page's first screen is
+     nearly all text, so it is the one where a late font showed: at phone speed it now arrives before the first
+     paint. Only here: on the other pages it cost the first paint ~0.05-0.09 s for nothing, the sized stand-ins
+     in theme.css already keep their text still. -->
+<link rel="preload" href="../shared/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../shared/theme.css?v=202612192135">
+<link rel="stylesheet" href="../shared/crossing.css?v=202612192135">
+<link rel="stylesheet" href="../shared/menu.css?v=202612192135">
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -93,6 +98,7 @@
 </header>
 
 <div class="wrap">
+<main>
 
   <section class="section" aria-labelledby="whyHdr">
     <h2 class="about-hdr" id="whyHdr">Why it exists</h2>
@@ -165,10 +171,11 @@
     </ul>
   </section>
 
+</main>
   <nav class="footer-nav" aria-label="Site"><a data-track="home-link: about footer" href="/">Home</a><a data-track="map-link: about footer" href="/#map">Map</a><a data-track="request-from: about footer" href="https://docs.google.com/forms/d/e/1FAIpQLSdlD0Bm0jzDolWCKgJ4S3d8Bu9Pa8FCF6VmENbRcHAYHqzEXQ/viewform" target="_blank" rel="noopener">Request a crossing</a></nav>
   <div class="footer">Estimates only · Not a safety system · Always obey signals &amp; barriers</div>
 </div>
-<script src="../shared/track.js?v=202612172227"></script>
+<script src="../shared/track.js?v=202612192135"></script>
 <script data-goatcounter="https://richbroad29.goatcounter.com/count"
         async src="//gc.zgo.at/count.js"></script>
 </body>

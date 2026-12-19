@@ -750,15 +750,20 @@ function fetchLive(){
 }
 // The backend's trigger table (GET /crossing/:id/triggers), fetched once — it is static
 // per deploy. It is what lets the picker rank trains against the instants the predictor
-// actually fires on rather than against the crossing. Absent (old backend, failed fetch)
+// actually fires on rather than against the crossing. Absent (no table, failed fetch)
 // the ranking degrades to distance-from-crossing, which is still correct in the ordinary
 // case; see PREDICT.eventRank for why the reference point matters.
-var fbTriggers = null;
+// Asked for the first time the picker opens, not on page load (2026-12-19, PageSpeed): the
+// picker is its only reader and is hidden, so every visit paid a request for it, and where
+// the server offers no table (Yapton: 404 "Not offered for this crossing: triggers") every
+// visit also logged a failed request in the browser.
+var fbTriggers = null, fbTriggersAsked = null;
 function fbFetchTriggers(){
-  fetch(API_BASE+'/crossing/'+crossingId+'/triggers', { cache:'no-store' })
+  if (!fbTriggersAsked) fbTriggersAsked = fetch(API_BASE+'/crossing/'+crossingId+'/triggers', { cache:'no-store' })
     .then(function(r){ return r.ok ? r.json() : null; })
     .then(function(d){ fbTriggers = d; })
     .catch(function(){ fbTriggers = null; });
+  return fbTriggersAsked;   // always resolves
 }
 // Which train an event belongs to, and the order the picker lists them in. Both are
 // PREDICT.eventRank so the observer and this app cannot disagree about the same event —
@@ -779,7 +784,8 @@ var fbMsgTimer = null;
 
 function openFeedbackPicker(type){
   var tsISO = new Date().toISOString();   // freeze the event moment at the tap, before the fetch
-  fetchLive().then(function(live){
+  return Promise.all([fetchLive(), fbFetchTriggers()]).then(function(res){
+    var live = res[0];
     var enriched = live.map(fbEnrich);
     var order = enriched.slice().sort(function(a,b){ return fbSortKey(type,a)-fbSortKey(type,b); }).map(function(t){ return t.headcode; });
     var guess = fbSuggest(type, enriched);
@@ -982,8 +988,6 @@ async function initCrossing(id) {
 
 
   setRefreshState('idle');
-  fbFetchTriggers();   // static per deploy, and only the feedback picker reads it — fire
-                       // and forget, never blocking the first render on it
   liveData = 'loading';
   refreshData();
   startStream();

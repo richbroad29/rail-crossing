@@ -103,6 +103,7 @@
 </header>
 
 <div class="wrap">
+<main>
   <!-- A two-slot timeline of the next two events, each "when it happens" over "how long the
        state it starts lasts". The slots are POSITIONAL, not fixed roles: slot 0 is always
        whatever happens next, so it is Next Open while the barriers are down and Next Close
@@ -150,7 +151,7 @@
   <div class="section section-plain">
     <div class="section-hdr">
       <h2 class="sec-h2">Upcoming closures</h2>
-      <button class="refresh-btn" id="refreshBtn" data-track="refresh: {{id}} page" onclick="refreshData()"></button>
+      <button class="refresh-btn" id="refreshBtn" type="button" aria-label="Refresh live times" data-track="refresh: {{id}} page" onclick="refreshData()"></button>
     </div>
     <!-- Placeholder cards the size of real ones, so the list doesn't push the page down when the
          first closures arrive (that shift was 0.09 CLS on a phone; Google's limit is 0.1). The usual
@@ -200,6 +201,7 @@
   </div>
 
   <div class="error hidden" id="errorBox"></div>
+</main>
   <nav class="footer-nav" aria-label="Site"><a data-track="home-link: {{id}} page footer" href="/">Home</a><a data-track="about-link: {{id}} page footer" href="/about/">About</a>{{{countyNav}}}<a data-track="map-link: {{id}} page footer" href="/#map">Map</a><a data-track="request-from: {{id}} page footer" href="https://forms.gle/Tv3UcPDVcLygoG1D9" target="_blank" rel="noopener">Request a crossing</a></nav>
   <div class="footer">Estimates only · Not a safety system · Always obey signals & barriers</div>
 </div>
