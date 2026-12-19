@@ -57,7 +57,9 @@ References, each the single source for its subject:
 5. **A gate is a gate.** Goals, in order: catch every closure, avoid false warnings, then timing accuracy.
 6. **The berths are the final word.** No timetable or board time once the signalling has seen a train; a timetable
    can take a train off the forecast, never stop a closure the berths are showing.
-7. **Rich's measures, in his order.** Barrier down: early >30 s, then average gap, then late >60 s. Barrier up:
+7. **A page change passes the page check before it is pushed** (`page-check/page-check.mjs`, lessons in
+   `PAGESPEED.md`): a template, `shared/*.css` or the page's code changes every crossing's page at once.
+8. **Rich's measures, in his order.** Barrier down: early >30 s, then average gap, then late >60 s. Barrier up:
    still down >10 s, then gap, then up >10 s early. Per band of how far ahead (0-1, 1-2, 2-5, 5-8 min). Scored on what
    the page shows, every second, against the real barrier.
 
@@ -277,7 +279,14 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
      2026): a berth-first one, and a classic one without a shadow, by the page record (`src/push.js` PageRecorder); a
      classic crossing with a berth-first shadow (Portslade) by its `closures` lines instead, so that line leaves it out.
 4. **Page** (only on Rich's "push"): on `main`, `git fetch`, `node scripts/build-crossings.js`, then `--check`;
-   `sh scripts/bump-assets.sh` if `shared/` changed; look at it at 390 px before pushing.
+   `sh scripts/bump-assets.sh` if `shared/` changed; look at it at 390 px; then **the page check, which must print
+   PASS before the push**: `node .claude/skills/crossing-launch/page-check/page-check.mjs <id> [<id>...]` (after the
+   server deploy: the page talks to the live API for its crossing). It tests what PageSpeed marks a page down for,
+   at Google's phone size and speed: errors and refused server requests, layout shift, largest paint, the "main
+   content" marker, names on every button and link, alt text, title/description/canonical, nothing from another
+   site in the head, the local map picture, and the text not moving when the font arrives on Android or Windows.
+   A FAIL names its fix; the lessons behind each check are in `PAGESPEED.md`. After the push, PageSpeed itself
+   (Stage 10, "Then what PageSpeed sees").
 5. Let it run ≥ 3 days; `crossing-audit` against the real barrier, reading what the page was told from the server's
    record (Stage 11), never from a recorder on the Mac (Rich, 17 Dec: no long Mac runs).
 - **Exit:** the replay check's gates pass on live days too.
@@ -328,14 +337,10 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
   "push and deploy" the server, rebuild on `main`, `--check`, commit, "push". Verify the **running** page with `.claude/skills/crossing-audit/scripts/stale-check.js`.
 - **Then what crawlers see:** `curl -s -A OAI-SearchBot https://railcrossing.uk/<id>/` shows the title, the `<h1>`, the
   description and the About block's questions without running code; `node scripts/indexnow.mjs /<id>/ /`.
-- **Then what PageSpeed sees** (the page's fixes of 2026-12-19 must hold for every new crossing): run
-  pagespeed.web.dev on `https://railcrossing.uk/<id>/`, phone and computer. Accessibility, Best practices, SEO and
-  Agentic browsing all 100; Cumulative Layout Shift under 0.1; no browser errors (an error there is usually the page
-  asking the server for something this crossing doesn't offer). Rich runs it, or open his saved report link in Chrome
-  and read `window.__LIGHTHOUSE_MOBILE_JSON__` / `__LIGHTHOUSE_DESKTOP_JSON__` (the keyless API's quota is usually
-  spent). Anything short of that: find its cause before the next crossing. A new `font-weight` in a stylesheet needs
-  its pair of sized stand-ins in `shared/theme.css` (measure with `~/rc-data/lab/fontweights.mjs`), or that weight's
-  text jumps when the font arrives.
+- **Then what PageSpeed sees** (after the push; `PAGESPEED.md` check 2): Rich runs pagespeed.web.dev on
+  `https://railcrossing.uk/<id>/`, phone and computer, and sends the links. Accessibility, Best practices, SEO and
+  Agentic browsing all 100; layout shift under 0.1. Anything short: find its cause before the next crossing and add a
+  check for it to `page-check/page-check.mjs`. (The homepage's performance score is the map's, not the crossing's.)
 - **Design system:** a new state or new words on the page go into the design system (`CLAUDE.md` on `main`).
 
 ## Stage 11 — Watch — code
