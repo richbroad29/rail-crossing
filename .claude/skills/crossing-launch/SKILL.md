@@ -243,12 +243,31 @@ tighter, so for the first non-MCB crossing bring the comparison to Rich rather t
 
 **No hidden trial (Rich, 14 Dec 2026: "launch the page from day 1 in the wild and monitor it from there ... Speed is
 more important").** A crossing goes public (home page, map, sitemap) at its first deploy and is watched on live days;
-the gates before it are the replay check (Stage 8) and the release check (step 2).
+the gates before it are the replay check (Stage 8), the capacity check (step 2) and the release check (step 3).
 
 1. **Before the deploy, do Stage 10's "Before going live" items** (position by eye, station name and type words, its
    figures, its local map picture) and set `listed: true` in the seed, then rewrite the definition. (`listed: false`
    at `/<id>/` in a coming-soon county is refused by the build: it is no longer used for a trial.)
-2. **The release check** (Rich, 14 Dec 2026: once for every GROUP of crossings released together, not per crossing):
+2. **The capacity check: will the server still have room?** (Rich, 19 Dec 2026: before each launch; under both limits,
+   carry on; over either, pause the launch and pick up live-crossings ticket 02, which holds the research on more
+   processor capacity. The same check comes before any other always-on job, e.g. bringing the train map back, ticket 10.)
+   - At least 25 h before the planned deploy, start the sampler on the server (read-only, low priority, stops itself
+     after 25 h): copy `.claude/skills/crossing-launch/scripts/capacity-sample.sh` to the server's `~/capacity/` with
+     `scp` (the server's checkout is `backend-v2`, which doesn't carry the skill), then there run
+     `nohup nice -n 19 ~/capacity/capacity-sample.sh > /dev/null 2>&1 < /dev/null &` (all three streams redirected,
+     or the ssh session never closes). It writes `~/capacity/samples-<UTC start>.log`, one sample every 5 min.
+   - When it has stopped, copy that file to the Mac and run
+     `node .claude/skills/crossing-launch/scripts/capacity-read.js <file>`. **GO = carry on. PAUSE = stop the launch**,
+     tell Rich which limit and both figures, and reopen ticket 02. The limits: the busiest 60 minutes may ask for at
+     most **60% of the server's guaranteed processor share** (0.25 vCPU on today's Always Free machine; 48% with
+     Portslade and Yapton, 17-18 Dec 2026), and free memory may not fall below **250 MB** at any sample (lowest then
+     310 MB; Yapton's launch night stalled at 160-250 MB). The reader leaves out the hour after a restart (its timetable
+     read is a one-off peak). Judge only from the machine's totals, as the reader does: a program's own CPU counter
+     (`ps`, `top`) includes the time the machine was held back, so it reads high.
+   - Right after the deploy (step 4), start the sampler again; when it stops, read it against the before file
+     (`capacity-read.js <before> <after>`) for what the release added, and add a row to `SCALE.md` item 8's table.
+     After two or three launches the limit can become "room for N more crossings".
+3. **The release check** (Rich, 14 Dec 2026: once for every GROUP of crossings released together, not per crossing):
    on the commit about to be deployed, with every crossing of the release in its `config/crossings/`, run from that
    checkout `node backend/tools/server-run.js --day <a day the pack has whole> --from <a busy stretch, e.g. 07:30>
    --logs ~/rc-data/pack --tt <a timetable of that day covering every crossing> --corpus <corpus-latest.json.gz>
@@ -260,7 +279,7 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
    every crossing; one crossing's day timetable (`tools/replay/day-timetables.js`) is enough for a one-crossing release.
    `--without` prints the release's memory share on the Mac, ROUGH: at Yapton two runs gave +11 and +46 MB (the same
    server alone varied ~40 MB between runs); read the server's own `/health` memory after the deploy. Not exercised by it: Darwin's board, the station-board poll, a restart's restore.
-3. **Server** (only on Rich's literal "push and deploy"): push `backend-v2`, then the deploy sequence in `CLAUDE.md`
+4. **Server** (only on Rich's literal "push and deploy"): push `backend-v2`, then the deploy sequence in `CLAUDE.md`
    (fetch, review, `merge --ff-only`, restart, verify), with the run history copied into `data/logs/runs/` before the
    restart.
    - **Network Rail before the restart, without connecting** (Yapton's launch, 15-16 Dec: our own test connections and
@@ -268,17 +287,16 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
      connection, from any machine. On the server: `/health` `nrod.holdUntil` null and `nrod.lastRefusalAt` older than
      21 min, and no `refused our login` in the journal (short `--since`). A hold on = wait it out, then restart.
      The restart connects through `src/nrod-gate.js`: train positions, then VSTP 10 s later, then TRUST.
-   - **Server capacity before adding a crossing** (Yapton's launch night, 16 Dec: CPU steal 92%, swapping, both pages
-     stalled 21:20-21:25): read the server's `/health` memory and `free -m` available before the deploy and again an
-     hour after, and give Rich both figures with the release check's `--without` share. Live-crossings ticket 02 sets the
-     limits (on launch night 160-250 MB was available, with the train map running, when it stalled).
+   - **Memory an hour after the restart** (Yapton's launch night, 16 Dec: CPU steal 92%, swapping, both pages stalled
+     21:20-21:25 with 160-250 MB available): `free -m` available above step 2's 250 MB; below it, tell Rich at once.
+     Then start step 2's after-launch sampler.
    - Verify: every feed connected once (`Network Rail: <feed> connecting` in the journal, ~10 s apart), a normal first
      5-minute berth count, `/health` ok, `https://api.railcrossing.uk/crossing/<id>/stream` gives a snapshot at once
      and a heartbeat within ~10 s, and **the page record is on**: the journal's `Page record:` line names the crossing
      and `/health` `push.<id>.record` counts grow. Every crossing is recorded once (live-crossings ticket 03, live 19 Dec
      2026): a berth-first one, and a classic one without a shadow, by the page record (`src/push.js` PageRecorder); a
      classic crossing with a berth-first shadow (Portslade) by its `closures` lines instead, so that line leaves it out.
-4. **Page** (only on Rich's "push"): on `main`, `git fetch`, `node scripts/build-crossings.js`, then `--check`;
+5. **Page** (only on Rich's "push"): on `main`, `git fetch`, `node scripts/build-crossings.js`, then `--check`;
    `sh scripts/bump-assets.sh` if `shared/` changed; look at it at 390 px; then **the page check, which must print
    PASS before the push**: `node .claude/skills/crossing-launch/page-check/page-check.mjs <id> [<id>...]` (after the
    server deploy: the page talks to the live API for its crossing). It tests what PageSpeed marks a page down for,
@@ -287,7 +305,7 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
    site in the head, the local map picture, and the text not moving when the font arrives on Android or Windows.
    A FAIL names its fix; the lessons behind each check are in `PAGESPEED.md`. After the push, PageSpeed itself
    (Stage 10, "Then what PageSpeed sees").
-5. Let it run ≥ 3 days; `crossing-audit` against the real barrier, reading what the page was told from the server's
+6. Let it run ≥ 3 days; `crossing-audit` against the real barrier, reading what the page was told from the server's
    record (Stage 11), never from a recorder on the Mac (Rich, 17 Dec: no long Mac runs).
 - **Exit:** the replay check's gates pass on live days too.
 
@@ -346,6 +364,7 @@ the gates before it are the replay check (Stage 8) and the release check (step 2
 ## Stage 11 — Watch — code
 
 - `crossing-audit` on days 1, 7 and 30; findings into `crossing-audit/KNOWN-ISSUES.md` tagged with the id.
+- **Capacity a day on:** Stage 9 step 2's after-launch reading, its row in `SCALE.md` item 8's table.
 - **What the page was told** comes from the server's own record (live-crossings ticket 03, live 17 Dec 2026): the daily
   app log's `cat:"page"` lines (state on change, a snapshot every 15 min, every change the page was sent). On the
   server, `node tools/page-record.js --crossing <id> --out <dir> data/logs/<date>.jsonl*` writes the same two files the

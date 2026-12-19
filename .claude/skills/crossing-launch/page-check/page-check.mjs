@@ -1,6 +1,6 @@
 // Pre-launch page check: what PageSpeed (Lighthouse) will mark a crossing page down for, tested on the
 // locally built site BEFORE "push", so a new crossing's page is right first time (PageSpeed review,
-// 2026-12-19; the lessons are in ../SKILL.md, Stage 9 step 4).
+// 2026-12-19; the lessons are in ../SKILL.md, Stage 9 step 5).
 //
 //   node .claude/skills/crossing-launch/page-check/page-check.mjs <id> [<id>...] [--root <checkout>]
 //

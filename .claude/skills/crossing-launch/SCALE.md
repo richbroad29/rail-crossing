@@ -1,7 +1,8 @@
 # Before adding crossings in bulk
 
 Rich, 4 Dec 2026: "Make a note to do [it] when we start to scale crossings in bulk and make sure it's picked up at
-that point." Not needed for one crossing at a time (Yapton: ~0.3% of a core). Work through this list before launching
+that point." Not needed for one crossing at a time (Yapton: ~0.3% of a core), except item 8's capacity check, which
+runs before every launch (SKILL.md Stage 9 step 2). Work through this list before launching
 crossings in bulk (more than a handful at once, or any work for scale), and tell Rich it is due. Measure before and
 after each fix; keep the page = server every second and the replay check's numbers identical.
 
@@ -39,7 +40,8 @@ work per train event, every crossing validated the same way.
 5. **Open connections per server: measure, then size the server.** Every crossing-page viewer and every homepage map
    holds one open stream. `push.js` caps a process at 20,000 (pages then poll), `map-push.js` the same for maps; on
    today's 952 MB server the real limit is lower and NOT measured. Measure memory per open stream, then size the
-   machine (Oracle's free tier also offers a 4-core 24 GB Arm machine, if capacity allows; item 2's memory needs a
+   machine (Oracle's free tier also offers Arm machines of up to 2 cores and 12 GB in all, if capacity allows: its Always
+   Free page, checked 19 Dec 2026; item 2's memory needs a
    bigger machine anyway).
 
 6. **Spreading viewers over more than one server.** One process sends every message to every viewer. With tens of
@@ -53,6 +55,19 @@ work per train event, every crossing validated the same way.
    many crossings); the facts kept are per crossing. Seeding a new crossing's history = `tools/seed-runs.js` over its
    berth logs (~1 min a day on the Mac). The timetable is re-published on every burst of short-notice timetables
    (~300 a day at Yapton): measure that per-crossing cost too.
+
+8. **Server headroom: the capacity check before every launch** (live-crossings ticket 02; Rich, 19 Dec 2026). SKILL.md
+   Stage 9 step 2 samples the server for 25 h before each launch and again after it, and pauses a launch that would
+   leave the busiest 60 minutes over 60% of the guaranteed processor share, or free memory under 250 MB. For a bulk
+   launch the whole release has to fit: estimate it from the "added" column below before starting. When a launch
+   pauses, ticket 02 holds the research: what uses the processor (besides the crossings, the main server keeps national
+   records, ~1.4 GB a day of TRUST, every area's berth messages and every area's signal-box messages; the Darwin logger
+   is ~30% of the machine's demand; each could be trimmed, at the cost of the record) and moving to Oracle's free Arm
+   machine (item 5; one left unused counts as idle and can be taken back within 7 days).
+
+   | Measured | Live crossings | Busiest 60 min (share 0.25 vCPU) | Lowest free memory | Added by the launch |
+   |---|---|---|---|---|
+   | 17-18 Dec 2026 (ticket 02, train map off) | Portslade, Yapton | 48% (0.120 vCPU) | 310 MB | baseline |
 
 Done already (don't redo): event routing by area (each berth event goes only to the crossings whose routes cross its
 area; barrier events by crossing code).
