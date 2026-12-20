@@ -424,6 +424,14 @@ function inlineStyles(html, rel) {
   return out;
 }
 
+// The templates' <!-- notes --> are for whoever edits them, not for visitors (PageSpeed, 2026-12-20): they were 2.3 KB
+// of a crossing page's 14.5 KB compressed, which took it past the ~14 KB a connection delivers in its first round
+// trip, so the rest of the page (the street map picture with it) waited one more. A note alone on its lines goes
+// with its line; one inside a line leaves the line's other text.
+function dropComments(html) {
+  return html.replace(/^[ \t]*<!--(?!\[)[\s\S]*?-->[ \t]*\n/gm, '').replace(/<!--(?!\[)[\s\S]*?-->/g, '');
+}
+
 // The local map picture, when scripts/render-local-maps.mjs has made one (ticket 12). NOT lazy: on a
 // phone it is the largest thing in the first screen (Google's LCP element), and lazy-loading it
 // delays exactly the paint Google times; fetchpriority="high" starts it ahead of the scripts (PageSpeed,
@@ -908,8 +916,8 @@ writes['about/index.html'] = aboutPage(withTheme(fs.readFileSync(path.join(__dir
 writes['manifest.webmanifest'] = HOME_MANIFEST;
 writes['robots.txt'] = ROBOTS;
 
-// Stylesheets into the pages, then asset stamps on what is still linked.
-for (const k of Object.keys(writes)) if (k.endsWith('.html')) writes[k] = inlineStyles(writes[k], k);
+// Stylesheets into the pages, the templates' notes out of them, then asset stamps on what is still linked.
+for (const k of Object.keys(writes)) if (k.endsWith('.html')) writes[k] = dropComments(inlineStyles(writes[k], k));
 // Asset stamps: generated pages come out unstamped; give them the token already in use.
 const stamp = text => token ? text.replace(/((?:src|href)=")((?:\.\.\/)*(?:shared|map)\/[A-Za-z0-9._-]+\.(?:js|css))(?:\?v=[^"]*)?"/g, `$1$2?v=${token}"`) : text;
 for (const k of Object.keys(writes)) if (k.endsWith('.html')) writes[k] = stamp(writes[k]);

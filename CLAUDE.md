@@ -170,7 +170,8 @@ re-stamps them. **Run it whenever you change `shared/*.js`, and commit the resul
 `shared/*.css` INTO every page it generates, squeezed, so a change to `shared/*.css` reaches the pages only through
 `node scripts/build-crossings.js` (`--check` fails until it is run). The templates still name them with ordinary
 `<link rel="stylesheet">` lines; the build swaps each for the file's text. Pages it does not generate (the observer,
-`map/`) still link theirs. The scripts carry `defer`, so an inline call into them waits for `DOMContentLoaded`.
+`map/`) still link theirs. The scripts carry `defer`, so an inline call into them waits for `DOMContentLoaded`. The
+build also drops the templates' `<!-- notes -->` from the pages: write them freely in the templates.
 
 GitHub Pages sends `cache-control: max-age=600` on everything and offers no way to override it,
 so without the token a browser can hold the OLD `crossing.js` for ten minutes while fetching the

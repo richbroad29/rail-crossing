@@ -154,6 +154,11 @@ function staticChecks(path) {
   const linked = [...html.matchAll(/<link[^>]+rel="stylesheet"[^>]*>/g)].map((m) => m[0]).filter((l) => !/href="https?:/.test(l));
   report(path, 'styles written into the page, none to fetch', !linked.length && /<style>/.test(head),
     linked.length ? linked.join(' ') + ' (build-crossings.js inlines shared/*.css: rebuild)' : '');
+  // The page should arrive in one round trip: a connection's first flight carries ~14.6 KB, response headers
+  // included, and whatever is beyond it waits one more round trip (on Google's phone the street map came 0.6 s
+  // later when a crossing page was 14.6 KB compressed, 2026-12-20). Compressed here as a server would.
+  const gz = zlib.gzipSync(Buffer.from(html)).length;
+  report(path, 'page fits the first round trip (under 14 KB compressed)', gz < 14000, `${(gz / 1024).toFixed(1)} KB` + (gz < 14000 ? '' : ': trim the page (template notes are dropped by the build; long lists?)'));
   const blocking = [...html.matchAll(/<script\b[^>]*\bsrc="[^"]*"[^>]*>/g)].map((m) => m[0]).filter((t) => !/\b(defer|async)\b/.test(t));
   report(path, 'scripts run once the page is read (defer)', !blocking.length, blocking.length ? blocking.join(' ') + ' (add defer; inline calls into them go in DOMContentLoaded)' : '');
   // The site's font is NOT asked for early: Chrome holds the first paint for a preloaded font (0.09-0.15 s at phone
@@ -207,9 +212,10 @@ async function lighthouseLoad() {
   const version = JSON.parse(readFileSync(join(dirname(req.resolve('lighthouse')), '..', 'package.json'), 'utf8')).version;
   return (LH = { lighthouse, launcher, desktop, version });
 }
-// What must pass. The dependency tree may hold only the site's font (kept, by choice: see the font check above) and
-// the home-screen app file (manifest), which the Mac's Chrome fetches at load and the Chrome PageSpeed runs does not
-// (no such request in its 2026-12-20 report).
+// What must pass. The dependency tree may hold only the site's font (kept, by choice: see the font check above), the
+// live stream (PageSpeed lists the page's push connection, /…/stream, on pages that open one; it IS the live data,
+// so it stays; this run blocks the live server, so it never sees it), and the home-screen app file (manifest), which
+// the Mac's Chrome fetches at load and the Chrome PageSpeed runs does not (no such request in its 2026-12-20 report).
 const MUST = ['render-blocking-insight', 'network-dependency-tree-insight', 'unminified-css', 'image-delivery-insight'];
 async function googleTest(path) {
   const lh = await lighthouseLoad();
@@ -227,7 +233,7 @@ async function googleTest(path) {
         if (id === 'network-dependency-tree-insight') {
           const urls = []; const walk = (ch) => { for (const v of Object.values(ch || {})) { urls.push(v.url || ''); walk(v.children); } };
           walk(a.details?.items?.[0]?.value?.chains);
-          const real = urls.filter((u) => u.replace(BASE, '') !== path && !/\.webmanifest$/.test(u) && !/\/shared\/fonts\/schibsted-grotesk-latin(-ext)?\.woff2$/.test(u));
+          const real = urls.filter((u) => u.replace(BASE, '') !== path && !/\.webmanifest$/.test(u) && !/\/shared\/fonts\/schibsted-grotesk-latin(-ext)?\.woff2$/.test(u) && !/^https:\/\/api\.railcrossing\.uk\/.*\/stream$/.test(u.split('?')[0]));
           if (real.length) failing.push('dependency tree: ' + real.map((u) => u.replace(BASE, '')).join(', '));
           continue;
         }

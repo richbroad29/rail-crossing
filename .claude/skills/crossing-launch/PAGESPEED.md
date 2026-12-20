@@ -53,14 +53,20 @@ fix below; these are the ways a launch or a page change can still break one.
 7. **Keep space for whatever arrives later** (the placeholder closure cards; width and height on every picture), so
    nothing below it jumps.
 8. **What only PageSpeed shows.** Its test phone has no graphics chip and a simulated network. The homepage map
-   blocked it for 2.7 s (performance 68) where the Mac blocks ~0.05 s, and the cost of connecting to another
-   website doesn't show on the Mac. Hence check 2.
+   blocked it for 1.35-2.7 s (performance 68-74) where the Mac blocks ~0.05 s, and the cost of connecting to another
+   website doesn't show on the Mac. Hence check 2. Measured 20 Dec, at Google's phone size and a quarter of the Mac's
+   speed: with the map drawn in software, as on Google's machine, the homepage keeps the main thread busy 2.3-3.5 s,
+   almost all of it the browser's own drawing work (0.3-0.4 s without the map; 1x pixels saved only ~11%); with a
+   graphics chip the longest single block is ~0.2 s, within Google's "good" for responding to a tap.
 9. **Styles go in the page, not in files it must fetch** (20 Dec). Google fails "render-blocking requests" on ANY
    stylesheet the page fetches before it can draw, and "network dependency tree" on anything important fetched
    behind the page. `build-crossings.js` writes `shared/*.css` into every generated page, squeezed (Google also
    fails unsqueezed CSS: "minify CSS"); the templates keep ordinary `<link rel="stylesheet">` lines for it to swap.
    First text came ~0.6 s sooner at phone speed (Portslade 1.43 to 0.84 s, About 1.52 to 0.70 s) for ~7 KB more
-   page. **A change to `shared/*.css` needs a rebuild** (`--check` fails until then); a new stylesheet needs nothing
+   page. **The page must still arrive in one round trip** (~14 KB compressed, headers included; page-check measures
+   it): at 14.6 KB Google's phone got the street map 0.6 s later. The build drops the templates' `<!-- notes -->`
+   (2.3 KB of a crossing page), so a note costs nothing; a long list in the page does.
+   **A change to `shared/*.css` needs a rebuild** (`--check` fails until then); a new stylesheet needs nothing
    else. A `url(...)` in a stylesheet is rewritten from `/shared/` to the site root on the way in.
 10. **Scripts carry `defer`** (they were already last on the page, so nothing changes in how it behaves); an inline
    call into them waits for `DOMContentLoaded`, as the crossing page's `initCrossing` does. A script without `defer`
@@ -79,8 +85,12 @@ fix below; these are the ways a launch or a page change can still break one.
    - "Use efficient cache lifetimes": GitHub Pages gives every file 10 minutes and cannot be changed (Google wants 30
      days). The only fix is Cloudflare's proxy in front of the site; not worth changing how the live site is served
      for one round trip on a returning visit.
-   - "Network dependency tree": the font only (lesson 5). Clearing it would mean asking for it early, which costs
-     the first paint, or loading it from a script, which makes it later for everyone.
+   - "Network dependency tree": the font (lesson 5), and on pages with live push (the homepage, push crossings) the
+     live stream itself, which IS the live data. Clearing the font would mean asking for it early, which costs the
+     first paint, or loading it from a script, which makes it later for everyone.
+   - About on the computer test: layout shift ~0.03 (limit 0.1). Without the early font request, Google's Linux
+     machine, which has none of the fonts the stand-ins copy, draws a line or two differently until the font arrives;
+     a Mac 0.005, Windows' Arial 0.009.
    - "Minify JavaScript" (orange): ~28 KB of comments; squeezing needs a build tool and changes how every script is
      served, and Google estimates no speed gain.
    - The homepage's "minimize main-thread work": the map on PageSpeed's phone without a graphics chip (lesson 8).
@@ -104,6 +114,10 @@ fix below; these are the ways a launch or a page change can still break one.
 - A picture offered in several widths reports its width (`naturalWidth`) already divided by the screen's
   sharpness, so a waste sum on it always reads zero: measure a fresh copy of the file it took (page-check does;
   its first version passed everything this way).
+- To see the homepage map as Google's machine does, draw WebGL in software: a real off-screen Chrome with
+  `--disable-gpu --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader` (headless Chrome on the Mac
+  draws no map at all). The local Lighthouse's own phone run multiplies the Mac's work by 4, so compare its numbers
+  with each other, not with PageSpeed's.
 - A PageSpeed report's request list (`audits['network-requests']`) is the quickest way to see what PageSpeed's
   Chrome actually fetched; strip the `?v=` from the addresses before printing them (the browser tool blocks text
   with query strings).
