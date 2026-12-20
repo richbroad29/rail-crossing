@@ -129,5 +129,13 @@ console.log('\nDecision 2: a train is held');
         ['BARRIERS DOWN', 'Opening once the train is clear', 'Next Open | 37s | or more', 'Now |  | Open in 37s or more']);
 }
 
+// The words the pages describe must be the words they show: the About text on every generated page (the site's About
+// page and each crossing's) said the page shows "train held" after 20 Dec, when no page says it any more.
+{
+  const pages = ['about/index.html'].concat(fs.readdirSync(REPO).filter((d) => fs.existsSync(path.join(REPO, d, 'index.html')) && d !== 'about').map((d) => d + '/index.html'));
+  const stale = pages.filter((f) => /says "train held"/i.test(fs.readFileSync(path.join(REPO, f), 'utf8')));
+  check('no page describes the old "train held" words (' + pages.length + ' pages read)', stale, []);
+}
+
 console.log(`\n${fail ? fail + ' FAILED, ' : 'All ' + (pass + fail) + ' checks: '}${pass} passed${fail ? '' : ', 0 failed'}.`);
 process.exit(fail ? 1 : 0);

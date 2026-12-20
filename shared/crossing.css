@@ -29,8 +29,8 @@ h1.hdr-title{margin:6px 0 0}
 .status-title::first-letter{text-transform:uppercase}
 /* Room for two lines, always. The line-height is pinned because `normal` varies by font, and the
    two-line min-height means the box is the same height in every barrier state, which is the
-   point: the longest messages ("Train held — no closure for > 1m 40s", "Can't reach the train
-   data. Retrying…") wrap beside the drawing, the common ones fit on one line. No tabular figures:
+   point: the longest messages ("Opening once the train is clear", "Can't reach the train data.
+   Retrying…") wrap beside the drawing, the common ones fit on one line. No tabular figures:
    in Schibsted Grotesk they widen the full stop too ("data . Retrying"). */
 .status-msg{font-size:15px;font-weight:600;margin-top:3px;line-height:1.35;min-height:2.7em}
 .barrier-wrap{flex-shrink:0;display:flex;align-items:center}
