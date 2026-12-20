@@ -6,13 +6,14 @@
 // on it, for the page's alt text). scripts/build-crossings.js puts it in the About block.
 //
 // Run on the Mac (needs Google Chrome; ~20 s a crossing), after `node scripts/build-crossings.js`,
-// then run build-crossings.js again so the pages show the pictures:
+// then run build-crossings.js again so the pages show the pictures. It then makes each new picture's
+// smaller copies itself (scripts/local-map-sizes.mjs: 360 and 540 wide, which the pages also offer):
 //   node scripts/render-local-maps.mjs             every crossing with a page (live or coming soon)
 //   node scripts/render-local-maps.mjs --missing   only those without a picture yet
 //   node scripts/render-local-maps.mjs portslade   one, by its page address
 // It opens a real Chrome window OFF-SCREEN: MapLibre does not draw in headless Chrome here, nor in
 // a hidden tab (both learned 2026-11-12). Remake at each twice-yearly check: businesses change.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync, existsSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -238,3 +239,8 @@ try {
     console.log(`${e.slug}: local-map.webp, ${stns.length} station(s), ${biz.length} businesses (${biz.map(b => b.name).join(', ') || 'none'})`);
   }
 } finally { ws.close(); chrome.kill(); server.close(); }
+// The smaller copies the pages offer beside the 720 picture (not for a trial render into --out).
+if (!OUT) {
+  const made = spawnSync(process.execPath, [join(ROOT, 'scripts', 'local-map-sizes.mjs'), ...live.map(e => e.slug)], { stdio: 'inherit' });
+  if (made.status !== 0) { console.error('local-map-sizes.mjs failed: the pages cannot be rebuilt until it succeeds'); process.exit(1); }
+}

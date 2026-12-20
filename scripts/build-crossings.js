@@ -27,6 +27,10 @@
 // rebuild alone never forces browsers to re-download unchanged code. When the shared code has
 // changed, run scripts/bump-assets.sh as before — it stamps every crossing page.
 //
+// The stylesheets are written INTO each generated page, squeezed (inlineStyles below): a template names
+// them with ordinary <link rel="stylesheet"> lines and this script swaps each for its file's text. So a
+// change to shared/*.css reaches the pages only through a rebuild; `--check` fails until then.
+//
 // Generated files are committed; there is no build step on deploy. Never edit them by hand.
 //
 // Usage (from the repo root):
@@ -381,19 +385,66 @@ function page(id, d, r, template) {
     });
 }
 
+// The site's stylesheets, written into each page (PageSpeed, 2026-12-20). A stylesheet the page has to fetch
+// holds back its first paint until it arrives: Google's "render-blocking requests" and "network dependency
+// tree" fail on any, and on a phone's first visit it cost ~0.12 s. The four files come to ~7 KB compressed, so
+// carrying them in every page costs less than the extra round trip did. Squeezed on the way in (comments and
+// spare spaces out), since Google also marks unsqueezed styles down; url(...) inside a file is rewritten from
+// the file's folder (/shared/) to the site root, because in the page it would be read from the page's folder.
+const CSS_SQUEEZED = {};
+function squeezeCss(css) {
+  // One pass that keeps quoted strings exactly and drops /* comments */ (a comment can hold an apostrophe).
+  const parts = []; let code = '';
+  for (let i = 0; i < css.length; i++) {
+    const ch = css[i];
+    if (ch === '/' && css[i + 1] === '*') { const end = css.indexOf('*/', i + 2); if (end < 0) throw new Error('unclosed CSS comment'); i = end + 1; code += ' '; continue; }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1; while (j < css.length && css[j] !== ch) j += css[j] === '\\' ? 2 : 1;
+      if (j >= css.length) throw new Error('unclosed CSS string');
+      parts.push([code, css.slice(i, j + 1)]); code = ''; i = j; continue;
+    }
+    code += ch;
+  }
+  parts.push([code, '']);
+  // Spaces are only dropped beside { } ; , and after : (never before it: `a :hover` is not `a:hover`), and never
+  // beside + or - (calc() needs them) or between words.
+  const tidy = c => c.replace(/\s+/g, ' ').replace(/ ?([{};,]) ?/g, '$1').replace(/: /g, ':');
+  return parts.map(([c, str]) => tidy(c) + str).join('').replace(/;}/g, '}').trim();
+}
+function inlineStyles(html, rel) {
+  const out = html.replace(/<link rel="stylesheet" href="((?:\.\.\/)*)shared\/([A-Za-z0-9._-]+\.css)(?:\?v=[^"]*)?">/g, (m, up, name) => {
+    if (!CSS_SQUEEZED[name]) {
+      const css = fs.readFileSync(path.join(ROOT, 'shared', name), 'utf8')
+        .replace(/url\((['"]?)(?!data:|https?:|\/)([^'")]+)\1\)/g, (u, q, p) => `url(${q}${path.posix.join('/shared/', p)}${q})`);
+      CSS_SQUEEZED[name] = squeezeCss(css);
+    }
+    return `<style>${CSS_SQUEEZED[name]}</style>`;
+  }).replace(/<\/style>\n<style>/g, '');
+  if (/<link rel="stylesheet" href="(?!https?:)/.test(out)) throw new Error(`${rel}: a local stylesheet link the builder could not inline`);
+  return out;
+}
+
 // The local map picture, when scripts/render-local-maps.mjs has made one (ticket 12). NOT lazy: on a
 // phone it is the largest thing in the first screen (Google's LCP element), and lazy-loading it
 // delays exactly the paint Google times; fetchpriority="high" starts it ahead of the scripts (PageSpeed,
 // 2026-12-19). Tapping it opens the homepage map around the crossing (homeMapUrl).
+// Offered in three widths (scripts/local-map-sizes.mjs makes the smaller two and says why those), each screen
+// taking the first at least as sharp as itself (PageSpeed, 2026-12-20). `sizes` is the picture's width on the
+// page: the page column (480 px at most) less 68 px of padding, so 412 px on a wide screen.
+const LOCAL_MAP_WIDTHS = [420, 610];      // and the 720 original; scripts/local-map-sizes.mjs makes the same two
 function localMapHtml(slug, name, road, town, crossingNumber) {
   const lmPath = path.join(ROOT, slug, 'local-map.json');
   if (!fs.existsSync(lmPath) || !fs.existsSync(path.join(ROOT, slug, 'local-map.webp'))) return '';
+  const missing = LOCAL_MAP_WIDTHS.filter(w => !fs.existsSync(path.join(ROOT, slug, `local-map-${w}.webp`)));
+  if (missing.length) throw new Error(`${slug}: no local-map-${missing.join('/')}.webp: run node scripts/local-map-sizes.mjs ${slug}`);
   const lm = JSON.parse(fs.readFileSync(lmPath, 'utf8'));
   // Stations first, then up to six landmarks, nearest first (as drawn on the picture).
   const near = (lm.stations || []).map(st => `${st} station`).concat(lm.businesses.slice(0, 6).map(b => b.name));
   const alt = `Street map of about ${lm.widthMetres} metres around ${name}${road ? ` on ${road}` : ''}, ${town}` +
     (near.length ? `, with ${andList(near)} nearby.` : '.');
-  const img = `<img src="local-map.webp" width="360" height="240" decoding="async" fetchpriority="high" alt="${esc(alt)}">`;
+  const srcset = LOCAL_MAP_WIDTHS.map(w => `local-map-${w}.webp ${w}w`).concat('local-map.webp 720w').join(', ');
+  const img = `<img src="local-map.webp" srcset="${srcset}" sizes="(max-width: 480px) calc(100vw - 68px), 412px" ` +
+    `width="360" height="240" decoding="async" fetchpriority="high" alt="${esc(alt)}">`;
   return `<a class="about-map" data-track="map-link: ${esc(slug)} local map" href="${esc(homeMapUrl(crossingNumber))}" aria-label="${esc(`See ${name} on the map`)}">${img}</a>`;
 }
 // The homepage map, starting on one crossing: in the middle, highlighted, with 20 km across showing (shared/home.js, startView).
@@ -830,7 +881,7 @@ const directoryText = directory(defs, rows, LIST, soonSlugs);
 const directoryUrl = `shared/directory.json?v=${directoryVersion(directoryText)}`;
 const template = withTheme(fs.readFileSync(path.join(__dirname, 'templates', 'crossing-page.html'), 'utf8'));
 
-const token = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/shared\/[A-Za-z0-9._-]+\.css\?v=(\d+)/) || [])[1];
+const token = (fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').match(/shared\/[A-Za-z0-9._-]+\.(?:css|js)\?v=(\d+)/) || [])[1];
 // County lists, for every county with at least one crossing page (coming soon or live, listed).
 const DIR = JSON.parse(directoryText).crossings;
 const COUNTY_PAGES = {}, countyCounts = {};
@@ -857,6 +908,8 @@ writes['about/index.html'] = aboutPage(withTheme(fs.readFileSync(path.join(__dir
 writes['manifest.webmanifest'] = HOME_MANIFEST;
 writes['robots.txt'] = ROBOTS;
 
+// Stylesheets into the pages, then asset stamps on what is still linked.
+for (const k of Object.keys(writes)) if (k.endsWith('.html')) writes[k] = inlineStyles(writes[k], k);
 // Asset stamps: generated pages come out unstamped; give them the token already in use.
 const stamp = text => token ? text.replace(/((?:src|href)=")((?:\.\.\/)*(?:shared|map)\/[A-Za-z0-9._-]+\.(?:js|css))(?:\?v=[^"]*)?"/g, `$1$2?v=${token}"`) : text;
 for (const k of Object.keys(writes)) if (k.endsWith('.html')) writes[k] = stamp(writes[k]);

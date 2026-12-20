@@ -19,7 +19,7 @@ Goals, in order of priority:
 index.html                       Homepage: the crossing finder (GENERATED, see below)
 manifest.webmanifest             Homepage app file (generated)
 portslade/index.html             The actual app (Boundary Road) (GENERATED from the template)
-portslade/local-map.webp/.json   Its About-block street map (scripts/render-local-maps.mjs)
+portslade/local-map.webp/.json   Its About-block street map (scripts/render-local-maps.mjs); local-map-420/-610.webp = its smaller copies
 shared/predict.js                PREDICTION CORE — shared by BOTH apps (see below)
 shared/closure-card.js           Closure card markup — shared by BOTH apps (see below)
 shared/closure-card.css          Styles for the above; loaded by both apps
@@ -41,6 +41,7 @@ scripts/crossing-list.csv        MASTER crossing list (Network Rail + road/town/
 scripts/build-crossings.js       Generates every page/file marked generated, from definitions + the list
 scripts/templates/               crossing-page.html, home-page.html
 scripts/render-local-maps.mjs    Makes each live crossing's local map picture (Mac + Chrome)
+scripts/local-map-sizes.mjs      Makes each picture's 420 and 610 wide copies (render-local-maps runs it; the pages offer all three)
 scripts/render-icons.mjs         Makes the icon PNGs and favicon.ico from shared/icon.svg (Mac + Chrome)
 scripts/finder-test.js           Tests for shared/finder.js against the search rules
 README.md                        Almost empty
@@ -163,8 +164,13 @@ distances are not set tabular.
 ### Run `sh scripts/bump-assets.sh` before pushing a frontend change
 
 Every asset tag in `index.html` and `portslade/index.html` carries a `?v=` token; the script
-re-stamps them. **Run it whenever you change `shared/*.js` or `shared/*.css`, and commit the
-result with the change.**
+re-stamps them. **Run it whenever you change `shared/*.js`, and commit the result with the change.**
+
+**Stylesheets are not linked from the generated pages (2026-12-20, PageSpeed):** `build-crossings.js` writes
+`shared/*.css` INTO every page it generates, squeezed, so a change to `shared/*.css` reaches the pages only through
+`node scripts/build-crossings.js` (`--check` fails until it is run). The templates still name them with ordinary
+`<link rel="stylesheet">` lines; the build swaps each for the file's text. Pages it does not generate (the observer,
+`map/`) still link theirs. The scripts carry `defer`, so an inline call into them waits for `DOMContentLoaded`.
 
 GitHub Pages sends `cache-control: max-age=600` on everything and offers no way to override it,
 so without the token a browser can hold the OLD `crossing.js` for ten minutes while fetching the

@@ -292,8 +292,9 @@
     }
     // The library's stylesheet comes with its code (2026-12-19): in the page head it held back the first
     // screen. It goes in where the head link was, ahead of the site's own stylesheets, so they still
-    // override it exactly as before. The map waits for both; a stylesheet that fails to load does not
-    // stop the map (only its buttons would look plain), a script that fails does.
+    // override it exactly as before (they are in the page itself since 2026-12-20: the first <style>). The map
+    // waits for both; a stylesheet that fails to load does not stop the map (only its buttons would look
+    // plain), a script that fails does.
     function loadLib() {
       if (window.maplibregl) return Promise.resolve();
       var css = new Promise(function (done) {
@@ -301,7 +302,7 @@
         l.rel = 'stylesheet'; l.href = 'https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css';
         l.integrity = 'sha384-' + LIB_CSS_SRI; l.crossOrigin = 'anonymous';
         l.onload = l.onerror = function () { done(); };
-        document.head.insertBefore(l, document.head.querySelector('link[rel="stylesheet"]'));
+        document.head.insertBefore(l, document.head.querySelector('style, link[rel="stylesheet"]'));
       });
       var js = new Promise(function (resolve, reject) {
         var s = document.createElement('script');

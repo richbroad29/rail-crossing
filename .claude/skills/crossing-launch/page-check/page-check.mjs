@@ -9,13 +9,25 @@
 // local port and checks each `/<id>/` page, the homepage and the About page. Every check prints PASS or FAIL with its
 // numbers; the exit code is 1 if anything failed. Needs Google Chrome (Mac) and Node 22+. Takes ~1 min a page.
 //
+// It also runs Google's own test, Lighthouse 13.8 (the version PageSpeed runs, 2026-12), on every page as a phone and
+// as a computer, and fails on the insights PageSpeed marked red on 2026-12-20 (render-blocking requests, network
+// dependency tree beyond the site's font, minify CSS, image delivery). Install it once on the Mac (Google's package from npm, ~96 MB, uses
+// the Chrome already there):
+//   mkdir -p ~/rc-data/lab/lh && cd ~/rc-data/lab/lh && npm init -y >/dev/null && npm install --ignore-scripts lighthouse@13.8.0
+// (or point LH_DIR at another install). PageSpeed's own copy runs on Linux, where Chrome reports a picture's size
+// on the page WITHOUT the screen's sharpness; the Mac's counts it, so the picture check below does PageSpeed's sum
+// itself rather than trust the local Lighthouse on that one.
+//
 // What it does NOT reproduce: PageSpeed's own phone (no graphics chip, simulated network), so the homepage
 // map's blocking time and the cost of connecting to other websites are not measured here; run PageSpeed on
-// the live page after the push (SKILL.md) for those.
+// the live page after the push (SKILL.md) for those. Nor "use efficient cache lifetimes": GitHub Pages gives
+// every file 10 minutes and cannot be changed (PAGESPEED.md); it is reported, not failed.
 import http from 'node:http';
+import zlib from 'node:zlib';
+import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { readFileSync, existsSync, statSync, mkdtempSync, rmSync, readdirSync } from 'node:fs';
-import { join, extname, resolve } from 'node:path';
+import { join, extname, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const args = process.argv.slice(2);
@@ -30,6 +42,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const UA = 'Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 const PHONE = { width: 412, height: 823, deviceScaleFactor: 1.75, mobile: true };   // PageSpeed's test phone
+const COMPUTER = { width: 1350, height: 940, deviceScaleFactor: 1, mobile: false };   // and its computer
 const results = [];
 const report = (page, name, ok, detail) => { results.push(ok); console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${name.padEnd(44)} ${detail}`); };
 
@@ -43,8 +56,12 @@ const server = http.createServer((req, res) => {
   if (!f.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   if (existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html');
   if (!existsSync(f)) { res.writeHead(404); return res.end('not found'); }
-  res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' });
-  res.end(readFileSync(f));
+  // As GitHub Pages serves it: text compressed, every file good for 10 minutes.
+  const type = TYPES[extname(f)] || 'application/octet-stream', h = { 'Content-Type': type, 'Cache-Control': 'max-age=600' };
+  let body = readFileSync(f);
+  if (/text|javascript|json|svg|xml|manifest/.test(type) && /gzip/.test(req.headers['accept-encoding'] || '')) { body = zlib.gzipSync(body); h['Content-Encoding'] = 'gzip'; }
+  res.writeHead(200, h);
+  res.end(body);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${server.address().port}`;
@@ -132,11 +149,95 @@ function staticChecks(path) {
   const head = html.split('</head>')[0];
   const offsite = [...head.matchAll(/<link[^>]+rel="stylesheet"[^>]*>/g)].map((m) => m[0]).filter((l) => /href="https?:/.test(l));
   report(path, 'no stylesheet from another site in the head', !offsite.length, offsite.length ? offsite.join(' ') : '(they hold back the first screen)');
+  // 2026-12-20: Google fails "render-blocking requests" on ANY stylesheet the page must fetch before it can draw,
+  // and "network dependency tree" on anything important fetched behind the page (stylesheets, the font, scripts).
+  const linked = [...html.matchAll(/<link[^>]+rel="stylesheet"[^>]*>/g)].map((m) => m[0]).filter((l) => !/href="https?:/.test(l));
+  report(path, 'styles written into the page, none to fetch', !linked.length && /<style>/.test(head),
+    linked.length ? linked.join(' ') + ' (build-crossings.js inlines shared/*.css: rebuild)' : '');
+  const blocking = [...html.matchAll(/<script\b[^>]*\bsrc="[^"]*"[^>]*>/g)].map((m) => m[0]).filter((t) => !/\b(defer|async)\b/.test(t));
+  report(path, 'scripts run once the page is read (defer)', !blocking.length, blocking.length ? blocking.join(' ') + ' (add defer; inline calls into them go in DOMContentLoaded)' : '');
+  // The site's font is NOT asked for early: Chrome holds the first paint for a preloaded font (0.09-0.15 s at phone
+  // speed, 2026-12-20, low priority too) and it arrived only ~0.03 s sooner. It is the one item left in Google's
+  // dependency tree, by choice (PAGESPEED.md).
+  const pre = [...head.matchAll(/<link[^>]+rel="preload"[^>]*>/g)].map((m) => m[0]).filter((l) => /as="font"/.test(l));
+  report(path, 'no font asked for early (it holds the first paint)', !pre.length, pre.join(' '));
   if (IDS.some((id) => path === `/${id}/`)) {   // crossing pages only
     const img = (html.match(/<img src="local-map\.webp"[^>]*>/) || [])[0];
     report(path, 'local map picture: present, early, not lazy', !!img && /fetchpriority="high"/.test(img) && !/loading="lazy"/.test(img),
       img ? 'fetchpriority=' + ((img.match(/fetchpriority="(\w+)"/) || [])[1] || 'none') : 'missing: node scripts/render-local-maps.mjs --missing, then rebuild');
+    const set = img ? [...(img.match(/srcset="([^"]*)"/) || ['', ''])[1].matchAll(/([\w.-]+\.webp) (\d+)w/g)].map((m) => [m[1], +m[2]]) : [];
+    const absent = set.filter(([f]) => !existsSync(join(ROOT, path.slice(1), f))).map(([f]) => f);
+    report(path, 'local map picture offered at 420, 610 and 720 wide', set.map(([, w]) => w).join() === '420,610,720' && !absent.length && /sizes="/.test(img || ''),
+      absent.length ? 'missing ' + absent.join(', ') + ': node scripts/local-map-sizes.mjs' + path.replace(/\//g, ' ') : set.map(([f, w]) => w).join(', ') || 'no srcset');
   }
+}
+
+// Google's "improve image delivery", as PageSpeed counts it: a picture's pixels beyond its place on the page are
+// waste, its place measured in CSS pixels (the Linux Chrome PageSpeed runs does not count the screen's sharpness),
+// as a share of the file; more than 4 KB fails, or 12 KB when the page offers widths (srcset). Run on the page as
+// loaded, so it is the copy Chrome actually took.
+// The file's own pixels come from a fresh copy of it: a picture with widths on offer reports its width already
+// divided by the screen's sharpness (naturalWidth), which would hide every byte of waste (caught 2026-12-20).
+const imageWaste = `(async () => JSON.stringify(await Promise.all([...document.images].filter(i => i.complete && i.naturalWidth && i.clientWidth && !/\\.svg/.test(i.currentSrc)).map(async i => {
+  const own = await new Promise(res => { const im = new Image(); im.onload = () => res([im.naturalWidth, im.naturalHeight]); im.onerror = () => res([0, 0]); im.src = i.currentSrc; });
+  const e = performance.getEntriesByName(i.currentSrc)[0] || {}; const bytes = Math.min(e.decodedBodySize || 0, e.encodedBodySize || e.decodedBodySize || 0);
+  const ratio = own[0] ? 1 - (i.clientWidth * i.clientHeight) / (own[0] * own[1]) : 0;
+  const allowed = (i.srcset || i.closest('picture')) ? 12288 : 4096;
+  return { src: i.currentSrc.split('/').pop(), shown: i.clientWidth + 'x' + i.clientHeight, file: own.join('x'), bytes, waste: Math.round(Math.max(0, ratio) * bytes), allowed };
+}))))()`;
+function imageReport(path, who, list) {
+  const bad = list.filter((x) => x.waste > x.allowed);
+  report(path, `pictures no bigger than their place: ${who}`, !bad.length,
+    (bad.length ? bad : list).map((x) => `${x.src} ${x.file} (${(x.bytes / 1024).toFixed(1)} KB) shown ${x.shown}: ${(x.waste / 1024).toFixed(1)} KB spare, ${(x.allowed / 1024).toFixed(0)} allowed`).join(' | ') || '(no pictures)');
+  if (list.some((x) => !x.bytes || x.file === '0x0')) report(path, `pictures measured: ${who}`, false, 'a picture\'s size or bytes could not be read');
+}
+
+// ---- Google's own test (Lighthouse 13.8) on the page, as a phone and as a computer ----
+const LH_DIR = process.env.LH_DIR || join(process.env.HOME, 'rc-data/lab/lh');
+let LH = null;
+async function lighthouseLoad() {
+  if (LH) return LH;
+  const req = createRequire(join(LH_DIR, 'package.json'));
+  let lighthouse, launcher, desktop;
+  try {
+    lighthouse = (await import(req.resolve('lighthouse'))).default;
+    launcher = await import(req.resolve('chrome-launcher'));
+    desktop = (await import(join(dirname(req.resolve('lighthouse')), 'config/desktop-config.js'))).default;
+  } catch { return (LH = { missing: true }); }
+  const version = JSON.parse(readFileSync(join(dirname(req.resolve('lighthouse')), '..', 'package.json'), 'utf8')).version;
+  return (LH = { lighthouse, launcher, desktop, version });
+}
+// What must pass. The dependency tree may hold only the site's font (kept, by choice: see the font check above) and
+// the home-screen app file (manifest), which the Mac's Chrome fetches at load and the Chrome PageSpeed runs does not
+// (no such request in its 2026-12-20 report).
+const MUST = ['render-blocking-insight', 'network-dependency-tree-insight', 'unminified-css', 'image-delivery-insight'];
+async function googleTest(path) {
+  const lh = await lighthouseLoad();
+  if (lh.missing) return report(path, 'Google\'s own test (Lighthouse)', false, `not installed in ${LH_DIR}: see the install line at the top of page-check.mjs`);
+  const chrome = await lh.launcher.launch({ chromePath: CHROME, chromeFlags: ['--headless=new', '--no-first-run'] });
+  try {
+    for (const [who, config] of [['phone', undefined], ['computer', lh.desktop]]) {
+      const r = await lh.lighthouse(BASE + path, { port: chrome.port, output: 'json', logLevel: 'error', onlyCategories: ['performance'],
+        blockedUrlPatterns: ['*api.railcrossing.uk*', '*gc.zgo.at*', '*goatcounter*', '*script.google.com*', '*googleusercontent.com*', '*unpkg.com*', '*openfreemap*'] }, config);
+      const A = r.lhr.audits, failing = [];
+      for (const id of MUST) {
+        const a = A[id];
+        if (!a) { failing.push(id + ' (not in this Lighthouse)'); continue; }
+        if (a.score === null || a.score >= 0.9) continue;
+        if (id === 'network-dependency-tree-insight') {
+          const urls = []; const walk = (ch) => { for (const v of Object.values(ch || {})) { urls.push(v.url || ''); walk(v.children); } };
+          walk(a.details?.items?.[0]?.value?.chains);
+          const real = urls.filter((u) => u.replace(BASE, '') !== path && !/\.webmanifest$/.test(u) && !/\/shared\/fonts\/schibsted-grotesk-latin(-ext)?\.woff2$/.test(u));
+          if (real.length) failing.push('dependency tree: ' + real.map((u) => u.replace(BASE, '')).join(', '));
+          continue;
+        }
+        failing.push(a.title + ': ' + (a.details?.items || []).slice(0, 3).map((it) => (it.url || '').replace(BASE, '')).join(', '));
+      }
+      const cache = A['cache-insight'], js = A['unminified-javascript'];
+      report(path, `Google's own test, ${who} (Lighthouse ${lh.version})`, !failing.length, failing.length ? failing.join(' | ') :
+        `perf ${Math.round(r.lhr.categories.performance.score * 100)}; not failed here: cache lifetimes ${cache?.score === 0 ? 'RED' : cache?.score < 0.9 ? 'orange' : 'ok'} (GitHub's 10 min), minify JavaScript ${js?.score < 0.9 ? 'orange' : 'ok'}, dependency tree ${A['network-dependency-tree-insight']?.score === 1 ? 'ok' : 'red: the font only'}`);
+    }
+  } finally { await chrome.kill(); }
 }
 
 function weightCheck() {
@@ -179,7 +280,14 @@ async function pageChecks(path) {
     report(path, 'every button and link has a name', !nameless.length, nameless.length ? nameless.length + ' without: ' + nameless.join(', ') + ' (give icon-only ones an aria-label)' : '');
     report(path, 'every picture has alt text', noAlt === 0, noAlt ? noAlt + ' without' : '');
     report(path, 'language, title, one h1, description, canonical', !!b.lang && !!b.title && b.h1 === 1 && b.desc && b.canon, JSON.stringify(b));
+    imageReport(path, 'phone', JSON.parse(await ev(c, imageWaste)));
+    await c.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await c.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await c.send('Emulation.setDeviceMetricsOverride', COMPUTER);
+    await c.send('Page.reload', { ignoreCache: true }); await sleep(4000);
+    imageReport(path, 'computer', JSON.parse(await ev(c, imageWaste)));
   } finally { await c.quit(); }
+  await googleTest(path);
   // 2. The font arriving late on Android and Windows/Linux: draw the first screen with the site font, then with
   //    what those phones show until it arrives; nothing may move. Apple devices use their own font (barely moves).
   c = await chrome();

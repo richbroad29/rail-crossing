@@ -302,9 +302,11 @@ the gates before it are the replay check (Stage 8), the capacity check (step 2) 
    server deploy: the page talks to the live API for its crossing). It tests what PageSpeed marks a page down for,
    at Google's phone size and speed: errors and refused server requests, layout shift, largest paint, the "main
    content" marker, names on every button and link, alt text, title/description/canonical, nothing from another
-   site in the head, the local map picture, and the text not moving when the font arrives on Android or Windows.
-   A FAIL names its fix; the lessons behind each check are in `PAGESPEED.md`. After the push, PageSpeed itself
-   (Stage 10, "Then what PageSpeed sees").
+   site in the head, styles in the page and scripts deferred, the local map picture in its three widths and no
+   bigger than its place (PageSpeed's own sum), and the text not moving when the font arrives on Android or Windows;
+   then Google's own test (Lighthouse 13.8, installed once in `~/rc-data/lab/lh`: the install line is at the top of
+   page-check.mjs) as a phone and a computer. A FAIL names its fix; the lessons behind each check are in
+   `PAGESPEED.md`. After the push, PageSpeed itself (Stage 10, "Then what PageSpeed sees").
 6. Let it run ≥ 3 days; `crossing-audit` against the real barrier, reading what the page was told from the server's
    record (Stage 11), never from a recorder on the Mac (Rich, 17 Dec: no long Mac runs).
 - **Exit:** the replay check's gates pass on live days too.
@@ -339,7 +341,9 @@ the gates before it are the replay check (Stage 8), the capacity check (step 2) 
      definition), and read the questions on the built page.
      A coming-soon crossing that gets a barrier record (an EIR reply) can have its figures added the same way
      before it launches.
-  4. Its local map picture: `node scripts/render-local-maps.mjs <id>` on the Mac (look at `<id>/local-map.webp`).
+  4. Its local map picture: `node scripts/render-local-maps.mjs <id>` on the Mac (look at `<id>/local-map.webp`). It
+     makes the 420 and 610 wide copies the page also offers (`scripts/local-map-sizes.mjs`, which says if a busy map
+     will not fit Google's allowance); the build stops if they are missing.
   5. **Route names** (Rich, 14 Dec 2026: proper names, as National Rail writes them). Stations and a station's other
      entries are named automatically (`backend/src/place-names.js`); the other places a train starts or ends at
      (depots, sidings, yards, quarries, signals) read as CORPUS's description tidied, some cryptically ("Horsham Up
@@ -357,8 +361,10 @@ the gates before it are the replay check (Stage 8), the capacity check (step 2) 
   description and the About block's questions without running code; `node scripts/indexnow.mjs /<id>/ /`.
 - **Then what PageSpeed sees** (after the push; `PAGESPEED.md` check 2): Rich runs pagespeed.web.dev on
   `https://railcrossing.uk/<id>/`, phone and computer, and sends the links. Accessibility, Best practices, SEO and
-  Agentic browsing all 100; layout shift under 0.1. Anything short: find its cause before the next crossing and add a
-  check for it to `page-check/page-check.mjs`. (The homepage's performance score is the map's, not the crossing's.)
+  Agentic browsing all 100; layout shift under 0.1. Insights: the only ones expected to stay marked down are "use
+  efficient cache lifetimes" (GitHub Pages), "network dependency tree" holding only the font, and "minify JavaScript"
+  (each by choice, `PAGESPEED.md`); anything else short: find its cause before the next crossing and add a check for it to `page-check/page-check.mjs`.
+  (The homepage's performance score is the map's, not the crossing's.)
 - **Design system:** a new state or new words on the page go into the design system (`CLAUDE.md` on `main`).
 
 ## Stage 11 — Watch — code
