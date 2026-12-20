@@ -156,21 +156,24 @@ function buildEventCard(kind, pr, closedForMs, openForMs) {
   if (pr.fc && kind === 'open' && pr.status !== 'CLOSED') return { kind: 'open', at: null };
   if (pr.fc && kind === 'close') return { kind: 'close', forecast: pr.fc.look, at: pr.fc.f.at };
   if (kind === 'open') {
-    // The real barrier (PREDICT.derive): still down past its open estimate -> "Any moment"; down with no train
+    // The real barrier (PREDICT.derive): still down past its open estimate -> "Overdue"; down with no train
     // expected -> no open time at all ("Unknown").
     return { kind: 'open', at: pr.nextOpenTime, held: pr.openHeld, awaiting: pr.openAwaiting, unknown: pr.openUnknown,
-             sub: pr.openHeld ? 'until train clears'
+             sub: pr.openHeld ? ''
                               : pr.openUntilFc ? 'Open until around ' + PREDICT.fmtShort(pr.openUntilFc.f.at)
                               : (openForMs > 0 ? 'Open for ' + fmtDownFor(openForMs) : '') };
   }
-  // The real barrier: the close estimate has passed and it is not down yet -> "Closing soon".
+  // The real barrier: the close estimate has passed and it is not down yet -> "Overdue".
   return { kind: 'close', at: pr.nextCloseTime, held: pr.closeHeld, awaiting: pr.closeAwaiting,
-           sub: pr.closeHeld ? 'train held'
+           sub: pr.closeHeld ? ''
                              : (closedForMs > 0 ? 'Closed for ' + fmtDownFor(closedForMs) : '') };
 }
 
-// fmtEta renders a held value as "> 1m 40s" and a live one as the plain countdown; the
-// sub-line says so in words when held, because a bound has no duration to promise.
+// A held value (a minimum) is its figure in grey with "or more" on the line under it, never a countdown: "More than 2m 2s"
+// wrapped to two lines or overflowed the 165 px box at 390 px (tickets 06 + 11, 20 Dec 2026). Once a time has passed
+// without the barrier moving, the box says "Overdue"; under an overdue close there is no "Closed for", because the
+// reopen time holds when the barrier comes down late (Yapton's record: down a median 34 s late, up 10 s late), so that
+// figure would overstate the closure and contradict Next open.
 //
 // A live countdown is measured from `t` and a held one from `heldT` (PREDICT.heldRef): the
 // first targets a moment and must tick towards it, the second is a lower bound stamped when
@@ -191,16 +194,21 @@ function fillEventCard(slot, ev, t, heldT) {
   }
   if (ev && ev.unknown) { v.textContent = 'Unknown'; setValueTone(v, 'cv-idle'); $('c' + slot + 'sub').textContent = 'no train expected'; return; }
   if (ev && ev.awaiting && ev.at) {
-    v.textContent = ev.kind === 'open' ? 'Any moment' : 'Closing soon';
-    setValueTone(v, ev.kind === 'open' ? 'cv-open' : 'cv-close'); $('c' + slot + 'sub').textContent = ''; return;
+    // Overdue: the time has passed and the real barrier has not moved. Under a close, no "Closed for": the reopen time holds
+    // when the barrier is late (Yapton record 17-19 Dec), so the closure will be shorter than that figure.
+    v.textContent = 'Overdue';
+    setValueTone(v, ev.kind === 'open' ? 'cv-open' : 'cv-close'); $('c' + slot + 'sub').textContent = ev.kind === 'open' ? (ev.sub || '') : ''; return;
   }
   if (!ev || !ev.at) {
     v.textContent = ev ? '--' : ''; setValueTone(v, 'cv-idle');
     $('c' + slot + 'sub').textContent = ''; return;
   }
-  v.textContent = PREDICT.fmtEta(ev.at.getTime() - (ev.held ? heldT : t), ev.held);
+  var left = ev.at.getTime() - (ev.held ? heldT : t);
+  setWord(v, left <= 0);
+  // A minimum shows its figure with "or more" under it ("More than 2m 2s" wraps or overflows the box at 390 px).
+  v.textContent = left <= 0 ? 'Overdue' : fmtCountdown(left);
   setValueTone(v, ev.held ? 'cv-held' : (ev.kind === 'open' ? 'cv-open' : 'cv-close'));
-  $('c' + slot + 'sub').textContent = ev.sub;
+  $('c' + slot + 'sub').textContent = ev.held ? (left > 0 ? 'or more' : '') : (left <= 0 && ev.kind === 'close' ? '' : ev.sub);
 }
 
 // The slots are positional: slot 0 is whatever happens NEXT. While the barriers are down
@@ -573,18 +581,13 @@ function updateStatus() {
     $('statusCard').classList.remove('pulse');
     if (upcoming) {
       var ms = nextCloseTime.getTime() - t;
-      // Held: a train is stopped short of the point that triggers the barrier, so the
-      // countdown is a floor, not a prediction. Deliberately worded WITHOUT the berth —
-      // "0006" means nothing to someone at the roadside. The observer, which is a field
-      // tool, does name it. ">" carries the floor in the space of one line: the long form
-      // wrapped on a phone, and a line that sometimes wraps is a card that changes size.
-      // Past the bound, fmtHeld reads "held", so drop the number rather than print "for held".
-      // Measured from the payload stamp rather than from now (pr.heldRef), so the bound
-      // does not tick down between polls — the same reference the Next Close card and the
-      // closure row use, so the three cannot show three different numbers.
-      var heldMs = nextCloseTime.getTime() - pr.heldRef;
-      if (pr.closeHeld) { msg = heldMs > 0 ? 'Train held — no closure for ' + PREDICT.fmtHeld(heldMs) : 'Train held on approach'; }
-      else if (status === 'CLOSING_SOON') { msg = ms <= 0 ? 'Closing soon' : 'Closing in ' + fmtCountdown(ms); }
+      // The heading names the state once; this line says why or when, never the heading's words again (live-crossings
+      // tickets 06 + 11, Rich agreed 20 Dec 2026). Held: why, from the server's reason (sent only while held) — a train
+      // ahead within two sections ("queued") or not yet at the point that lowers the barrier. Deliberately worded WITHOUT
+      // the berth: "0006" means nothing at the roadside. The minimum itself is in the Next close box ("59s / or more").
+      // Overdue (the close time has passed, the closure has not started): the time it was expected.
+      if (pr.closeHeld) { msg = /queued/.test(upcoming.closePendingReason || '') ? 'Waiting for the train ahead' : 'Train slower than expected'; }
+      else if (status === 'CLOSING_SOON') { msg = ms <= 0 ? 'Expected at ' + PREDICT.fmtShort(nextCloseTime) : 'Closing in ' + fmtCountdown(ms); }
       else { msg = 'Next closure in ' + fmtCountdown(ms); }
     } else { msg = 'No more closures expected today'; }
     // A forecast train first (design §6): "Open until around 10:26", a clock time that does not tick; or, for one the

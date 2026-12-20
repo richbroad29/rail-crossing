@@ -148,6 +148,10 @@
                 // clear step, not when the clock runs out. Both absent on older payloads.
                 closePending: !!c.closePending,
                 holdingOpen: !!c.holdingOpen,
+                // Why a close is held and since when (backend closePendingReason: unstruck / upstream / queued, '+'-joined;
+                // closePendingSince), present only while held. The page says why in words (tickets 06 + 11).
+                closePendingReason: c.closePendingReason || null,
+                closePendingSince: c.closePendingSince ? new Date(c.closePendingSince) : null,
                 // The REAL barrier, at a crossing whose barrier the signalling feed reports (Yapton; rules agreed
                 // 2 Dec 2026, backend berth-first/live-barrier.js). Absent elsewhere, and then nothing changes:
                 //   'down'     the barrier is down: current from start until the backend says it is up, whatever
@@ -461,9 +465,17 @@
       out.closeHeld = !!upcoming.closePending;
       if (upcoming.barrier === 'awaiting' && trustHold && closeTarget.getTime() <= t) out.closeAwaiting = true;
       setDownFor(out, upcoming);
-      // A held close is not "closing soon" — the trigger has not fired and the value is a
-      // floor, so promoting it to the amber state would claim an imminence we do not have.
-      if (!out.closeHeld && closeTarget.getTime() - t <= CLOSING_SOON_MS) out.status = 'CLOSING_SOON';
+      // A held close follows the same 90-second rule as any other close, measured on its minimum (from heldRef, so it does
+      // not tick between polls). Until 20 Dec 2026 a held close was never Closing soon ("the trigger has not fired"), so the
+      // page went amber -> green the moment a train became held (43 times a day at Portslade). Network Rail's barrier record
+      // said otherwise: in 81.5% of the seconds Portslade showed a held close (25 Nov - 1 Dec), the real barrier was already
+      // coming down or started within 90 s (live-crossings tickets 06 + 11; Rich agreed 20 Dec).
+      var closeIn = closeTarget.getTime() - (out.closeHeld ? out.heldRef : t);
+      if (closeIn <= CLOSING_SOON_MS) out.status = 'CLOSING_SOON';
+      // The open after a held close is a minimum too: it comes from where the train is expected to cross, which the hold says
+      // is not known. Shown as a countdown it was a median 78 s before the barrier was really fully up; as a minimum it holds
+      // in 85% of those seconds (same record).
+      if (out.closeHeld) out.openHeld = true;
     }
     return out;
   }

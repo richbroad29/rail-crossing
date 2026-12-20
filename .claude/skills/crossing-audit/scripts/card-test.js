@@ -140,13 +140,15 @@ check('start — end in the header',
 
 // The public app's ROW layout (rowHtml, 2026-11 rebrand) shows the same countdown in words —
 // "Open in 1m 16s" under the current closure — so the mirror has to hold there too. Its only
-// rewordings are the two awkward fmtEta tokens: "held" and "Soon" become sentences.
+// rewordings are fmtEta's tokens put into words: "held" and "Soon" become sentences, and a minimum ("> 9s" in the observer's
+// card) reads "Open in 9s or more" (tickets 06 + 11, 20 Dec 2026: the public page writes no ">"). Same figure either way.
 console.log('\nRow layout: the current closure\'s "Open in" mirrors the Next Open card\n');
 const openInOf = html => {
-  const m = /cr-under cr-now">([^<]*)</.exec(html); if (!m) return null;
-  const t = m[1].replace(/&gt;/g, '>');   // rowHtml escapes its text; the page shows '>'
+  const m = /cr-under cr-now(?: cr-clock)?">([^<]*)</.exec(html); if (!m) return null;
+  const t = m[1].replace(/&gt;/g, '>');   // rowHtml escapes its text
   if (t === 'Open once the train is clear') return 'held';
-  if (t === 'Opening soon') return 'Soon';
+  if (/^Was due to open at /.test(t)) return 'Soon';
+  const mm = /^Open in (.*) or more$/.exec(t); if (mm) return '> ' + mm[1];
   return t.replace(/^Open in /, '');
 };
 [false, true].forEach(held => {

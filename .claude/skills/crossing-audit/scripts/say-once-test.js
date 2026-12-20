@@ -1,0 +1,133 @@
+// Say it once (live-crossings tickets 06 + 11, Rich agreed 20 Dec 2026): in every state where the page used to repeat the
+// state's words ("Closing soon" x4 + "Soon", "held" x4), the heading names the state ONCE, the line under it says why or
+// when, the two boxes give a figure or "Overdue", and the closure rows give the clock time and the trains.
+//   - overdue close (the time has passed, the closure has not started): line "Expected at 18:53"; Next close "Overdue" with
+//     no "Closed for" (the reopen holds when the barrier is late, so that figure would contradict Next open); row pill
+//     "Overdue" and "Open in ...".
+//   - held close: Closing soon when its minimum is within 90 s (the barrier record: imminent in 81.5% of held seconds);
+//     line "Waiting for the train ahead" (queued) or "Train slower than expected"; a minimum is its figure + "or more";
+//     "Overdue" once it has run out; Next open beside it is a minimum too.
+//   - a closure that has ended is not listed.
+// Runs the REAL shared/predict.js + closure-card.js + crossing.js against a stub DOM at a frozen clock, as replay.js does.
+//   node .claude/skills/crossing-audit/scripts/say-once-test.js [repo-root]
+const fs = require('fs'), path = require('path');
+const REPO = process.argv[2] || path.resolve(__dirname, '../../../..');
+
+const els = {};
+const mkEl = id => ({ id, textContent: '', innerHTML: '', className: '', disabled: false,
+  style: new Proxy({}, { set: (o, k, v) => (o[k] = v, true), get: (o, k) => o[k] || '' }),
+  classList: { _s: new Set(), add(...c) { c.forEach(x => this._s.add(x)); }, remove(...c) { c.forEach(x => this._s.delete(x)); },
+               contains(c) { return this._s.has(c); } },
+  setAttribute() {}, getAttribute() { return ''; }, offsetWidth: 0, offsetHeight: 0 });
+global.document = { getElementById(id) { return els[id] || (els[id] = mkEl(id)); }, querySelectorAll() { return { forEach() {} }; }, title: '' };
+Object.defineProperty(global, 'navigator', { value: { userAgent: 'node' }, configurable: true, writable: true });
+global.window = { location: { search: '' } };
+global.fetch = () => Promise.reject(new Error('no network'));
+global.setInterval = global.setTimeout = () => 0;
+global.clearInterval = global.clearTimeout = () => {};
+const rd = f => fs.readFileSync(path.join(REPO, 'shared', f), 'utf8');
+const app = new Function(rd('predict.js') + ';\n' + rd('closure-card.js') + ';\n' + rd('crossing.js') +
+  ';return { takeData, useTrains, updateStatus, setCFG: c => { CFG = c; } };')();
+const CFGS = JSON.parse(rd('crossings.json'));
+const RealDate = Date;
+const setNow = ms => { global.Date = class extends RealDate { constructor(...a) { a.length ? super(...a) : super(ms); } static now() { return ms; } }; };
+const strip = h => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&gt;/g, '>').trim();
+
+// The page at `now` after a poll answered `payload` (received at `now`).
+function show(crossing, closures, nowISO) {
+  app.setCFG(CFGS[crossing]);
+  const t = RealDate.parse(nowISO); setNow(t);
+  app.useTrains(app.takeData({ upcomingClosures: closures, closureCount: closures.length }));
+  app.updateStatus();
+  const txt = id => (els[id] ? els[id].textContent : '');
+  const rows = (els.closureList ? els.closureList.innerHTML : '').split('<div class="cr-row').slice(1).map(r => {
+    const g = cls => { const m = r.match(new RegExp('<span class="' + cls + '[^"]*">([\\s\\S]*?)</span>')); return m ? strip(m[1]) : ''; };
+    return [g('cr-when'), g('cr-pill'), g('cr-under')].join(' | ');
+  });
+  return { heading: txt('statusTitle'), line: txt('statusMsg'), close: [txt('c0label'), txt('c0value'), txt('c0sub')].join(' | '),
+           open: [txt('c1label'), txt('c1value'), txt('c1sub')].join(' | '), row: rows[0] || '', rows };
+}
+const words = v => [v.heading, v.line, v.close, v.open, v.row].join(' ').toLowerCase().match(/soon|held|any moment/g) || [];
+
+let pass = 0, fail = 0;
+function check(label, actual, expected) {
+  const a = JSON.stringify(actual), e = JSON.stringify(expected);
+  if (a === e) { console.log(`  PASS  ${label}  (${a})`); pass++; }
+  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
+}
+const tr = (headcode, direction, origin, destination) => ({ headcode, direction, origin, destination, bestTime: '2026-12-16T09:00:00Z', trainType: 'passenger', source: 'ldbsv' });
+
+console.log('Decision 1: the barrier is due but not down yet');
+{
+  // Yapton 16 Dec 18:53:21 (Rich's screenshot): the Mac recorder's stream at that second, first three closures.
+  const ps = [
+    { start: '2026-12-16T18:53:10Z', predictedStart: '2026-12-16T18:53:10Z', end: '2026-12-16T18:55:45Z', closeConfirmed: true, barrier: 'awaiting',
+      trains: [tr('1S55', 'down', 'Portsmouth & Southsea', 'Brighton'), tr('1C50', 'up', 'London Victoria', 'Portsmouth Harbour')] },
+    { start: '2026-12-16T18:58:15Z', predictedStart: '2026-12-16T18:58:15Z', end: '2026-12-16T19:00:38Z', barrier: 'awaiting', trains: [tr('1N51', 'down', 'Southampton Central', 'Brighton')] },
+    { start: '2026-12-16T19:03:48Z', predictedStart: '2026-12-16T19:03:48Z', end: '2026-12-16T19:07:38Z', barrier: 'awaiting', trains: [tr('1C57', 'up', 'Portsmouth Harbour', 'Horsham')] }];
+  const v = show('yapton', ps, '2026-12-16T18:53:21Z');
+  check('Yapton 18:53:21: heading', v.heading, 'CLOSING SOON');
+  check('...the line says when it was expected', v.line, 'Expected at 18:53');
+  check('...Next close "Overdue", no "Closed for" under it', v.close, 'Next Close | Overdue | ');
+  check('...Next open unchanged', v.open, 'Next Open | 2m 24s | Open for 2m 30s');
+  check('...the row: its time, "Overdue", when it reopens', v.row, '18:53 | Overdue | Open in 2m 24s');
+  check('...the state\'s words once on screen', words(v).length, 1);
+  // Portslade: no barrier bit; the close countdown has reached zero before the train reaches its trigger.
+  const pz = [{ start: '2026-12-16T13:55:20Z', predictedStart: '2026-12-16T13:54:10Z', end: '2026-12-16T13:56:50Z', trains: [tr('1N29', 'east', 'Southampton Central', 'Brighton')] }];
+  const z = show('portslade', pz, '2026-12-16T13:54:30Z');
+  check('Portslade, countdown at zero: heading / line / box / row', [z.heading, z.line, z.close, z.row],
+        ['CLOSING SOON', 'Expected at 13:54', 'Next Close | Overdue | ', '13:54 | Overdue | Open in 2m 20s']);
+  check('...once on screen', words(z).length, 1);
+  // Barrier still down past its open time (Yapton "Any moment").
+  const po = [{ start: '2026-12-16T18:53:30Z', predictedStart: '2026-12-16T18:53:30Z', end: '2026-12-16T18:55:45Z', closeConfirmed: true, barrier: 'down',
+    trains: [tr('1S55', 'down', 'Portsmouth & Southsea', 'Brighton')] }];
+  const o = show('yapton', po, '2026-12-16T18:55:50Z');
+  check('open overdue: heading / line / box / row', [o.heading, o.line, o.close.split(' | ').slice(0, 2).join(' | '), o.row],
+        ['BARRIERS DOWN', 'Opening any moment', 'Next Open | Overdue', 'Now |  | Was due to open at 18:55']);
+  // A closure that has ended is not listed (it used to read "08:41 · Any moment now" until the next poll dropped it).
+  const pe = [{ start: '2026-12-16T08:41:39Z', predictedStart: '2026-12-16T08:41:39Z', end: '2026-12-16T08:45:00Z', trains: [tr('1S07', 'east', 'Portsmouth Harbour', 'Brighton')] },
+    { start: '2026-12-16T08:57:14Z', predictedStart: '2026-12-16T08:57:14Z', end: '2026-12-16T09:00:02Z', trains: [tr('1H08', 'west', 'London Victoria', 'Littlehampton')] }];
+  const e = show('portslade', pe, '2026-12-16T08:45:07Z');
+  check('an ended closure is not listed: the first row is the next one', e.row, '08:57 | In 12 min | Closed for 2m 50s');
+}
+
+console.log('\nDecision 2: a train is held');
+{
+  // Portslade 16 Dec 08:46:18 (Rich's screenshot): 1H15 queued behind 1S07 standing at Portslade station; the 08:46:12 answer
+  // (served closures log) with the reason and since the poll carried (held log: 08:45:26.391, queued).
+  const ps = [
+    { start: '2026-12-16T08:47:06.000Z', predictedStart: '2026-12-16T08:46:11.000Z', end: '2026-12-16T08:48:20Z', closePending: true, holdingOpen: false,
+      closePendingReason: 'queued', closePendingSince: '2026-12-16T08:45:26.391Z', trains: [tr('1H15', 'east', 'Littlehampton', 'London Victoria')] },
+    { start: '2026-12-16T08:57:14Z', predictedStart: '2026-12-16T08:57:14Z', end: '2026-12-16T09:00:02Z',
+      trains: [tr('1H08', 'west', 'London Victoria', 'Littlehampton'), tr('1N09', 'east', 'Southampton Central', 'Brighton')] },
+    { start: '2026-12-16T09:01:14Z', predictedStart: '2026-12-16T09:01:14Z', end: '2026-12-16T09:02:55Z', trains: [tr('1N16', 'west', 'Brighton', 'Southampton Central')] }];
+  const v = show('portslade', ps, '2026-12-16T08:46:18Z');
+  check('08:46:18: heading amber, not green', v.heading, 'CLOSING SOON');
+  check('...the line says why', v.line, 'Waiting for the train ahead');
+  check('...Next close: the minimum has run out', v.close, 'Next Close | Overdue | ');
+  check('...Next open: a minimum, not a countdown', v.open, 'Next Open | 2m 2s | or more');
+  check('...the row: when it was due, grey "Overdue"', v.row, '08:45 | Overdue | Closed for 2m 10s');
+  check('...no "held" anywhere; the state\'s words once', words(v), ['soon']);
+  // Slower than expected (unstruck): Portslade 16 Dec 11:03:50, Brighton -> Chichester, minimum now + 59 s.
+  const pu = [{ start: '2026-12-16T11:04:49Z', predictedStart: '2026-12-16T11:04:49Z', end: '2026-12-16T11:06:25Z', closePending: true,
+    closePendingReason: 'unstruck', closePendingSince: '2026-12-16T11:03:28Z', trains: [tr('2Y24', 'west', 'Brighton', 'Chichester')] }];
+  const u = show('portslade', pu, '2026-12-16T11:03:50Z');
+  check('slower than expected: heading / line / box / row', [u.heading, u.line, u.close, u.open, u.row],
+        ['CLOSING SOON', 'Train slower than expected', 'Next Close | 59s | or more', 'Next Open | 2m 35s | or more', '11:03 |  | Closed for 1m 40s']);
+  // The same 90-second rule as any close: a minimum further off leaves the crossing clear.
+  const pf = [{ ...pu[0], start: '2026-12-16T11:05:30Z', predictedStart: '2026-12-16T11:05:30Z' }];
+  check('a minimum over 90 s off: still Crossing clear', show('portslade', pf, '2026-12-16T11:03:50Z').heading, 'CROSSING CLEAR');
+  // No reason sent (the push stream does not carry it yet): the general words, and a dash for the time.
+  const pn = [{ ...pu[0], closePendingReason: undefined, closePendingSince: undefined }];
+  const n = show('portslade', pn, '2026-12-16T11:03:50Z');
+  check('no reason sent: "Train slower than expected", row "—"', [n.line, n.row.split(' | ')[0]], ['Train slower than expected', '—']);
+  // Train not yet clear of the crossing: the open is a minimum, said once in the line.
+  const pc = [{ start: '2026-12-16T08:46:48Z', predictedStart: '2026-12-16T08:46:48Z', end: '2026-12-16T08:48:30Z', holdingOpen: true,
+    trains: [tr('1H15', 'east', 'Littlehampton', 'London Victoria')] }];
+  const c = show('portslade', pc, '2026-12-16T08:47:53Z');
+  check('train not clear: line / box / row', [c.heading, c.line, c.close, c.row],
+        ['BARRIERS DOWN', 'Opening once the train is clear', 'Next Open | 37s | or more', 'Now |  | Open in 37s or more']);
+}
+
+console.log(`\n${fail ? fail + ' FAILED, ' : 'All ' + (pass + fail) + ' checks: '}${pass} passed${fail ? '' : ', 0 failed'}.`);
+process.exit(fail ? 1 : 0);

@@ -189,33 +189,32 @@
     var duration = P.fmtDownFor(p.end - (p.predictedStart || p.start));
     var when, whenCls = '', under, pill = '', pillCls = '';
     if (isCurrent) {
-      var eta = P.fmtEta(p.end.getTime() - (p.holdingOpen ? heldT : t), p.holdingOpen);
+      var openLeft = p.end.getTime() - (p.holdingOpen ? heldT : t);
+      var eta = P.fmtEta(openLeft, p.holdingOpen);
       when = 'Now'; whenCls = ' cr-now';
-      // fmtEta's awkward tokens, put into words: "held" once even the bound has passed (the train
-      // has not cleared), "Soon" when a live countdown has reached zero before the state catches up.
-      under = eta === 'held' ? 'Open once the train is clear' : eta === 'Soon' ? 'Opening soon' : 'Open in ' + eta;
+      // fmtEta's tokens put into words: "held" once even the bound has passed (the train has not cleared); "Soon" once the open
+      // time has passed and the barrier is still down; a held open is a minimum, "or more" (tickets 06 + 11: the state's words
+      // are said once, in the heading and the line under it, never again here).
+      under = eta === 'held' ? 'Open once the train is clear' : eta === 'Soon' ? 'Was due to open at ' + P.fmtShort(p.end)
+        : p.holdingOpen ? 'Open in ' + P.fmtCountdown(openLeft) + ' or more' : 'Open in ' + eta;
       // The real barrier (predict.js derive): down with no train expected, or still down past its open estimate.
       if (p.barrier === 'down' && p.openUnknown) under = 'No train expected';
-      else if (p.barrier === 'down' && !p.holdingOpen && eta === 'Soon') under = 'Opening any moment';
     } else {
       var w = p.window || { imminent: false, halfWidthSecs: 120 };
       var pStart = p.predictedStart || p.start;
       under = 'Closed for ' + duration;
       if (p.closePending) {
-        // The trigger has not fired and its projection has expired: a lower bound, not a time.
-        when = 'Held'; whenCls = ' cr-held';
-        pill = 'Not before ' + P.fmtCountdown(Math.max(0, pStart.getTime() - heldT));
-      } else if (p.barrier === 'awaiting' && pStart.getTime() <= t) {
-        // The real barrier: its close estimate has passed and it has not come down — Closing soon (rule 3).
-        when = 'Soon'; whenCls = ' cr-imminent';
-        pill = 'Closing soon'; pillCls = ' cr-pill-imminent';
-      } else if (w.imminent) {
-        // The trigger HAS fired; only the start is too close to put a clock time on.
-        when = 'Soon'; whenCls = ' cr-imminent';
-        pill = 'Any moment now'; pillCls = ' cr-pill-imminent';
+        // Held: the time it was due (since the hold began), in grey; "Overdue" once even the minimum has passed.
+        when = p.closePendingSince ? P.fmtShort(p.closePendingSince) : '—'; whenCls = ' cr-held';
+        if (pStart.getTime() - heldT <= 0) pill = 'Overdue';
+      } else if (pStart.getTime() <= t) {
+        // Its time has come and it has not closed yet: the time it was due, "Overdue", and when it reopens (the reopen holds
+        // when the barrier is late; "Closed for" would overstate it).
+        when = P.fmtShort(pStart); pill = 'Overdue'; pillCls = ' cr-pill-imminent';
+        if (p.end.getTime() > t) under = 'Open in ' + P.fmtCountdown(p.end.getTime() - t);
       } else {
         when = P.fmtShort(pStart);
-        pill = cap(P.fmtWhen(pStart.getTime() - t, w.halfWidthSecs >= 60));
+        pill = cap(P.fmtWhen(pStart.getTime() - t, w.halfWidthSecs >= 60 && !w.imminent));
       }
     }
     var html = '<div class="cr-row' + (isCurrent ? ' cr-current' : '') + '">';
@@ -227,7 +226,8 @@
     }
     html += '</span>';
     if (pill) html += '<span class="cr-pill' + pillCls + '">' + esc(pill) + '</span>';
-    html += '<span class="cr-under' + (isCurrent ? ' cr-now' : '') + '">' + esc(under) + '</span>';
+    // A line carrying a clock time ("Was due to open at 18:55") is set in normal figures: the tabular colon reads "18 : 55".
+    html += '<span class="cr-under' + (isCurrent ? ' cr-now' : '') + (/\d\d:\d\d/.test(under) ? ' cr-clock' : '') + '">' + esc(under) + '</span>';
     if (p.trains.some(function (x) { return x.isUncertain; })) {
       html += '<span class="cr-warn">⚠ Timing uncertain — train delayed with no estimate</span>';
     }
@@ -252,12 +252,19 @@
   // app, where the backend sends them): forecast trains, listed among the closures by time, each on its own row.
   function listHtml(periods, now, limit, heldT, opts) {
     var fc = (opts && opts.layout === 'rows' && opts.forecast) || [];
-    var rel = relevant(periods, now, fc.length ? 0 : limit);
+    // Rows only: a closure that has ended (not held open, not down) is not listed. relevant() keeps it a minute past its end,
+    // and rowHtml drew it as one still to come: "08:41 · Any moment now" after every Portslade closure until the next poll
+    // dropped it (~150 a day, median 7 s; live-crossings ticket 06). The observer's cards keep relevant() as it is.
+    var tt = now.getTime();
+    var rel = relevant(opts && opts.layout === 'rows' ? (periods || []).filter(function (p) {
+      var cur = p.barrier ? P.barrierCurrent(p, tt) : tt >= p.start.getTime() && (p.holdingOpen || tt <= p.end.getTime());
+      return cur || p.holdingOpen || p.barrier === 'down' || p.end.getTime() > tt;
+    }) : periods, now, fc.length ? 0 : limit);
     if (!rel.length && !fc.length) return '<div class="empty">No upcoming closures</div>';
     var one = opts && opts.layout === 'rows' ? rowHtml : cardHtml;
     if (!fc.length) return rel.map(function (p) { return one(p, now, heldT); }).join('');
     // By time: a closure by its close (the current one first), a forecast train by its barrier-down time.
-    var t = now.getTime(), items = [];
+    var t = tt, items = [];
     rel.forEach(function (p, i) {
       var cur = p.barrier ? P.barrierCurrent(p, t) : t >= p.start.getTime();
       items.push({ k: cur ? -Infinity : (p.predictedStart || p.start).getTime(), i: i, html: function () { return one(p, now, heldT); } });

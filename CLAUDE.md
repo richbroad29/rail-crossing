@@ -84,8 +84,12 @@ and would restyle the observer wholesale if loaded there).
 A countdown to a physical trigger that has **not fired** is a lower bound, not a prediction. When
 a projected berth strike expires (the train is stopped, not slow), the backend serves the class's
 own lag from its own trigger — close `now + offsetSecs`, open `now + openLagSecs` — and flags it.
-The client renders "held" / "≥ 1m 40s" rather than counting down, and **never** "Soon": "Soon" now
-means only what it was designed to mean, that the trigger HAS fired and the state is catching up.
+The client renders the bound as a minimum ("59s" with "or more" under it) rather than counting down, and "Overdue"
+once even the bound has passed. **Since 2026-12-20 (live-crossings tickets 06 + 11, Rich approved)** a held close is
+CLOSING SOON when its minimum is within 90 s, like any close (Network Rail's barrier record: imminent in 81.5% of held
+seconds), the line under the heading says why ("Waiting for the train ahead" for `queued`, otherwise "Train slower than
+expected"), and the Next open beside a held close is a minimum too. The page names a state once, in the heading; the boxes
+and rows never repeat it (`.claude/skills/crossing-audit/scripts/say-once-test.js`).
 
 `holdingOpen` additionally means **the period is still current past its `end`** — the closure ends
 when the train performs its clear step, not when a clock runs out. Three places must honour that

@@ -35,7 +35,8 @@ console.log('Rule 3: awaiting — never Barriers down by the clock');
   const ps = [period('10:00:00', '10:02:30', { barrier: 'awaiting' })];
   check('40 s before: Closing soon, counting', [derive(ps, '09:59:20').status, derive(ps, '09:59:20').closeAwaiting], ['CLOSING_SOON', false]);
   check('estimate passed by 30 s: still Closing soon, close awaiting', [derive(ps, '10:00:30').status, derive(ps, '10:00:30').closeAwaiting, !!derive(ps, '10:00:30').current], ['CLOSING_SOON', true, false]);
-  check('the row agrees: "Soon", pill "Closing soon", not Now', /Soon.*Closing soon/.test(text(row(ps, '10:00:30'))) && !/Now/.test(text(row(ps, '10:00:30'))), true);
+  // Tickets 06 + 11 (20 Dec 2026): the row says the time it was due and "Overdue", and when it reopens, never the heading's words.
+  check('the row agrees: its time, pill "Overdue", "Open in 2m 0s", not Now', text(row(ps, '10:00:30')), '10:00 Barnham → Brighton Overdue Open in 2m 0s');
   check('payload 2 min old (backend lost): back to the clock, Barriers down', derive(ps, '10:00:30', 120000).status, 'CLOSED');
 }
 
@@ -52,7 +53,7 @@ console.log('Rule 5: still down past its open estimate');
   const ps = [period('10:00:00', '10:02:30', { barrier: 'down', closeConfirmed: true })];
   const d = derive(ps, '10:03:10');
   check('40 s past: still Barriers down, open awaiting ("Any moment")', [d.status, d.openAwaiting], ['CLOSED', true]);
-  check('the row agrees: Now, "Opening any moment"', /Now.*Opening any moment/.test(text(row(ps, '10:03:10'))), true);
+  check('the row agrees: Now, "Was due to open at 10:02"', /Now.*Was due to open at 10:02/.test(text(row(ps, '10:03:10'))), true);
   check('it stays listed 3 min past its end', C.relevant ? C.relevant(P.buildClosures(ps), at('10:05:40')).length : 1, 1);
 }
 
