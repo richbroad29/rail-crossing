@@ -164,7 +164,7 @@ function buildEventCard(kind, pr, closedForMs, openForMs) {
                               : (openForMs > 0 ? 'Open for ' + fmtDownFor(openForMs) : '') };
   }
   // The real barrier: the close estimate has passed and it is not down yet -> "Overdue".
-  return { kind: 'close', at: pr.nextCloseTime, held: pr.closeHeld, awaiting: pr.closeAwaiting,
+  return { kind: 'close', at: pr.nextCloseTime, held: pr.closeHeld, behind: pr.closeBehind, awaiting: pr.closeAwaiting,
            sub: pr.closeHeld ? ''
                              : (closedForMs > 0 ? 'Closed for ' + fmtDownFor(closedForMs) : '') };
 }
@@ -177,7 +177,8 @@ function buildEventCard(kind, pr, closedForMs, openForMs) {
 //
 // A live countdown is measured from `t` and a held one from `heldT` (PREDICT.heldRef): the
 // first targets a moment and must tick towards it, the second is a lower bound stamped when
-// the payload was built and must NOT tick, or it is not a bound.
+// the payload was built and must NOT tick, or it is not a bound. Except a close held behind the train ahead (`behind`):
+// its minimum is a moment, that train's barrier-up, so it ticks towards it, still "or more".
 function fillEventCard(slot, ev, t, heldT) {
   $('c' + slot + 'label').textContent = ev ? (ev.kind === 'open' ? 'Next Open' : 'Next Close') : '';
   var v = $('c' + slot + 'value');
@@ -203,7 +204,7 @@ function fillEventCard(slot, ev, t, heldT) {
     v.textContent = ev ? '--' : ''; setValueTone(v, 'cv-idle');
     $('c' + slot + 'sub').textContent = ''; return;
   }
-  var left = ev.at.getTime() - (ev.held ? heldT : t);
+  var left = ev.at.getTime() - (ev.held && !ev.behind ? heldT : t);
   setWord(v, left <= 0);
   // A minimum shows its figure with "or more" under it ("More than 2m 2s" wraps or overflows the box at 390 px).
   v.textContent = left <= 0 ? 'Overdue' : fmtCountdown(left);

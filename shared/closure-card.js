@@ -126,7 +126,7 @@
         // barrier is NOT about to drop, which is the opposite of what the old "Soon" said.
         html += '<div class="closure-time-group"><span class="closure-time closure-held">Train held</span></div>';
         html += '<span class="closure-pill">Closed ' + duration + ' · not before '
-          + P.fmtCountdown(Math.max(0, pStart.getTime() - heldT)) + '</span>';
+          + P.fmtCountdown(Math.max(0, pStart.getTime() - (p.closeBehind ? t : heldT))) + '</span>';
       } else if (w.imminent) {
         // The end is a real prediction here: `imminent` means the trigger HAS fired and the
         // state is catching up (register #14), so only the start is too close to put a clock
@@ -204,9 +204,10 @@
       var pStart = p.predictedStart || p.start;
       under = 'Closed for ' + duration;
       if (p.closePending) {
-        // Held: the time it was due (since the hold began), in grey; "Overdue" once even the minimum has passed.
-        when = p.closePendingSince ? P.fmtShort(p.closePendingSince) : '—'; whenCls = ' cr-held';
-        if (pStart.getTime() - heldT <= 0) pill = 'Overdue';
+        // Held: the time it was due (since the hold began), in grey; "Overdue" once even the minimum has passed. Behind the
+        // train ahead (closeBehind): the soonest it can come down, that train's barrier-up, in grey.
+        when = p.closeBehind ? P.fmtShort(pStart) : p.closePendingSince ? P.fmtShort(p.closePendingSince) : '—'; whenCls = ' cr-held';
+        if (pStart.getTime() - (p.closeBehind ? t : heldT) <= 0) pill = 'Overdue';
       } else if (pStart.getTime() <= t) {
         // Its time has come and it has not closed yet: the time it was due, "Overdue", and when it reopens (the reopen holds
         // when the barrier is late; "Closed for" would overstate it).

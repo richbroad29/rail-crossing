@@ -39,7 +39,8 @@ the real barrier stayed down. One x per setting (below). No replay.
   other days. Neither crossing's main settings cleared 5%.
 - **The answer is settings in the crossing's definition**, read by the engine and refused if missing (never a
   default, never another crossing's). If the method ever changes which settings exist, change the definition
-  writer and the loader in the same change, and say so here.
+  writer and the loader in the same change, and say so here. (Done 21 Dec 2026: `timing.sameDirectionShare`
+  added to the count, the writer, the loader and both engines together.)
 
 ## The settings
 
@@ -48,7 +49,7 @@ the real barrier stayed down. One x per setting (below). No replay.
 | `timing.mergeOppositeMaxGapSecs` | do two trains going opposite ways share a closure? | opposite-direction pairs | every crossing |
 | `liveBarrier.holdForNextSecs.beforeUp` | while the barrier is down, does the next train's closure join this one? | every pair | barrier in the feed |
 | `liveBarrier.holdForNextSecs.overdue` | the barrier is still down after this closure's planned barrier-up: is it being held for the next train? | pairs whose barrier was still down 10 s after the first train's planned barrier-up | barrier in the feed |
-| same direction (no setting) | the engine merges only when the planned closures overlap (= 0 s) | same-direction pairs | every crossing: report only |
+| `timing.sameDirectionShare` | do two trains going the same way share a closure when their planned closures overlap? `never` or `overlap`, no number | same-direction pairs whose planned closures overlap | every crossing |
 
 ## 1. Inputs (code)
 
@@ -105,8 +106,14 @@ Yapton (163 days, 41,481 pairs) runs in about 35 s on the Mac; Portslade (30 day
 ## 3. Reaching the answer
 
 - **Each setting: the CHOSEN x.** No other choice is made by Claude.
-- **Same direction:** the chosen x is 0 s (= the engine's overlap rule) at every crossing so far. If it comes
-  out above 0 s, stop and tell Rich: the engine has no setting for it.
+- **Same direction:** `never` or `overlap`, whichever the count calls wrong less often (report line "SAME
+  DIRECTION, the setting"). Yapton: never 0.34 wrong a day, overlap 1.81; Portslade: 0.43 and 4.63.
+  - `never`: always two closures on predicted times. If the second's barrier-down falls before the first's
+    barrier-up, the page starts it there, "Waiting for the train ahead", "or more". They share one only once the
+    second's close is confirmed (it has struck its trigger berth) inside the first's closure.
+  - **A crossing with no barrier in the feed:** before `never` goes live, replay it (Stage 7). It must miss no
+    closure that `overlap` catches; otherwise it stays `overlap`, and tell Rich.
+  - If the same-direction x comes out above 0 s, stop and tell Rich: the engine has no setting for it.
 - **Combination check:**
   - **No split clears the bar:** one x per setting.
   - **One does:** bring it to Rich as a separate option, with its values. It needs engine work: a table by
@@ -133,7 +140,8 @@ Yapton (163 days, 41,481 pairs) runs in about 35 s on the Mac; Portslade (30 day
 ## 5. Presenting the answer (Rich's format)
 
 In this order, short:
-1. **One line:** the chosen x for each setting against today's, and "same direction: no change".
+1. **One line:** the chosen x for each setting against today's, and the same-direction setting ("never" or
+   "overlap") against today's.
 2. **How Claude got there, three or four bullets:**
    - N pairs over D days of real barrier times;
    - each pair = the gap the logic plans between the first train's barrier-up and the next train's barrier-down,
@@ -159,9 +167,9 @@ In this order, short:
 
 ## 6. Writing it (Claude, after Rich's word)
 
-    node tools/closure-sharing.js <the same four files> --write config/crossings/<id>.holds.json --pick opposite=N[,beforeUp=N,overdue=N] --decided "Rich, <date> (<anything he added>)"
+    node tools/closure-sharing.js <the same four files> --write config/crossings/<id>.holds.json --pick opposite=N,same=never|overlap[,beforeUp=N,overdue=N] --decided "Rich, <date> (<anything he added>)"
 
-- It writes `mergeOppositeMaxGapSecs`, plus `holdForNextSecs` where the barrier is in the feed.
+- It writes `mergeOppositeMaxGapSecs` and `sameDirectionShare`, plus `holdForNextSecs` where the barrier is in the feed.
 - It adds a `_provenance`: N pairs, D days, the half-way bands, best, chosen and picked per setting, Rich's word.
 - A file it replaces is kept as `_previous`.
 - Then check the definition writes and loads with it (Stage 7), run `npm test`, and commit on the backend
@@ -170,7 +178,7 @@ In this order, short:
 
 ## A crossing with no barrier in the feed (Portslade)
 
-Only `mergeOppositeMaxGapSecs` and the same-direction rule apply; `holdForNextSecs` is not written. The real
+Only `mergeOppositeMaxGapSecs` and `sameDirectionShare` apply; `holdForNextSecs` is not written. The real
 times come from a file: Network Rail's reply to an EIR request, or an observer log, joined by
 `logic-data.js --closures`.
 

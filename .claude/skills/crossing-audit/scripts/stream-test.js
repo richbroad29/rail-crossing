@@ -84,6 +84,14 @@ console.log('C. heartbeat');
   check('a minimum open: +10 s', d.upcomingClosures[1].end, at(410));
 }
 
+{
+  // Held behind the train ahead (closeBehind): a fixed time, unless that train's own barrier-up is a minimum (closeMin).
+  const st = S.create();
+  S.apply(st, 'snapshot', snap([C(60, 180, { closePending: true, closeBehind: true }), C(300, 400, { closePending: true, closeBehind: true, closeMin: true })]), T0);
+  S.apply(st, 'hb', { t: T0 + 10000 }, T0 + 10000);
+  check('a close held behind the train ahead stays put; +10 s only when that one moves on', S.data(st).upcomingClosures.map(c => c.predictedStart), [at(60), at(310)]);
+}
+
 console.log('D. slideMinimums');
 {
   const ps = P.buildClosures([C(60, 180, { closeMin: true }), C(300, 400, { openMin: true }), C(600, 700)]);

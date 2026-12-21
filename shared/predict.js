@@ -147,6 +147,9 @@
                 // end (see derive), because the closure ends when the train performs its
                 // clear step, not when the clock runs out. Both absent on older payloads.
                 closePending: !!c.closePending,
+                // Held behind a train going the same way (backend same-way.js; live-crossings ticket 07): the close is no
+                // sooner than that train's barrier-up, a time to count down to. Any other held close is "now + X".
+                closeBehind: !!c.closeBehind,
                 holdingOpen: !!c.holdingOpen,
                 // Why a close is held and since when (backend closePendingReason: unstruck / upstream / queued, '+'-joined;
                 // closePendingSince), present only while held. The page says why in words (tickets 06 + 11).
@@ -417,7 +420,7 @@
                 nextCloseTime: null, nextOpenTime: null, downForMs: null, downForRange: null,
                 // Is the corresponding countdown a held lower bound rather than a live
                 // prediction? Presentation reads these; the numbers are unchanged.
-                closeHeld: false, openHeld: false,
+                closeHeld: false, closeBehind: false, openHeld: false,
                 // The instant a held countdown must be measured from — see heldRef. Every
                 // renderer of a ≥ value uses this in place of `now`, so the four places a
                 // bound can appear cannot disagree about how old it is.
@@ -445,7 +448,7 @@
       // (back-to-back closures are a useful heads-up). Targets the predicted close.
       if (upcoming) {
         out.nextCloseTime = upcoming.predictedStart || upcoming.start;
-        out.closeHeld = !!upcoming.closePending;
+        out.closeHeld = !!upcoming.closePending; out.closeBehind = !!upcoming.closeBehind;
         if (upcoming.barrier === 'awaiting' && trustHold && out.nextCloseTime.getTime() <= t) out.closeAwaiting = true;
         // Register #15: the barrier cannot drop before it has risen. The backend now
         // coalesces periods whose anchored ends overlap, so this should be unreachable —
@@ -462,7 +465,7 @@
       var closeTarget = upcoming.predictedStart || upcoming.start;
       out.nextCloseTime = closeTarget;
       out.nextOpenTime = upcoming.end;
-      out.closeHeld = !!upcoming.closePending;
+      out.closeHeld = !!upcoming.closePending; out.closeBehind = !!upcoming.closeBehind;
       if (upcoming.barrier === 'awaiting' && trustHold && closeTarget.getTime() <= t) out.closeAwaiting = true;
       setDownFor(out, upcoming);
       // A held close follows the same 90-second rule as any other close, measured on its minimum (from heldRef, so it does
@@ -470,7 +473,7 @@
       // page went amber -> green the moment a train became held (43 times a day at Portslade). Network Rail's barrier record
       // said otherwise: in 81.5% of the seconds Portslade showed a held close (25 Nov - 1 Dec), the real barrier was already
       // coming down or started within 90 s (live-crossings tickets 06 + 11; Rich agreed 20 Dec).
-      var closeIn = closeTarget.getTime() - (out.closeHeld ? out.heldRef : t);
+      var closeIn = closeTarget.getTime() - (out.closeHeld && !out.closeBehind ? out.heldRef : t);
       if (closeIn <= CLOSING_SOON_MS) out.status = 'CLOSING_SOON';
       // The open after a held close is a minimum too: it comes from where the train is expected to cross, which the hold says
       // is not known. Shown as a countdown it was a median 78 s before the barrier was really fully up; as a minimum it holds

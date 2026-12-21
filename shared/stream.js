@@ -21,7 +21,8 @@
   'use strict';
 
   function slidesStart(c) { return !!c.startMin; }
-  function slidesClose(c) { return !!(c.closeMin || c.closePending); }
+  // closeBehind: held at the barrier-up of the train ahead, a fixed time (closeMin too when that moves on with the clock).
+  function slidesClose(c) { return !!(c.closeMin || (c.closePending && !c.closeBehind)); }
   function slidesOpen(c) { return !!(c.openMin || c.holdingOpen) && !c.openUnknown; }
   function later(iso, ms) { return new Date(Date.parse(iso) + ms).toISOString(); }
 

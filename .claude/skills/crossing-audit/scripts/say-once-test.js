@@ -129,6 +129,21 @@ console.log('\nDecision 2: a train is held');
         ['BARRIERS DOWN', 'Opening once the train is clear', 'Next Open | 37s | or more', 'Now |  | Open in 37s or more']);
 }
 
+// Held behind a train going the same way (closeBehind; live-crossings ticket 07): the soonest it can close is that train's
+// barrier-up, a moment: the figure counts down to it between messages, still "or more", and its row carries that time,
+// not when the hold began (Yapton 16 Dec 18:56:29: 1B59 behind 1C57, soonest 19:05:20).
+{
+  const behind = x => [{ start: '2026-12-16T19:06:26Z', predictedStart: '2026-12-16T19:05:20Z', end: '2026-12-16T19:06:26Z', closePending: true,
+    closePendingReason: 'queued', closePendingSince: '2026-12-16T18:56:20Z', ...x, trains: [tr('1B59', 'up', 'Littlehampton', 'London Victoria')] }];
+  const at = (x, received, now) => { show('yapton', behind(x), received); setNow(RealDate.parse(now)); app.updateStatus();
+    return [els.c0value.textContent, els.c0sub.textContent, strip((els.closureList.innerHTML.match(/<span class="cr-when[^>]*>([^<]*)/) || [])[1] || '')]; };
+  const v = show('yapton', behind({ closeBehind: true }), '2026-12-16T19:02:20Z');
+  check('behind the train ahead: line / box / row', [v.line, v.close, v.row], ['Waiting for the train ahead', 'Next Close | 3m 0s | or more', '19:05 |  | Closed for 1m 10s']);
+  check('...4 s on, no new message: counts down', at({ closeBehind: true }, '2026-12-16T19:02:20Z', '2026-12-16T19:02:24Z').slice(0, 2), ['2m 56s', 'or more']);
+  check('...the train ahead itself overdue to clear (closeMin): the figure stands still', at({ closeBehind: true, closeMin: true }, '2026-12-16T19:02:20Z', '2026-12-16T19:02:24Z').slice(0, 2), ['3m 0s', 'or more']);
+  check('any other held close: stands still, its row says since when, as before', at({}, '2026-12-16T19:02:20Z', '2026-12-16T19:02:24Z'), ['3m 0s', 'or more', '18:56']);
+}
+
 // The words the pages describe must be the words they show: the About text on every generated page (the site's About
 // page and each crossing's) said the page shows "train held" after 20 Dec, when no page says it any more.
 {
