@@ -31,6 +31,7 @@
  *          [--darwin FILE]  Darwin messages for the crossing's board stations (tools/replay/darwin-cut.js)
  *          [--stop HH:MM:SS]  end early (UTC, the replay day): a day whose logs stop short
  *          [--page-dump HH:MM:SS,...]  also write the page's data at those moments (<out>.page-HHMMSS.json)
+ *          [--closures-dump FILE]  also write the page's closures at every change (page-dump.js; schedule-score.js reads it)
  * Run with ~1.5 GB free; at most 3 at once on an 8 GB Mac (tools/replay-check.js keeps to that).
  */
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
@@ -208,11 +209,12 @@ const ship = { msgs: { snapshot: 0, change: 0, hb: 0 }, bytes: 0, checks: 0, che
 const { CrossingStream, pageView: PV } = require(B('src/push'));
 const stream = new CrossingStream(id, { getApiState: lim => { const w0 = process.hrtime.bigint(); const res = silence(() => eng.getApiState(lim)); ship.apiMs += Number(process.hrtime.bigint() - w0) / 1e6; return res; } });
 const pst = STREAM.create();
+const closuresDump = opt['closures-dump'] ? require('./page-dump').writer(opt['closures-dump']) : null;
 const shipRes = { writableLength: 0, end() {}, write(text) {
   ship.bytes += text.length;
   for (const block of text.split('\n\n')) { const m = block.match(/^event: (\w+)\ndata: (.*)$/s); if (!m) continue;
     ship.msgs[m[1]]++; if (m[1] === 'change') tallyWhy(JSON.parse(m[2]));
-    if (STREAM.apply(pst, m[1], JSON.parse(m[2]), NOW)) { pageP = PREDICT.buildClosures(STREAM.data(pst).upcomingClosures, {}); pageAt = NOW; } }
+    if (STREAM.apply(pst, m[1], JSON.parse(m[2]), NOW)) { pageP = PREDICT.buildClosures(STREAM.data(pst).upcomingClosures, {}); pageAt = NOW; if (closuresDump) closuresDump.page(NOW, pageP); } }
   return true; } };
 // What each change message carried: the closure fields (or whole), moved/gone trains, count, n.
 ship.why = {}; ship.whyMsg = {}; ship.fieldMoves = {};
@@ -327,6 +329,7 @@ for (let t = warm; t <= end; t += TICK) {
 if (r.uCur) { r.uCur[1] = end; r.unavail.push(r.uCur); }
 if (r.c1 !== null) r.pageClosed1.push([r.c1, end]); if (r.n1 !== null) r.pageNotOpen1.push([r.n1, end]);
 global.Date = RealDate;
+if (closuresDump) closuresDump.close(end);
 if (!Object.keys(emitted).some(k => k.startsWith('berth'))) throw new Error('no berth events from the listener');
 
 // ---- scoring ----
