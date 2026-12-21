@@ -38,9 +38,12 @@ const confirmed = (a, now) => ms(a.confClose) <= ms(now) || (!!a.struck && !a.cl
 // Of two same-way trains, the one AHEAD is the one that brings the barrier down first, whatever order the timetable lists
 // them in (Portslade 23 Nov: 1H23, late, listed before 2Y21, which closed 3 min before it). They share a closure only
 // when the second's close is confirmed and falls before the first's barrier-up.
+// A train whose own barrier-up is already before its close has no closure of its own to show (it is past, and still listed):
+// it goes with the one it falls in, as under "overlap".
+const spent = (engine, a, now) => endOf(engine, a, now) <= closeOf(a);
 function confirmedOverlap(engine, a, b, now) {
   const [first, second] = closeOf(a) <= closeOf(b) ? [a, b] : [b, a];
-  return confirmed(second, now) && closeOf(second) <= endOf(engine, first, now);
+  return (confirmed(second, now) || spent(engine, first, now) || spent(engine, second, now)) && closeOf(second) <= endOf(engine, first, now);
 }
 
 // The base pass: does train `a` share the closure of the same-way train listed before it? gapSecs = its barrier-down less

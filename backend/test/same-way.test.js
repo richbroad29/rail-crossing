@@ -81,6 +81,16 @@ for (const name of Object.keys(ENGINES)) {
     check('2Y21 first at its own time; 1H23 behind it from its barrier-up', run('never'), [['2Y21', 580, 720, false], ['1H23', 720, 930, true]]);
   }
 
+  console.log('H. A train with no closure of its own left');
+  { // 1H13 has run past its barrier-up (640) before the close it is still given (645): no closure to show. It stays with 6O40's
+    // (600-760), as under "overlap", never a row that opens before it closes (Portslade 25 Nov 08:19:00).
+    const mk = (hc, best, close, up) => { const t = train(hc, 'east', best); t._close = close; t._up = up; return t; };
+    const run = share => quiet(() => { const e = new ENGINES[name]('t', cfg(share));
+      e._closeTimeInfo = t => ({ at: new Date(s(t._close)), held: false }); e._openPred = t => new Date(s(t._up));
+      return e._computeClosures([mk('6O40', 690, 600, 760), mk('1H13', 700, 645, 640)], new Date(s(0))); }).map(p => [p.trains.map(t => t.headcode).sort().join('+'), off(p.predictedStart), off(p.end)]);
+    check('one closure, as under "overlap"', [run('never'), run('overlap')], [[['1H13+6O40', 600, 760]], [['1H13+6O40', 600, 760]]]);
+  }
+
   console.log('E. BARRIERS DOWN');
   let seed = 11, n = 0, gained = 0, uncovered = 0, between = 0, split = 0, inverted = 0, disordered = 0; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
   for (let k = 0; k < 4000; k++) {
