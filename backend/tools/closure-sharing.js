@@ -29,7 +29,7 @@
  *
  * usage: node tools/closure-sharing.js <definition.json> <routes.json> <data.json> <ctx.json>
  *          [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json FILE] [--combinations] [--examples N]
- *          [--write FILE --pick opposite=N[,beforeUp=N,overdue=N] --decided "Rich, <date>"]
+ *          [--write FILE --pick opposite=N,same=never|overlap[,beforeUp=N,overdue=N] --decided "Rich, <date>"]
  *   definition  with its groups block (tools/write-logic.js or tools/write-definition.js); data / ctx = the tool's files
  *   --examples N    the latest N pairs per setting where today's x and the chosen x disagree, as clock times
  *   --combinations  step 7 as well: is a separate x per combination of the two trains worth it (slower)
@@ -39,6 +39,7 @@
 const fs = require('fs');
 const F = require('../src/groups/facts');
 const { compileLogic } = require('../src/groups/logic');
+const { SHARES } = require('../src/same-way');
 
 const KEPT_LONG = 1, DATA_GAP = 4;
 const BANDS = [[-Infinity, -30], [-30, 0], [0, 15], [15, 30], [30, 45], [45, 60], [60, 90], [90, 120], [120, 180], [180, Infinity]];
@@ -143,7 +144,7 @@ function score(pairs, days, strict = false, today = null) {
   const chosen = scan.find(r => r.wrong <= best.wrong * (1 + PICK_WITHIN));
   const never = { ...at(-Infinity), x: 'never' }, overlap = at('overlap', 0, true);
   const info = [never, overlap];
-  const todayRow = today === 'overlap' ? overlap : typeof today === 'number' ? (scan.find(r => r.x === today) || at(today)) : null;
+  const todayRow = today === 'overlap' ? overlap : today === 'never' ? never : typeof today === 'number' ? (scan.find(r => r.x === today) || at(today)) : null;
   // Where the kept share crosses half: the first band (from the smallest gaps) with under half kept.
   const half = bands.find(b => b.n && b.kept / b.n < 0.5);
   return { n: pairs.length, kept: pairs.filter(p => p.kept).length, bands, scan, info, today: todayRow, best: best.x, chosen: chosen.x,
@@ -205,11 +206,15 @@ function analyse(def, routes, D, CX, opt = {}) {
   if (!logic) throw new Error('the groups block is refused:\n  ' + problems.join('\n  '));
   const { pairs, days, left } = pairsOf(D, CX, logic, opt);
   const out = { crossing: (D.crossing && (D.crossing.name || D.crossing.id)) || def.id, days, left, from: opt.fromDay || null, to: opt.toDay || null,
-    today: { mergeOppositeMaxGapSecs: (def.timing || {}).mergeOppositeMaxGapSecs ?? null, holdForNextSecs: (def.liveBarrier || {}).holdForNextSecs || null }
+    today: { mergeOppositeMaxGapSecs: (def.timing || {}).mergeOppositeMaxGapSecs ?? null, sameDirectionShare: (def.timing || {}).sameDirectionShare ?? null, holdForNextSecs: (def.liveBarrier || {}).holdForNextSecs || null }
   };
   const hold = (def.liveBarrier || {}).holdForNextSecs || {};
   out.opposite = score(pairs.filter(p => p.kind === 'opposite'), days, false, out.today.mergeOppositeMaxGapSecs);
-  out.same = score(pairs.filter(p => p.kind === 'same'), days, true, 'overlap');
+  out.same = score(pairs.filter(p => p.kind === 'same'), days, true, out.today.sameDirectionShare);
+  // Same direction is a yes/no (timing.sameDirectionShare; Rich, 21 Dec 2026): the fewer wrong of "never" and "overlap";
+  // equal = "never", which never hides a barrier-up.
+  const [nv, ov] = out.same.info;
+  out.same.share = { never: nv.wrongPerDay, overlap: ov.wrongPerDay, chosen: nv.wrong <= ov.wrong ? 'never' : 'overlap' };
   if (def.liveBarrier) {
     out.beforeUp = score(pairs, days, false, hold.beforeUp ?? null);
     out.overdue = score(pairs.filter(p => p.stillDown), days, false, hold.overdue ?? null);
@@ -253,7 +258,9 @@ function report(o) {
     L.push(`  best (fewest wrong): ${s.best} s, ${b.wrongPerDay} a day; CHOSEN (the lowest within ${100 * PICK_WITHIN}% of it): ${s.chosen} s; kept share first falls under half: ${s.halfBand ? lab({ lo: s.halfBand[0], hi: s.halfBand[1] }) : 'never'}`);
   };
   block('OPPOSITE directions (timing.mergeOppositeMaxGapSecs)', o.opposite);
-  block('SAME direction (the engine: only when they overlap, = 0 s here)', o.same);
+  block('SAME direction (timing.sameDirectionShare: never, or only when they overlap)', o.same);
+  L.push(`  SAME DIRECTION, the setting: "never" ${o.same.share.never} wrong a day, "overlap" ${o.same.share.overlap}: CHOSEN "${o.same.share.chosen}" (the fewer wrong)${o.today.sameDirectionShare ? `; today "${o.today.sameDirectionShare}"` : ''}`,
+    '  (the seconds above are for information: the engine has only the two)');
   L.push('  (counted without the engine\'s queue hold: a train behind another is held, and a held close never merges, so the\n   rows that keep it closed overstate what the page would do for trains in the same direction)');
   if (o.beforeUp) block('barrier in the feed: holdForNextSecs.beforeUp (every pair)', o.beforeUp);
   if (o.overdue) block('barrier in the feed: holdForNextSecs.overdue (pairs still down 10 s after the planned barrier-up)', o.overdue);
@@ -285,11 +292,12 @@ function holdsFile(o, pick, decided, liveBarrier, previous = null) {
   const half = s => (s.halfBand ? `${s.halfBand[0]}-${s.halfBand[1]} s` : 'never');
   const h = { _comment: 'Which trains share a closure: Rich\'s pick from tools/closure-sharing.js (crossing-launch CLOSURE-SHARING.md). Read by tools/write-definition.js.',
     _provenance: `tools/closure-sharing.js ${new Date().toISOString().slice(0, 10)}: ${o.opposite.n + o.same.n} pairs over ${o.days} days${o.from || o.to ? ` (${o.from || 'start'} to ${o.to || 'end'})` : ''}, gap = planned barrier-up to planned barrier-down. ` +
-      `x scanned every second from 0 s; chosen = the lowest within ${100 * PICK_WITHIN}% of the fewest wrong. Opposite: ${o.opposite.n} pairs, kept share under half from ${half(o.opposite)}, best ${o.opposite.best} s, chosen ${o.opposite.chosen} s, picked ${pick.opposite}. Same direction: ${o.same.n} pairs, kept ${o.same.kept} (the engine: only when they overlap).` +
+      `x scanned every second from 0 s; chosen = the lowest within ${100 * PICK_WITHIN}% of the fewest wrong. Opposite: ${o.opposite.n} pairs, kept share under half from ${half(o.opposite)}, best ${o.opposite.best} s, chosen ${o.opposite.chosen} s, picked ${pick.opposite}. Same direction: ${o.same.n} pairs, kept ${o.same.kept}, never ${o.same.share.never} wrong a day, overlap ${o.same.share.overlap}, chosen ${o.same.share.chosen}, picked ${pick.same}.` +
       (liveBarrier ? ` beforeUp: best ${o.beforeUp.best} s, chosen ${o.beforeUp.chosen} s, picked ${pick.beforeUp}. overdue: ${o.overdue.n} pairs, best ${o.overdue.best} s, chosen ${o.overdue.chosen} s, picked ${pick.overdue}.` : '') + ` Decided: ${decided}.`,
     ...(liveBarrier ? { holdForNextSecs: { beforeUp: pick.beforeUp, overdue: pick.overdue } } : {}),
     mergeOppositeMaxGapSecs: pick.opposite,
-    ...(previous ? { _previous: { holdForNextSecs: previous.holdForNextSecs, mergeOppositeMaxGapSecs: previous.mergeOppositeMaxGapSecs, _provenance: previous._provenance } } : {}) };
+    sameDirectionShare: pick.same,
+    ...(previous ? { _previous: { holdForNextSecs: previous.holdForNextSecs, mergeOppositeMaxGapSecs: previous.mergeOppositeMaxGapSecs, sameDirectionShare: previous.sameDirectionShare, _provenance: previous._provenance } } : {}) };
   return h;
 }
 
@@ -299,14 +307,15 @@ if (require.main === module) {
   const args = process.argv.slice(2), opt = k => (args.includes(k) ? args[args.indexOf(k) + 1] : null), read = p => JSON.parse(fs.readFileSync(p, 'utf8'));
   const VALUED = ['--from', '--to', '--json', '--write', '--pick', '--decided', '--examples'];
   const pos = args.filter((a, i) => !a.startsWith('--') && !(i && VALUED.includes(args[i - 1])));
-  if (pos.length < 4) { console.error('usage: node tools/closure-sharing.js <definition.json> <routes.json> <data.json> <ctx.json> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json FILE] [--combinations] [--examples N] [--write FILE --pick opposite=N[,beforeUp=N,overdue=N] --decided "TEXT"]'); process.exit(2); }
+  if (pos.length < 4) { console.error('usage: node tools/closure-sharing.js <definition.json> <routes.json> <data.json> <ctx.json> [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--json FILE] [--combinations] [--examples N] [--write FILE --pick opposite=N,same=never|overlap[,beforeUp=N,overdue=N] --decided "TEXT"]'); process.exit(2); }
   const [defP, routesP, dataP, ctxP] = pos, def = read(defP);
   const { out } = analyse(def, read(routesP), read(dataP), read(ctxP), { fromDay: opt('--from'), toDay: opt('--to'), combinations: args.includes('--combinations'), examples: Number(opt('--examples')) || 0 });
   console.log(report(out));
   if (opt('--json')) fs.writeFileSync(opt('--json'), JSON.stringify(out, null, 1));
   if (opt('--write')) {
-    const pick = Object.fromEntries(String(opt('--pick') || '').split(',').filter(Boolean).map(kv => { const [k, v] = kv.split('='); return [k, Number(v)]; }));
+    const pick = Object.fromEntries(String(opt('--pick') || '').split(',').filter(Boolean).map(kv => { const [k, v] = kv.split('='); return [k, k === 'same' ? v : Number(v)]; }));
     const need = ['opposite', ...(def.liveBarrier ? ['beforeUp', 'overdue'] : [])].filter(k => !Number.isFinite(pick[k]));
+    if (!SHARES.includes(pick.same)) need.push(`same (${SHARES.join('/')})`);
     if (need.length || !opt('--decided')) { console.error(`--write needs --pick with ${need.join(', ') || 'every value'} and --decided "who, when"`); process.exit(2); }
     const prev = fs.existsSync(opt('--write')) ? read(opt('--write')) : null;   // kept as _previous: what it replaces, and why that was
     fs.writeFileSync(opt('--write'), JSON.stringify(holdsFile(out, pick, opt('--decided'), !!def.liveBarrier, prev), null, 2) + '\n');

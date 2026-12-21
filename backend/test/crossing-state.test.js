@@ -349,7 +349,7 @@ const closeCfg = slotted({
         safetyNetSecs: 90
       }
     },
-    mergeOppositeMaxGapSecs: 20
+    mergeOppositeMaxGapSecs: 20, sameDirectionShare: 'overlap'
   }
 });
 // Directional grouping WITHOUT closeTrigger: close = bestTime − closeBefore (east 90s,
@@ -360,7 +360,7 @@ const mergeCfg = slotted({
     closeBefore: { east: 1.5, west: 2.5 },
     openAfter: { east: 0.5, west: 0.5 },
     consecutiveWindow: 1.5,
-    mergeOppositeMaxGapSecs: 20
+    mergeOppositeMaxGapSecs: 20, sameDirectionShare: 'overlap'
   }
 });
 // Neither trigger present → legacy consecutiveWindow grouping, close = bestTime − closeBefore.
@@ -795,7 +795,7 @@ const classCfg = slotted({
         safetyNetSecs: 90
       }
     },
-    mergeOppositeMaxGapSecs: 20
+    mergeOppositeMaxGapSecs: 20, sameDirectionShare: 'overlap'
   }
 });
 

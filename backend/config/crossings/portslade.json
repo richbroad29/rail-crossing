@@ -133,6 +133,8 @@
         "safetyNetSecs": 90
       }
     },
+    "sameDirectionShare": "overlap",
+    "_comment_sameDirectionShare": "Two trains going the same way: \"never\" one closure on predicted times, or \"overlap\" = one whenever the two predictions overlap (src/same-way.js). The rule before 21 Dec 2026; never only if its replay misses no closure (live-crossings ticket 07).",
     "mergeOppositeMaxGapSecs": 20
   },
 

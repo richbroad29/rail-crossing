@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const logger = require('./logger');
 const { londonMinsToDate, serviceDayStamp } = require('./time-utils');
+const { sameWayProblem, sharesSameWay, joinsPrevious, holdBehindLeader, closeOf } = require('./same-way');
 
 // Measured berth→berth transits (scripts/derive-transits.js). Purely empirical: no close
 // or open offsets are baked in, so recalibrating an offset or re-anchoring a class needs
@@ -172,6 +173,8 @@ class CrossingState {
     this.id = crossingId;
     this.config = config;
     this.timing = config.timing;
+    const sameWay = sameWayProblem(this.timing);
+    if (sameWay) throw new Error(`crossing ${crossingId}: ${sameWay}`);
     // The crossing's two direction slots, in definition order. The code never names a slot
     // itself: each crossing names its own in `directions` (Portslade: east, west — the order
     // every loop below runs in), and every per-direction block in the definition is keyed by
@@ -2258,7 +2261,8 @@ class CrossingState {
   // boundary compare this train's predicted close against the previous train's raw
   // predicted open:
   //   gapSecs = (thisClose − prevOpenPred) / 1000        (barrier-up seconds between)
-  //   same direction → split ALWAYS, except a true time overlap (gapSecs < 0)
+  //   same direction → timing.sameDirectionShare (same-way.js): "never" on predicted times, or
+  //                    "overlap" = split ALWAYS, except a true time overlap (gapSecs < 0)
   //   opposite direction → merge iff gapSecs ≤ mergeOppositeMaxGapSecs (incl. overlap)
   // A group is a maximal run where every internal boundary merges (transitive along
   // the chain). Each period carries start = the group's earliest CONFIRMED close (drives
@@ -2279,9 +2283,6 @@ class CrossingState {
       };
     });
 
-    // Episode bookkeeping for the held close, plus the log lines that outlive the payload.
-    this._trackHeldEpisodes(ann, now);
-
     const groups = [];
     let cur = null;
     for (const a of ann) {
@@ -2296,12 +2297,18 @@ class CrossingState {
       // if wrong, where merging hides a real barrier-up (96s of it, observed 2026-08-23).
       // Scoped to the SAME-direction branch, which is where the fault was measured (675 of
       // 682). The opposite-direction path and its mergeOppositeMaxGapSecs are untouched.
-      const merge = sameDir ? (gapSecs < 0 && !a.closeHeld) : (gapSecs <= maxGap);
+      // Two trains the same way: only as timing.sameDirectionShare allows (same-way.js, 21 Dec 2026).
+      const merge = sameDir ? sharesSameWay(this, a, gapSecs, now) : (gapSecs <= maxGap);
       if (merge) cur.push(a);
       else { cur = [a]; groups.push(cur); }
     }
 
     this._coalesceOverlapping(groups, now);
+    holdBehindLeader(this, groups, now, heldReasons);
+
+    // Episode bookkeeping for the held close, plus the log lines that outlive the payload. After the grouping: a train
+    // held behind the one ahead of it is held too.
+    this._trackHeldEpisodes(ann, now);
 
     return groups.map(g => {
       const groupTrains = g.map(a => a.train);
@@ -2378,6 +2385,7 @@ class CrossingState {
         // hid 96s of real barrier-up on 2026-08-23. Without this the base pass's split is
         // undone here, because a bound floored at `now` always precedes a live period end.
         if (next.some(a => a.closeHeld)) continue;
+        if (!joinsPrevious(this, prev, next.filter(a => closeOf(a) <= prevEnd), now)) continue;
         if (this._barrierKnownToLift(prev, next, now)) continue;
         groups[i] = prev.concat(next);
         groups.splice(i + 1, 1);

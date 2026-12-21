@@ -217,6 +217,8 @@
         "safetyNetSecs": 110
       }
     },
+    "sameDirectionShare": "overlap",
+    "_comment_sameDirectionShare": "Two trains going the same way: \"never\" one closure on predicted times, or \"overlap\" = one whenever the two predictions overlap (src/same-way.js). The rule when this draft was written.",
     "mergeOppositeMaxGapSecs": 20
   },
   "_comment_liveBarrier": "The crossing's REAL barrier, where the signalling feed reports it (berth-first/live-barrier.js, rules agreed by Rich 2 Dec 2026): area = the S-Class area and crossing = the crossing's id in config/sclass.json (Yapton: BM, YN); downBit false where the feed has no fully-down bit. Each closure the page gets is marked 'down' / 'up' / 'awaiting', and the page follows the barrier rather than the clock while the feed is trusted (rule 7). Absent = estimates only, as Portslade.",

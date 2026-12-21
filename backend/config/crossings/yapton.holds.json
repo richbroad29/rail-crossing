@@ -6,6 +6,8 @@
     "overdue": 114
   },
   "mergeOppositeMaxGapSecs": 0,
+  "sameDirectionShare": "never",
+  "_comment_sameDirectionShare": "Same-direction pairs of the same count (tools/closure-sharing.js): never 0.34 wrong a day, overlap 1.81. Rich, 21 Dec 2026 (live-crossings ticket 07).",
   "_previous": {
     "holdForNextSecs": {
       "beforeUp": 60,

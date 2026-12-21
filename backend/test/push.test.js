@@ -89,6 +89,10 @@ console.log('B. diff');
   const held = api([closure(60, 180, { closePending: true }), closure(400, 500, { holdingOpen: true, closeConfirmed: true })]);
   check('held bounds that moved on with the clock: nothing sent', diff(pageView(held), pageView(later(held, 4, b => {
     b.upcomingClosures[0].predictedStart = mv(b.upcomingClosures[0].predictedStart, 4); b.upcomingClosures[1].end = mv(b.upcomingClosures[1].end, 4); })), T0 + 4000), null);
+  // Why it is held and since when (tickets 06 + 11, 07): the page's words for a held close.
+  const why = api([closure(60, 180, { closePending: true, closePendingReason: 'queued', closePendingSince: iso(T0 - 5000) })]);
+  check('a close becomes held behind the train ahead: the flag, why and since', diff(a, pageView(why), T0), { c: [{ i: 0, closePending: true, closePendingReason: 'queued', closePendingSince: iso(T0 - 5000) }] });
+  check('...released: all three cleared', diff(pageView(why), a, T0), { c: [{ i: 0, closePending: null, closePendingReason: null, closePendingSince: null }] });
   check('an estimate (not a minimum) moved 1 s: only that time', diff(a, pageView(api([closure(61, 180)].map(c => ({ ...c, start: iso(T0 + 60e3) })))), T0 + 1000),
     { c: [{ i: 0, predictedStart: iso(T0 + 61e3) }] });
   check('a flag set: only the flag', diff(a, pageView(api([closure(60, 180, { closeConfirmed: true })])), T0), { c: [{ i: 0, closeConfirmed: true }] });

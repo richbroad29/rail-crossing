@@ -105,13 +105,22 @@ console.log('D. A separate x per combination of the two trains (step 7)');
     [c.worth.includes('type > type'), c.single, c.values['type > type'].map(v => [v.k, v.x]).sort()], [true, 5, [['up n > down t', 5], ['up s > down t', 30]]]);
 }
 
+console.log('E. Same direction is a yes/no (Rich, 21 Dec 2026)');
+check('both totals, the fewer wrong chosen; the draft\'s "overlap" counted as today', [out.same.share, out.same.today.x], [{ never: 0, overlap: 1, chosen: 'never' }, 'overlap']);
+{ const kept = JSON.parse(JSON.stringify(D)); // the same overlap, but the barrier stayed down for both
+  kept.closures[2] = [T0 + 230, 340, 2, up(2, -100, 60), up(3, -25, 230), null, null, 60, 0];   // planned down T0+305, up T0+310: gap -5
+  kept.closures.splice(1, 1);
+  const o2 = CS.analyse(def, routes, kept, {}).out;
+  check('an overlap the barrier stayed down for: "overlap" chosen', [o2.same.share], [{ never: 1, overlap: 0, chosen: 'overlap' }]); }
+check('the report prints the setting', /SAME DIRECTION, the setting: "never" 0 wrong a day, "overlap" 1: CHOSEN "never"/.test(CS.report(out)), true);
+
 console.log('C. The holds file');
-const h = CS.holdsFile(out, { opposite: 10, beforeUp: 10, overdue: 120 }, 'test', true);
+const h = CS.holdsFile(out, { opposite: 10, same: 'never', beforeUp: 10, overdue: 120 }, 'test', true);
 check('Rich\'s pick written where write-definition.js reads it, with the counts as provenance',
-  [h.mergeOppositeMaxGapSecs, h.holdForNextSecs, /4 pairs over 1 days/.test(h._provenance), /picked 10/.test(h._provenance)], [10, { beforeUp: 10, overdue: 120 }, true, true]);
+  [h.mergeOppositeMaxGapSecs, h.sameDirectionShare, h.holdForNextSecs, /4 pairs over 1 days/.test(h._provenance), /picked 10/.test(h._provenance)], [10, 'never', { beforeUp: 10, overdue: 120 }, true, true]);
 check('...no barrier in the feed: no holdForNextSecs', 'holdForNextSecs' in CS.holdsFile(out, { opposite: 30 }, 'test', false), false);
-check('...rewriting a file keeps what it replaces as _previous', CS.holdsFile(out, { opposite: 0, beforeUp: 0, overdue: 114 }, 'test', true, { holdForNextSecs: { beforeUp: 60, overdue: 90 }, mergeOppositeMaxGapSecs: 20, _provenance: 'old' })._previous,
-  { holdForNextSecs: { beforeUp: 60, overdue: 90 }, mergeOppositeMaxGapSecs: 20, _provenance: 'old' });
+check('...rewriting a file keeps what it replaces as _previous', CS.holdsFile(out, { opposite: 0, beforeUp: 0, overdue: 114 }, 'test', true, { holdForNextSecs: { beforeUp: 60, overdue: 90 }, mergeOppositeMaxGapSecs: 20, sameDirectionShare: 'overlap', _provenance: 'old' })._previous,
+  { holdForNextSecs: { beforeUp: 60, overdue: 90 }, mergeOppositeMaxGapSecs: 20, sameDirectionShare: 'overlap', _provenance: 'old' });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

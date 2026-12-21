@@ -30,7 +30,10 @@ const RECORD_SNAPSHOT_MS = 15 * 60e3;
 
 // What the page reads of a closure and of its trains (shared/predict.js buildClosures / parseTrains, closure-card.js).
 const CLOSURE_FIELDS = ['start', 'predictedStart', 'end', 'closeConfirmed', 'closePending', 'holdingOpen', 'barrier',
-  'openUnknown', 'startMin', 'closeMin', 'openMin'];
+  'openUnknown', 'startMin', 'closeMin', 'openMin',
+  // Why a close is held and since when, present only while it is: the page says "Waiting for the train ahead" (queued) or
+  // "Train slower than expected", and since when (live-crossings tickets 06 + 11, 07).
+  'closePendingReason', 'closePendingSince'];
 const TRAIN_FIELDS = ['headcode', 'direction', 'origin', 'destination', 'operator', 'trainType', 'bestTime',
   'scheduledTime', 'delayMins', 'isUncertain', 'etaText', 'source', 'tdBerth', 'runsAsRequired', 'recentRunRate',
   'recentRunSeen', 'recentRunApplicable', 'tdSeen', 'tdSeenAt', 'dedupKey'];

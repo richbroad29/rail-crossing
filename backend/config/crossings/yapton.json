@@ -219,6 +219,8 @@
         "safetyNetSecs": 123
       }
     },
+    "sameDirectionShare": "never",
+    "_comment_sameDirectionShare": "Two trains going the same way: \"never\" one closure on predicted times, or \"overlap\" = one whenever the two predictions overlap (src/same-way.js). tools/closure-sharing.js: 14635 same-direction pairs over 163 days, never 0.34 wrong a day, overlap 1.81. Rich, 21 Dec 2026 (live-crossings ticket 07).",
     "mergeOppositeMaxGapSecs": 0,
     "_comment_mergeOppositeMaxGapSecs": "tools/closure-sharing.js 2026-12-13: 41481 pairs over 163 days, gap = planned barrier-up to planned barrier-down. x scanned every second from 0 s; chosen = the lowest within 5% of the fewest wrong. Opposite: 26846 pairs, kept share under half from 0-15 s, best 3 s, chosen 0 s, picked 0. Same direction: 14635 pairs, kept 55 (the engine: only when they overlap). beforeUp: best 3 s, chosen 0 s, picked 0. overdue: 9776 pairs, best 125 s, chosen 114 s, picked 114. Decided: Rich, 13 Dec 2026 (one x per setting; overdue per pair of types tested 9-12% better every day against the others, shown to Rich separately). Measured on ticket 07's definition B (logic tool settings v135, data 23 Jun-8 Dec, S-Class barrier)."
   },

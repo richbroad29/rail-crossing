@@ -39,6 +39,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { SHARES } = require('../src/same-way');
 const { buildBlock, holidaysFrom } = require('./write-logic');
 const { definitionProblems, liveBarrierProblems } = require('../src/crossing-definitions');
 const { compileLogic } = require('../src/groups/logic');
@@ -104,6 +105,7 @@ function composeDefinition({ id, seed, routes, groups, holds, sources = {} }) {
   need(groups && groups.dirs, 'the tool: no groups block');
   const H = holds || {};
   need(Number.isFinite(H.mergeOppositeMaxGapSecs), 'holds: mergeOppositeMaxGapSecs is missing (Rich\'s pick: crossing-launch CLOSURE-SHARING.md)');
+  need(SHARES.includes(H.sameDirectionShare), `holds: sameDirectionShare must be ${SHARES.join('/')} (Rich's pick: crossing-launch CLOSURE-SHARING.md), is ${JSON.stringify(H.sameDirectionShare)}`);
   if (S.barrier) for (const k of ['beforeUp', 'overdue'])
     need(Number.isFinite((H.holdForNextSecs || {})[k]), `holds: holdForNextSecs.${k} is missing (the barrier is in the feed: Rich's pick, CLOSURE-SHARING.md)`);
   if (problems.length) return { def: null, problems, notes };
@@ -187,6 +189,7 @@ function composeDefinition({ id, seed, routes, groups, holds, sources = {} }) {
     need((before[d] || []).length, `seed: schedule.before.${d} is missing (the timing points a train going ${d} passes before the crossing)`);
   }
   timing.mergeOppositeMaxGapSecs = H.mergeOppositeMaxGapSecs;
+  timing.sameDirectionShare = H.sameDirectionShare;
   if (H._provenance) timing._comment_mergeOppositeMaxGapSecs = H._provenance;
 
   // schedule: the station just before the crossing each way, the timing points before it, and the timetable-matching point.

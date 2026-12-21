@@ -24,7 +24,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
 const SEED = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.seed.json'), 'utf8'));
 const ROUTES = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.routes.json'), 'utf8'));
-const HOLDS = { holdForNextSecs: { beforeUp: 60, overdue: 90 }, mergeOppositeMaxGapSecs: 20 };
+const HOLDS = { holdForNextSecs: { beforeUp: 60, overdue: 90 }, mergeOppositeMaxGapSecs: 20, sameDirectionShare: 'never' };
 
 // A small groups block (a real one is written from the logic tool by tools/write-logic.js): every type its own
 // trigger, offset, lead and barrier-up lag, no splits; the westbound empty trains triggered on the Littlehampton branch.
@@ -70,7 +70,7 @@ console.log('A. Yapton: seed + routes + groups + holds');
   check('timetable: station + points before + the seed\'s GUESS fraction each way', [def.schedule.tiploc_station, def.schedule.interpolation.down],
     [{ up: 'BRHM', down: 'FORD' }, { from: 'FORD', to: 'BRHM', fraction: 0.5 }]);
   check('live barrier + Rich\'s holds', def.liveBarrier, { area: 'BM', crossing: 'YN', holdForNextSecs: { beforeUp: 60, overdue: 90 } });
-  check('merge gap from the holds', def.timing.mergeOppositeMaxGapSecs, 20);
+  check('merge gap and same-way sharing from the holds', [def.timing.mergeOppositeMaxGapSecs, def.timing.sameDirectionShare], [20, 'never']);
   check('push, live, presentation from the seed', [def.push, def.live, def.presentation.listed], [true, { ttlSecs: 240 }, SEED.presentation.listed]);
   // Main's page builder refuses a crossing without these two (Rich agreed shared values, 15 Dec 2026).
   const PD = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'page-defaults.json'), 'utf8'));
@@ -96,7 +96,7 @@ console.log('B. Another crossing: east/west, no barrier feed, its own facts');
   seed.presentation = { listed: false, appName: 'Testmoor Crossing', appShortName: 'Crossing', stationName: 'Testmoor', directions: ren(seed.presentation.directions) };
   const routes = clone(ROUTES); routes.directions = ren(routes.directions);
   const groups = clone(GROUPS); groups.dirs = ren(groups.dirs);
-  const { def, problems } = composeDefinition({ id: 'testmoor', seed, routes, groups, holds: { mergeOppositeMaxGapSecs: 30 } });
+  const { def, problems } = composeDefinition({ id: 'testmoor', seed, routes, groups, holds: { mergeOppositeMaxGapSecs: 30, sameDirectionShare: 'overlap' } });
   check('written, nothing refused', problems, []);
   check('loadable', validate(def, routes), []);
   check('slots are the seed\'s', [Object.keys(def.directions), Object.keys(def.timing.closeTrigger).filter(k => !k.startsWith('_'))], [['east', 'west'], ['east', 'west']]);
@@ -107,10 +107,12 @@ console.log('B. Another crossing: east/west, no barrier feed, its own facts');
 // ---- C. Refused
 console.log('C. Refused, every reason, never a default');
 {
-  const r1 = composeDefinition({ id: 'yapton', seed: SEED, routes: ROUTES, groups: clone(GROUPS), holds: { mergeOppositeMaxGapSecs: 20 } });
+  const r1 = composeDefinition({ id: 'yapton', seed: SEED, routes: ROUTES, groups: clone(GROUPS), holds: { mergeOppositeMaxGapSecs: 20, sameDirectionShare: 'never' } });
   check('barrier in the feed, no holds: refused (both named)', [r1.def, r1.problems.filter(p => /holdForNextSecs/.test(p)).length], [null, 2]);
   const r2 = composeDefinition({ id: 'yapton', seed: SEED, routes: ROUTES, groups: clone(GROUPS), holds: { holdForNextSecs: { beforeUp: 60, overdue: 90 } } });
   check('no merge gap: refused', r2.problems.some(p => /mergeOppositeMaxGapSecs is missing/.test(p)), true);
+  const r2b = composeDefinition({ id: 'yapton', seed: SEED, routes: ROUTES, groups: clone(GROUPS), holds: { ...HOLDS, sameDirectionShare: undefined } });
+  check('no same-way sharing: refused', [r2b.def, r2b.problems.length, /sameDirectionShare must be never\/overlap/.test(r2b.problems[0])], [null, 1, true]);
   const s3 = clone(SEED); delete s3.facts.crossingNumber; delete s3.directions.down.boardTime;
   const r3 = composeDefinition({ id: 'yapton', seed: s3, routes: ROUTES, groups: clone(GROUPS), holds: HOLDS });
   check('a missing desk fact: refused', r3.problems.some(p => /facts.crossingNumber/.test(p)), true);

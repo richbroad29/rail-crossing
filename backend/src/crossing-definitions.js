@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const { isValidArea } = require('./td-paths');
 const { compileLogic } = require('./groups/logic');
+const { sameWayProblem } = require('./same-way');
 
 const DEFAULT_DIR = path.join(__dirname, '..', 'config', 'crossings');
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
@@ -183,8 +184,9 @@ function loadCrossings(source = DEFAULT_DIR, opts = {}) {
     const routes = usesBerthFirst(out[id]) ? loadRoutes(id, source) : null;
     // Its groups (written from the logic tool; ticket 11), checked against its routes. Any problem refuses THIS crossing
     // only, with every reason in one log line: at 1000s of crossings one bad block must not take the others down.
-    // Its real barrier's holds the same way (liveBarrierProblems).
-    const gp = [...groupsProblems(out[id], routes).map(p => `groups: ${p}`), ...liveBarrierProblems(out[id])];
+    // Its real barrier's holds the same way (liveBarrierProblems), and whether same-way trains share a closure.
+    const gp = [...groupsProblems(out[id], routes).map(p => `groups: ${p}`), ...liveBarrierProblems(out[id]),
+      ...[sameWayProblem(out[id].timing)].filter(Boolean)];
     if (gp.length) {
       (opts.log || console.error)(`crossing definition ${f}: REFUSED, not loaded: ${gp.join('; ')}`);
       if (opts.refused) opts.refused[id] = gp;
