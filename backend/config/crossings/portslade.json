@@ -133,8 +133,8 @@
         "safetyNetSecs": 90
       }
     },
-    "sameDirectionShare": "overlap",
-    "_comment_sameDirectionShare": "Two trains going the same way: \"never\" one closure on predicted times, or \"overlap\" = one whenever the two predictions overlap (src/same-way.js). The rule before 21 Dec 2026; never only if its replay misses no closure (live-crossings ticket 07).",
+    "sameDirectionShare": "never",
+    "_comment_sameDirectionShare": "Two trains going the same way: \"never\" one closure on predicted times, or \"overlap\" = one whenever the two predictions overlap (src/same-way.js). Overlap until 21 Dec 2026. Never: replayed 1 Nov-1 Dec 2026 (25.4 days, 3,746 real closures, Network Rail's record): 16 missed under either, none only under never; 3 shown over 30 s later than under overlap (live-crossings ticket 07).",
     "mergeOppositeMaxGapSecs": 20
   },
 
