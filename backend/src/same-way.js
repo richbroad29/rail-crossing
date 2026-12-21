@@ -9,8 +9,10 @@
 // CLOSURE-SHARING.md), required beside mergeOppositeMaxGapSecs and never a default:
 //   "never"    never on predicted times. The second is shown no sooner than the first's barrier-up, as a HELD close
 //              (reason "queued": "Waiting for the train ahead ... or more"). Its CONFIRMED close still joins: once it has
-//              struck its trigger berth, or its gated close has come, the barrier is down for both. So BARRIERS DOWN
-//              is as before; only what is said about the future changes.
+//              struck its trigger berth, or its gated close has come, the barrier is down for both. So the page is
+//              DOWN whenever any one train's own closure says so. What it no longer says is DOWN in the time BETWEEN the
+//              first's barrier-up and the second's gated close, which one closure used to cover. (Where the barrier is in
+//              the feed, liveBarrier, DOWN follows the barrier itself and this decides only what is said about the future.)
 //   "overlap"  joined whenever the two predictions overlap (the rule before 21 Dec).
 // Trains going opposite ways are not touched. Both engines call this (crossing-state.js, berth-first/timing.js), with
 // their own annotated trains: { train, predClose, confClose, openPred, closeHeld, heldReason, struck }.
@@ -25,44 +27,75 @@ function sameWayProblem(timing) {
 }
 
 const never = engine => engine.timing.sameDirectionShare === 'never';
-const confirmed = (a, now) => !!a.struck || a.confClose.getTime() <= now.getTime();
-const closeOf = a => Math.min(a.predClose.getTime(), a.confClose.getTime());
-const endOf = (engine, a, now) => engine._periodEndInfo(a.openPred, [a.train], now).at.getTime();
+const ms = d => d.getTime();
+const closeOf = a => Math.min(ms(a.predClose), ms(a.confClose));
+const endInfo = (engine, a, now) => engine._periodEndInfo(a.openPred, [a.train], now);
+const endOf = (engine, a, now) => ms(endInfo(engine, a, now).at);
+const sameWay = (a, b) => a.train.direction === b.train.direction;
+// A close that is a fact, not a prediction: its gated close has come, or it has struck its trigger berth and is not held.
+const confirmed = (a, now) => ms(a.confClose) <= ms(now) || (!!a.struck && !a.closeHeld);
 
-// The base pass: does train `a` share the closure of the same-way train before it? gapSecs = its barrier-down less that
-// train's barrier-up. A held close never joins (register #20).
-function sharesSameWay(engine, a, gapSecs, now) {
-  return gapSecs < 0 && !a.closeHeld && (!never(engine) || confirmed(a, now));
+// Of two same-way trains, the one AHEAD is the one that brings the barrier down first, whatever order the timetable lists
+// them in (Portslade 23 Nov: 1H23, late, listed before 2Y21, which closed 3 min before it). They share a closure only
+// when the second's close is confirmed and falls before the first's barrier-up.
+function confirmedOverlap(engine, a, b, now) {
+  const [first, second] = closeOf(a) <= closeOf(b) ? [a, b] : [b, a];
+  return confirmed(second, now) && closeOf(second) <= endOf(engine, first, now);
+}
+
+// The base pass: does train `a` share the closure of the same-way train listed before it? gapSecs = its barrier-down less
+// that train's barrier-up. A held close never joins (register #20).
+function sharesSameWay(engine, prev, a, gapSecs, now) {
+  return gapSecs < 0 && !a.closeHeld && (!never(engine) || confirmedOverlap(engine, prev, a, now));
 }
 
 // The overlap re-check (register #15): of the trains whose close lands inside the previous closure, does any join it?
-// Under "never" a train that overlaps only trains going its own way does so only once its close is confirmed.
+// Under "never" a train that overlaps only trains going its own way does so only on a confirmed close.
 function joinsPrevious(engine, prev, inside, now) {
   if (!never(engine)) return inside.length > 0;
-  return inside.some(a => {
-    const same = b => b.train.direction === a.train.direction;
-    return !prev.some(same) || confirmed(a, now) || prev.some(b => !same(b) && endOf(engine, b, now) >= closeOf(a));
-  });
+  return inside.some(a => !prev.some(b => sameWay(a, b))
+    || prev.some(b => (sameWay(a, b) ? confirmedOverlap(engine, a, b, now) : endOf(engine, b, now) >= closeOf(a))));
 }
 
-// Under "never", after the grouping: a train in a later closure is shown no sooner than the barrier-up of every same-way
-// train in the closures before it. Changes predClose only: the gated close, which drives BARRIERS DOWN, is left alone.
-function holdBehindLeader(engine, groups, now, addReason) {
+// Under "never", between the two passes: closures holding trains going the same way are listed in the order they close (the
+// page counts down to the first in the list). Any others keep their order.
+function orderByClose(engine, groups) {
   if (!never(engine)) return;
-  const upAt = new Map();             // direction -> the latest barrier-up so far
-  for (const g of groups) {
-    for (const a of g) {
-      const up = upAt.get(a.train.direction);
-      if (up === undefined || confirmed(a, now) || a.predClose.getTime() >= up) continue;
-      a.predClose = new Date(up);
-      a.closeHeld = true;
-      a.heldReason = addReason({ heldReason: a.heldReason }, 'queued');
-    }
-    for (const a of g) {
-      const end = endOf(engine, a, now), d = a.train.direction;
-      if (!(upAt.get(d) >= end)) upAt.set(d, end);
-    }
+  const first = new Map(groups.map(g => [g, Math.min(...g.map(a => ms(a.predClose)))]));
+  for (let i = 1; i < groups.length; i++) for (let j = i; j > 0; j--) {          // nearly in order already: a step or two each
+    const p = groups[j - 1], g = groups[j];
+    if (first.get(g) >= first.get(p) || !g.some(a => p.some(b => sameWay(a, b)))) break;
+    groups[j - 1] = g; groups[j] = p;
   }
 }
 
-module.exports = { SHARES, sameWayProblem, sharesSameWay, joinsPrevious, holdBehindLeader, closeOf };
+// Under "never", after the grouping: a train is shown no sooner than the barrier-up of every same-way train ahead of it in
+// another closure. Changes predClose only: the gated close, which drives BARRIERS DOWN, is left alone.
+// Marked closeBehind: unlike every other held close ("now + X", moving on with the clock), this one is the barrier-up of
+// the train ahead, a fixed time unless that moves on with the clock itself (behindSlides: it is held, or a minimum). The
+// page then lists it at its time, and it is neither sent again nor worked out again every second (16 Dec, 35 min at
+// Yapton, without the mark: 1,962 messages an hour instead of 639).
+function holdBehindLeader(engine, groups, now, addReason) {
+  if (!never(engine)) return;
+  const all = groups.flatMap((g, i) => g.map(a => ({ a, g: i, close: ms(a.predClose) }))).sort((x, y) => x.close - y.close || x.g - y.g);
+  const ahead = new Map();            // direction -> the latest barrier-up so far, and the latest from any other closure than that one's
+  for (const x of all) {
+    const d = x.a.train.direction, h = ahead.get(d) || { up: -Infinity, g: -1, slides: false, up2: -Infinity, slides2: false };
+    const [up, slides] = h.g === x.g ? [h.up2, h.slides2] : [h.up, h.slides];
+    const e = endInfo(engine, x.a, now), mine = ms(e.at), mineSlides = !!(e.holdingOpen || x.a.openMin);
+    if (x.close < up && !confirmed(x.a, now)) {
+      x.a.heldAnyway = !!x.a.closeHeld;     // also held on its own account: that bound does move on with the clock
+      x.a.closeBehind = true;
+      x.a.behindSlides = slides;
+      x.a.predClose = new Date(up);
+      x.a.closeHeld = true;
+      x.a.heldReason = addReason({ heldReason: x.a.heldReason }, 'queued');
+    }
+    if (h.g === x.g) { if (mine > h.up) { h.up = mine; h.slides = mineSlides; } }
+    else if (mine > h.up) { h.up2 = h.up; h.slides2 = h.slides; h.up = mine; h.slides = mineSlides; h.g = x.g; }
+    else if (mine > h.up2) { h.up2 = mine; h.slides2 = mineSlides; }
+    ahead.set(d, h);
+  }
+}
+
+module.exports = { SHARES, sameWayProblem, sharesSameWay, joinsPrevious, orderByClose, holdBehindLeader, closeOf };

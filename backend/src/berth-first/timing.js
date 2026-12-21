@@ -45,7 +45,7 @@ const logger = { logState() {}, logHeld() {}, log() {} };
 // A group's close: its own offset, no guard and no floor at the strike (Yapton ticket 07; _closeTimeInfo anchored()).
 const NO_FLOOR = Symbol('no floor');
 const { londonMinsToDate, serviceDayStamp } = require('../time-utils');
-const { sameWayProblem, sharesSameWay, joinsPrevious, holdBehindLeader, closeOf } = require('../same-way');
+const { sameWayProblem, sharesSameWay, joinsPrevious, orderByClose, holdBehindLeader, closeOf } = require('../same-way');
 
 // Measured berth→berth transits (scripts/derive-transits.js). Purely empirical: no close
 // or open offsets are baked in, so recalibrating an offset or re-anchoring a class needs
@@ -300,6 +300,7 @@ class CrossingState {
     // than mutated — see _computeClosuresDirectional, which also logs the episode's two
     // ends so the record survives without a recorder running.
     this.closeHeldSince = new Map();
+    this._fixedHolds = new WeakSet();
 
     // Computed state
     this.closurePeriods = [];
@@ -2457,6 +2458,7 @@ class CrossingState {
     const onList = new Set();
     const closedOn = new Set();
     this.closeHeldSince = new Map();
+    this._fixedHolds = new WeakSet();
     for (const a of ann) {
       const hc = a.train.headcode;
       if (!hc) continue;
@@ -2557,11 +2559,12 @@ class CrossingState {
       // Scoped to the SAME-direction branch, which is where the fault was measured (675 of
       // 682). The opposite-direction path and its mergeOppositeMaxGapSecs are untouched.
       // Two trains the same way: only as timing.sameDirectionShare allows (same-way.js, 21 Dec 2026).
-      const merge = sameDir ? sharesSameWay(this, a, gapSecs, now) : (gapSecs <= maxGap);
+      const merge = sameDir ? sharesSameWay(this, prev, a, gapSecs, now) : (gapSecs <= maxGap);
       if (merge) cur.push(a);
       else { cur = [a]; groups.push(cur); }
     }
 
+    orderByClose(this, groups);
     this._coalesceOverlapping(groups, now);
     holdBehindLeader(this, groups, now, heldReasons);
 
@@ -2589,14 +2592,18 @@ class CrossingState {
       const ender = g.find(a => a.openPred.getTime() === maxOpenPred.getTime());
       const starter = g.find(a => a.confClose.getTime() === confStart.getTime());
       const startMin = !!starter && starter.confCloseMin;
-      const closeMin = !closer.closeHeld && !closer.struck && closer.closeMin;
+      const closeMin = closer.closeBehind ? closer.behindSlides : !closer.closeHeld && !closer.struck && closer.closeMin;
       const openMin = !endInfo.holdingOpen && !!ender && ender.openMin && endInfo.at.getTime() === maxOpenPred.getTime();
-      return this._makePeriod(confStart, endInfo.at, groupTrains, predStart, driver.struck,
+      const period = this._makePeriod(confStart, endInfo.at, groupTrains, predStart, driver.struck,
         { closePending: !!closer.closeHeld, holdingOpen: endInfo.holdingOpen,
           ...(startMin ? { startMin: true } : {}), ...(closeMin ? { closeMin: true } : {}), ...(openMin ? { openMin: true } : {}),
+          ...(closer.closeBehind ? { closeBehind: true } : {}),
           closePendingReason: closer.heldReason,
           closePendingSince: closer.train.headcode
             ? (this.closeHeldSince.get(closer.train.headcode) || {}).ts : null });
+      // Held at a fixed time (behind the train ahead, same-way.js): no need to work it out again every second (_scheduleHoldTick).
+      if (closer.closeBehind && !closer.behindSlides && !closer.heldAnyway) this._fixedHolds.add(period);
+      return period;
     });
   }
 
@@ -2744,6 +2751,7 @@ class CrossingState {
       ...(held.startMin ? { startMin: true } : {}),
       ...(held.closeMin ? { closeMin: true } : {}),
       ...(held.openMin ? { openMin: true } : {}),
+      ...(held.closeBehind ? { closeBehind: true } : {}),
       end: end.toISOString(),
       durationMins: Math.round((end - start) / 60000),
       reason,
@@ -3008,7 +3016,7 @@ class CrossingState {
   // request-driven refresh would only do while someone happened to be polling.
   _scheduleHoldTick() {
     const nowRelative = this.state !== 'OPEN' ||
-      this.closurePeriods.some(p => p.holdingOpen || p.closePending);
+      this.closurePeriods.some(p => p.holdingOpen || (p.closePending && !this._fixedHolds.has(p)));
     if (!nowRelative) {
       if (this._holdTimer) { clearTimeout(this._holdTimer); this._holdTimer = null; }
       return;

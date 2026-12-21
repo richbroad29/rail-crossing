@@ -6,7 +6,10 @@
 //   B. A confirmed close (struck, or its gated close has come) inside the first's closure: one closure under both.
 //   C. Opposite ways, and same-way trains that don't overlap: byte for byte the same under both.
 //   D. An opposite-way train between them still joins what it overlaps.
-//   E. BARRIERS DOWN never differs: random trains, strikes and moments, "never" against "overlap".
+//   E. BARRIERS DOWN, random trains (some never sighted, so their gate is later than their countdown), strikes and moments:
+//      "never" is DOWN only when "overlap" is, and always when any one train's own closure is.
+//   G. The train that brings the barrier down first is the one ahead, whatever the timetable's order (Portslade 23 Nov 10:39:30:
+//      1H23 listed before 2Y21, which was to close 3 min before it): never held behind the later one, and listed first.
 //   F. A missing or unknown setting is refused: by each engine, and by the loader for that crossing alone.
 // usage: node test/same-way.test.js
 const fs = require('fs'), os = require('os'), path = require('path');
@@ -31,10 +34,10 @@ const cfg = (share, trigger) => ({ name: 'T', directions: { east: { boardTime: '
   timing: { closeBefore: { east: 1.5, west: 2.5 }, openAfter: { east: 0.5, west: 0.5 }, mergeOppositeMaxGapSecs: 0, ...(share ? { sameDirectionShare: share } : {}),
     ...(trigger ? { closeTrigger: { east: { freightSecs: 100, stoppingSecs: 100, otherSecs: 100, predictedLeadSecs: 90, safetyNetSecs: 60 }, west: { freightSecs: 61, stoppingSecs: 61, otherSecs: 61, predictedLeadSecs: 150, safetyNetSecs: 60 } } } : {}) } });
 const train = (headcode, direction, best) => ({ headcode, direction, trainType: 'passenger', bestTime: new Date(s(best)), scheduledTime: new Date(s(best)), origin: 'A', destination: 'B', operator: 'Z', etaText: '', confidence: 'high', source: 'ldb' });
-function periods(name, share, trains, now, { trigger, strikes = [] } = {}) {
+function periods(name, share, trains, now, { trigger, strikes = [], unseen = [] } = {}) {
   return quiet(() => {
     const e = new ENGINES[name]('t', cfg(share, trigger));
-    for (const t of trains) e.tdSeenToday.set(t.headcode, new Date(BASE - 6e5));
+    for (const t of trains) if (!unseen.includes(t.headcode)) e.tdSeenToday.set(t.headcode, new Date(BASE - 6e5));
     for (const [hc, dir, at] of strikes) { const b = dir === 'east' ? '0006' : '0003'; e.closeStrikeSeen.set(`${hc}|${b}`, { ts: s(at), direction: dir, headcode: hc, berth: b }); }
     const ps = e._computeClosures(trains.slice().sort((a, b) => a.bestTime - b.bestTime), new Date(s(now)));
     return { ps, down: ps.some(p => e._isCurrent(p, s(now))) };
@@ -68,17 +71,30 @@ for (const name of Object.keys(ENGINES)) {
   check('1A02 overlaps the westbound, which overlaps 1A01: one closure under both',
     ['never', 'overlap'].map(x => show(periods(name, x, [train('1A01', 'east', 600), train('1B01', 'west', 650), train('1A02', 'east', 700)], 0)).map(y => y[0])), [['1A01+1B01+1A02'], ['1A01+1B01+1A02']]);
 
-  console.log('E. BARRIERS DOWN never differs');
-  let seed = 11, n = 0, differ = 0, split = 0, inverted = 0; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  console.log('G. Listed first, closing second');
+  { // 1A01 (best 600) has struck nothing and is held to a close at 700; 1A02 (best 690) struck at 480: closes 580, up 720.
+    const mk = (hc, best, close) => { const t = train(hc, 'east', best); t._close = close; return t; };
+    const run = share => quiet(() => { const e = new ENGINES[name]('t', cfg(share)); const real = e._closeTimeInfo.bind(e);
+      e._closeTimeInfo = (t, now) => (t._close ? { at: new Date(s(t._close)), held: false } : real(t, now));
+      e._openPred = t => new Date(t.bestTime.getTime() + 150e3 * (t._close === 700 ? 2 : 0) + 30e3);
+      return e._computeClosures([mk('1H23', 600, 700), mk('2Y21', 690, 580)], new Date(s(0))); }).map(p => [p.trains.map(t => t.headcode).join('+'), off(p.predictedStart), off(p.end), p.closePending]);
+    check('2Y21 first at its own time; 1H23 behind it from its barrier-up', run('never'), [['2Y21', 580, 720, false], ['1H23', 720, 930, true]]);
+  }
+
+  console.log('E. BARRIERS DOWN');
+  let seed = 11, n = 0, gained = 0, uncovered = 0, between = 0, split = 0, inverted = 0, disordered = 0; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
   for (let k = 0; k < 4000; k++) {
     const ts = Array.from({ length: 2 + Math.floor(rnd() * 4) }, (_, i) => train(`1A0${i}`, rnd() < 0.7 ? 'east' : 'west', Math.round(rnd() * 600)));
-    const now = Math.round(rnd() * 700) - 100, trigger = rnd() < 0.6;
-    const strikes = trigger ? ts.filter(() => rnd() < 0.5).map(t => [t.headcode, t.direction, (t.bestTime - BASE) / 1000 - 190 + Math.round(rnd() * 60)]).filter(x => x[2] <= now) : [];
-    const a = periods(name, 'never', ts, now, { trigger, strikes }), b = periods(name, 'overlap', ts, now, { trigger, strikes });
-    n++; if (a.down !== b.down) differ++; if (a.ps.length !== b.ps.length) split++;
+    const now = Math.round(rnd() * 700) - 100, trigger = rnd() < 0.6, unseen = ts.filter(() => rnd() < 0.3).map(t => t.headcode);
+    const strikes = trigger ? ts.filter(t => !unseen.includes(t.headcode) && rnd() < 0.5).map(t => [t.headcode, t.direction, (t.bestTime - BASE) / 1000 - 190 + Math.round(rnd() * 60)]).filter(x => x[2] <= now) : [];
+    const o = { trigger, strikes, unseen }, a = periods(name, 'never', ts, now, o), b = periods(name, 'overlap', ts, now, o);
+    n++; if (a.ps.length !== b.ps.length) split++;
+    if (a.down && !b.down) gained++;
+    if (b.down && !a.down) { between++; if (ts.some(t => periods(name, 'overlap', [t], now, o).down)) uncovered++; }
     if (a.ps.some(p => p.closePendingReason === 'queued' && p.predictedStart > p.end)) inverted++;
+    if (a.ps.some((p, i) => a.ps.slice(0, i).some(q => q.trains.length === 1 && p.trains.length === 1 && q.trains[0].direction === p.trains[0].direction && q.predictedStart > p.predictedStart))) disordered++;
   }
-  check(`${n} random moments: none differs (and the setting did act: ${split > 200})`, [differ, split > 200], [0, true]);
+  check(`${n} random moments: never DOWN alone, never missing a train's own closure (the setting acted: ${split > 200}, ${between} between two trains); same-way closures in the order they close`, [gained, uncovered, split > 200, between > 0, disordered], [0, 0, true, true, 0]);
   console.log(`        (split in ${split}; a held second whose own barrier-up is before the first's: ${inverted})`);
 
   console.log('F. Refused without the setting');

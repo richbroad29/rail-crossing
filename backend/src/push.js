@@ -33,7 +33,8 @@ const CLOSURE_FIELDS = ['start', 'predictedStart', 'end', 'closeConfirmed', 'clo
   'openUnknown', 'startMin', 'closeMin', 'openMin',
   // Why a close is held and since when, present only while it is: the page says "Waiting for the train ahead" (queued) or
   // "Train slower than expected", and since when (live-crossings tickets 06 + 11, 07).
-  'closePendingReason', 'closePendingSince'];
+  // closeBehind: held at the barrier-up of the train ahead, a fixed time (same-way.js).
+  'closePendingReason', 'closePendingSince', 'closeBehind'];
 const TRAIN_FIELDS = ['headcode', 'direction', 'origin', 'destination', 'operator', 'trainType', 'bestTime',
   'scheduledTime', 'delayMins', 'isUncertain', 'etaText', 'source', 'tdBerth', 'runsAsRequired', 'recentRunRate',
   'recentRunSeen', 'recentRunApplicable', 'tdSeen', 'tdSeenAt', 'dedupKey'];
@@ -69,7 +70,7 @@ function pageView(api, limit = STREAM_LIMIT) {
 
 // Does closure c have a confirmed start / a close / an open that moves on with the clock?
 const slidesStart = c => !!c.startMin && !!c.start;
-const slidesClose = c => !!(c.closeMin || c.closePending) && !!c.predictedStart;
+const slidesClose = c => !!(c.closeMin || (c.closePending && !c.closeBehind)) && !!c.predictedStart;   // = shared/stream.js
 const slidesOpen = c => !!(c.openMin || c.holdingOpen) && !c.openUnknown && !!c.end;
 const later = (iso, ms) => new Date(Date.parse(iso) + ms).toISOString();
 const slidesForecast = f => !!f.closeMin && !!f.expectedClose;

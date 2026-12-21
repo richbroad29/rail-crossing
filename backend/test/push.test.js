@@ -292,6 +292,14 @@ console.log('E. PageRecorder: the server\'s own record of what the page is told 
   check('...no forecast or positions (the classic engine has none)', [lines[1].data.forecast, lines[1].data.positions], [[], []]);
   now = T0 + 1000; rec.check(now); now = T0 + 2000; rec.check(now);
   check('classic: a held close moving on with the clock is not a change', lines.length, 2);
+  { // Held behind the train ahead (closeBehind, same-way.js): a fixed time, so standing still is not a change and moving is.
+    const out = []; let close = 90, t = T0; const api = () => ({ crossingId: 'portslade', state: 'OPEN', closureCount: 1,
+      upcomingClosures: [{ ...closure(60, 240), predictedStart: iso(T0 + close * 1000), closePending: true, closeBehind: true, closePendingReason: 'queued' }] });
+    const r = new PageRecorder('portslade', { getApiState: api }, (ev, data) => out.push({ ev, data })); r.check(t);
+    check('the page is told it is held behind the train ahead, and why', ['closeBehind', 'closePendingReason'].map(k => out[1].data.closures[0][k]), [true, 'queued']);
+    t += 5000; r.check(t); check('...standing still: nothing sent', out.length, 2);
+    close = 100; t += 1000; r.check(t); check('...the train ahead later: one change', [out.length, out[2].ev], [3, 'change']);
+  }
   end = 210; now = T0 + 3000; rec.check(now);
   check('classic: a changed open is one change line', lines.slice(2).map(l => [l.ev, l.data.c]), [['change', [{ i: 0, end: iso(T0 + 210e3) }]]]);
   state = 'CLOSING_SOON'; now = T0 + 4000; rec.check(now);

@@ -233,7 +233,7 @@ const shipCheck = ms => { const w0 = process.hrtime.bigint(); stream.check(ms); 
 function shipSame(ms) {
   const sv = PV(silence(() => eng.getApiState(6))), d = STREAM.data(pst);
   const sAge = sv.ref != null ? ms - sv.ref : 0, pAge = ms - pst.at;
-  const tm = (c, f, age) => { const v = c[f]; if (!v) return null; const sl = f === 'start' ? c.startMin : f === 'predictedStart' ? (c.closeMin || c.closePending) : f === 'end' ? ((c.openMin || c.holdingOpen) && !c.openUnknown) : false;
+  const tm = (c, f, age) => { const v = c[f]; if (!v) return null; const sl = f === 'start' ? c.startMin : f === 'predictedStart' ? (c.closeMin || (c.closePending && !c.closeBehind)) : f === 'end' ? ((c.openMin || c.holdingOpen) && !c.openUnknown) : false;
     if (f === 'end' && c.openUnknown) return 'U'; return RealDate.parse(v) + (sl ? age : 0); };
   if (sv.closures.length !== d.upcomingClosures.length) return 'n ' + sv.closures.length + '/' + d.upcomingClosures.length;
   if (sv.closureCount !== d.closureCount) return 'count';
@@ -241,7 +241,7 @@ function shipSame(ms) {
   for (let i = 0; i < sv.closures.length; i++) { const a = sv.closures[i], b = d.upcomingClosures[i];
     for (const f of ['start', 'predictedStart', 'end']) { const x = tm(a, f, sAge), y = tm(b, f, pAge);
       if (x === 'U' || y === 'U' ? x !== y : (x == null) !== (y == null) || Math.abs(x - y) > 1000) return `${i}.${f} ${x === 'U' ? x : new RealDate(x).toISOString().slice(11, 19)} vs ${y === 'U' ? y : new RealDate(y).toISOString().slice(11, 19)}`; }
-    for (const f of ['closeConfirmed', 'closePending', 'holdingOpen', 'barrier', 'openUnknown', 'startMin', 'closeMin', 'openMin']) if ((a[f] || null) !== (b[f] || null)) return `${i}.${f}`;
+    for (const f of ['closeConfirmed', 'closePending', 'holdingOpen', 'barrier', 'openUnknown', 'startMin', 'closeMin', 'openMin', 'closeBehind', 'closePendingReason']) if ((a[f] || null) !== (b[f] || null)) return `${i}.${f}`;
     const tk = c => JSON.stringify((c.trains || []).map(t => { const { bestTime, tdSeenAt, ...rest } = t; return rest; }));
     if (tk(a) !== tk(b)) return `${i}.trains`; }
   const pk = x => JSON.stringify(x.map(p => [p.id, p.berth, p.state, p.label]).sort());
