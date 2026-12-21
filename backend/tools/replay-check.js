@@ -70,7 +70,7 @@ function knownFaults(logs, days) {
   return readJ(f).filter(x => days.some(d => (x.day ? x.day === d : (x.from <= d && d <= (x.to || x.from))))).map(x => `${x.day || x.from}${x.to && x.to !== x.from ? '..' + x.to : ''} ${x.source}: ${x.what}`);
 }
 
-const running = () => { try { return execFileSync('ps', ['-axo', 'args=']).toString().split('\n').filter(l => /^(\S*\/)?node\s.*(replay-day\.js|yrep-p6)/.test(l.trim())).length; } catch (e) { return 0; } };
+const running = () => { try { return execFileSync('ps', ['-axo', 'args=']).toString().split('\n').filter(l => /^(\S*\/)?node\s.*(replay-day\.js|pld-replay|yrep-p6)/.test(l.trim())).length; } catch (e) { return 0; } };
 const memFreePct = () => { try { const m = execFileSync('memory_pressure').toString().match(/free percentage: (\d+)%/); return m ? +m[1] : 100; } catch (e) { return Math.round(100 * os.freemem() / os.totalmem()); } };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
