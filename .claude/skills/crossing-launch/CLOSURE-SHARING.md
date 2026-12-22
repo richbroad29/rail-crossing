@@ -1,6 +1,6 @@
 # Which trains share a closure: when the barrier stays down between trains
 
-Read by `SKILL.md` at Stage 6, after the groups, triggers, leads and lags are locked in the logic tool (Stage 5):
+Read by `SKILL.md` at Stage 6, once a version has its groups, triggers, leads and lags (Stage 5), and again if any of them changes:
 each train's planned barrier-down and barrier-up come from those, and this step builds on them. Its output is
 `backend/config/crossings/<id>.holds.json`, which `tools/write-definition.js` reads (Stage 7).
 
@@ -22,9 +22,10 @@ the real barrier stayed down. One x per setting (below). No replay.
 
 ## Already decided (do not relitigate)
 
-- **Rich decides, from data Claude presents** (6 Dec 2026). Code counts; Rich picks.
+- **The rule below picks; Rich agrees** (6 and 13 Dec 2026). For a new crossing it goes in Stage 5's one proposal, not a
+  separate question (Rich, 22 Dec 2026).
 - **No replay** for this step (Rich, 13 Dec 2026). The count of pairs is the evidence.
-- **Planned = the logic as locked in the tool** (Stage 5), never the real times: the page only ever has the
+- **Planned = the version's own settings** (Stage 5), never the real times: the page only ever has the
   planned ones, so x is measured on them.
 - **Measured from the crossing's real barrier down/up times** joined with the trains that crossed in each
   closure: the signalling feed's barrier bits where the area has them, or another source of real times
@@ -54,7 +55,7 @@ the real barrier stayed down. One x per setting (below). No replay.
 ## 1. Inputs (code)
 
 All from Stage 5, run from `backend/` on the backend branch:
-- **the definition** written from Rich's locked settings: `node tools/write-logic.js <settings.json> <id>.json
+- **the definition** written from the version's settings: `node tools/write-logic.js <settings.json> <id>.json
   <id>.ctx.json --def config/crossings/<id>.json --holidays <bank-holidays.json> --out <def.json>` (or the
   definition `tools/write-definition.js` wrote);
 - **the logic tool's data and ctx files** (`<id>.json`, `<id>.ctx.json`, made by `tools/logic-data.js`): every
@@ -138,6 +139,9 @@ Yapton (163 days, 41,481 pairs) runs in about 35 s on the Mac; Portslade (30 day
 - Name today's value and where it came from (the definition's `_provenance`, or the holds file's `_previous`).
 
 ## 5. Presenting the answer (Rich's format)
+
+For a new crossing: items 1 and 6 go in Stage 5's proposal, the rest only if he asks or a stop in section 3 applies.
+For a live crossing, all of it.
 
 In this order, short:
 1. **One line:** the chosen x for each setting against today's, and the same-direction setting ("never" or

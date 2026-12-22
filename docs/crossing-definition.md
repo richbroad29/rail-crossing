@@ -26,10 +26,10 @@ four inputs, each with one owner, and refuses a missing one (never a default, ne
 | `td.area`, `td.<slot>.clear` | The crossing's area; the step onto the road each way | The seed (clear steps measured by `tools/learn-routes.js --find-clear`) |
 | `td.<slot>.approach`, `approachChain`, `classRule` | The fallback approach berths | The routes (`<id>.routes.json`) + the busiest type's trigger |
 | `schedule.tiploc_station`, `tiplocsBefore`, `interpolation` | Timing points; the timetable-matching point (a map GUESS) | The seed |
-| `timing.closeTrigger`, `openLagSecs`, `openAfterSecs`, `closeBefore`, `openAfter` | The engine's fallbacks for a train with no group yet | Rich's per-type settings in the logic tool |
+| `timing.closeTrigger`, `openLagSecs`, `openAfterSecs`, `closeBefore`, `openAfter` | The engine's fallbacks for a train with no group yet | The per-type settings (launch skill Stage 5) |
 | `timing.mergeOppositeMaxGapSecs`, `liveBarrier.holdForNextSecs` | Which trains share a closure | `<id>.holds.json` (Rich's pick, `CLOSURE-SHARING.md`) |
 | `liveBarrier.area`, `.crossing` | The real barrier in the signalling feed | The seed |
-| `groups` | Every type's groups: trigger, offset, lead, barrier-up lag, the timings from every berth, the board steps, the crossing point | The logic tool's saved settings + its data (`tools/write-logic.js`, called by the writer); timings calculated by `src/groups/timings.js` |
+| `groups` | Every type's groups: trigger, offset, lead, barrier-up lag, the timings from every berth, the board steps, the crossing point | The settings file from launch skill Stage 5 + the data it was fitted on (`tools/write-logic.js`, called by the writer); timings calculated by `src/groups/timings.js` |
 | (beside it) `<id>.routes.json` | Every route in, areas, last junctions, per-berth times | `tools/learn-routes.js` |
 
 This is the complete list of what makes one level crossing different from another, as far as this app

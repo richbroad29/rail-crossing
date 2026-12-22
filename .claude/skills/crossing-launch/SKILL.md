@@ -1,6 +1,6 @@
 ---
 name: crossing-launch
-description: The process for adding a new level crossing to railcrossing.uk — triage a requested crossing, check its logs, learn its routes, build its data for the logic tool, let Rich set its groups, triggers, leads and lags there, write its definition by command, replay it against the real barrier, dark-run it and launch. Use when assessing, scoping or launching a crossing, when writing a new backend/config/crossings/<id>.json, or before adding crossings in bulk.
+description: The process for adding a new level crossing to railcrossing.uk — triage a requested crossing, check its logs, learn its routes, set its groups, triggers, leads and lags with the crossing-improve skill for Rich's one "agreed", write its definition by command, replay it against the real barrier, dark-run it and launch. Use when assessing, scoping or launching a crossing, when writing a new backend/config/crossings/<id>.json, or before adding crossings in bulk.
 ---
 
 # Adding a crossing
@@ -10,14 +10,14 @@ description: The process for adding a new level crossing to railcrossing.uk — 
 > **2026-12 (Yapton ticket 10): rewritten around what launched Yapton** — the logic tool, berth-first, and
 > commands for everything Rich does not decide: the definition is written by `tools/write-definition.js`, the
 > replay check is `tools/replay-check.js`. Gates 2 and 3 restated (Rich, 11 Dec). The "Now / Berth-first" markers
-> are gone: a new crossing is predicted by the berth-first engine. Add a dated line here whenever a stage changes,
+> are gone: a new crossing is predicted by the berth-first engine. **2026-12-22 (Rich): Stages 5 and 6 are set with the
+> `crossing-improve` skill**, not by Rich in the logic tool; he agrees one proposal. Add a dated line here whenever a stage changes,
 > and say why.
 
-**The goal (Rich, 4 Dec 2026):** launching a crossing needs from Rich only the groups, triggers, leads and lags
-in the logic tool, his pick of which trains share a closure, and the go words. Everything else is a command, or a
+**The goal (Rich, 4 Dec 2026, updated 22 Dec):** launching a crossing needs from Rich only his "agreed" to one proposal
+(its groups, triggers, leads, lags and which trains share a closure) and the go words. Everything else is a command, or a
 step done by hand with the reason it is not a command yet. Every step below says which:
 
-- **Rich, in the tool** — a decision only he makes, in the logic tool.
 - **Rich, from data** — Claude measures and presents (problem, what the page shows, the options, why, the result;
   his order of importance; real examples as clock times; what stays the same; one pick, then "say 'agreed'"); Rich picks.
 - **Code** — a command in the repo. Its output is checked by code too: nobody approves numbers by eye.
@@ -41,7 +41,8 @@ References, each the single source for its subject:
 - `SCALE.md` — what must be done before adding crossings in bulk.
 - `docs/berth-first-design.md` — the engine: closures only from trains the berths have seen; timetable and live
   boards as a forecast layer.
-- The logic tool: https://claude.ai/artifact/2880b46f-c8b3-49c0-b00a-67d1ea069c6c (private to Rich; its page code
+- `crossing-improve`, its own skill (`~/.claude/skills/crossing-improve`) — how the logic is set and tested (Stage 5).
+- The logic tool, for looking at a crossing's closures and groups when Rich wants to: https://claude.ai/artifact/2880b46f-c8b3-49c0-b00a-67d1ea069c6c (private to Rich; its page code
   is `backend/tools/logic-tool/`).
 
 ## Rules that hold at every stage
@@ -85,10 +86,10 @@ such a crossing can launch; design it against that crossing's data):
 | 1 | Desk facts -> `<id>.seed.json` | By hand (facts about the world no feed carries) |
 | 2 | The logs: whole, and the barrier decoded | Code (+ one config line by hand) |
 | 3 | Clear steps and routes | Code |
-| 4 | The tool's data, published | Code; publishing by hand (the tool lives on claude.ai) |
-| 5 | Groups, triggers, leads, lags | **Rich, in the tool** |
-| 6 | Which trains share a closure | **Rich, from data** |
-| 7 | The definition, and the tool = the app | Code |
+| 4 | The data the logic is fitted on | Code |
+| 5 | Groups, triggers, leads, lags | Claude, with `crossing-improve`; **Rich's "agreed"** |
+| 6 | Which trains share a closure | Code; in Stage 5's proposal |
+| 7 | The definition, and the fit = the app | Code |
 | 8 | The replay check | Code; presented to Rich |
 | 9 | Dark run | **Rich's go words**; deploy by hand (a restart is the deploy) |
 | 10 | Launch | **Rich's go words**; page steps by hand where listed |
@@ -146,56 +147,80 @@ the model: every field there, each with its `_provenance`):
 - **Exit:** both clear steps from the barrier; every route in reaches the clear step; the 25-minute aim met or
   explained (ship gate 11).
 
-## Stage 4 — The tool's data — code; publishing by hand
+## Stage 4 — The data the logic is fitted on — code
 
 1. `node tools/add-crossing.js <id> --out <dir> --barrier <code>` checks the seed, ≥ 200 real closures and the routes,
    then builds the data file. For the full build, run `tools/logic-data.js` as Yapton's was built:
-   `node tools/logic-data.js <id> <first day> <yesterday> --logs ~/rc-data/pack --fit-until <15 days before the end>
+   `node tools/logic-data.js <id> <first day> <yesterday> --logs ~/rc-data/pack --fit-until <the last build day>
    --darwin ~/rc-data/pack/darwin --cif <a full timetable> --holidays <GOV.UK bank-holidays.json> --ctx <out>/<id>.ctx.json
    --out <out>/<id>.json`.
-   `--fit-until` keeps the last 14 days out of everything the tool shows and fits, so the replay check (Stage 8) is a
-   fair test of what Rich sets.
-2. `node tools/logic-tool/assemble.js <publishDir> --data <dir with every crossing's data files + index.json>`, then
+   `--fit-until` keeps the choose and test days (Stage 5 step 1: set them first) out of everything that is fitted, so the
+   replay check (Stage 8) is a fair test.
+2. **Only if Rich wants to look at it in the logic tool:** `node tools/logic-tool/assemble.js <publishDir> --data <dir with every crossing's data files + index.json>`, then
    publish the folder to the tool. **By hand (Claude):** publishing needs the claude.ai artifact tool. Compare with
    what is live first (other sessions publish too), archive the live files, publish only the changed ones.
-- **Exit:** the crossing is in the tool's list.
+- **Exit:** `<id>.json` and `<id>.ctx.json` built, fitted to the last build day.
 
-## Stage 5 — Groups, triggers, leads and lags — Rich, in the tool
+## Stage 5 — Groups, triggers, leads and lags — Claude, with the `crossing-improve` skill
 
-Rich's order (2 Dec), for each direction and train type:
-1. **Groups** — "Split these trains into groups by…" lists the features most useful first (★ = ≥ 10 trains,
-   predicted ≥ 30 s and ≥ 30% closer with their own setting, out of sample); the grouping rules decide which
-   proposals are kept. Check every crossing for the line the train comes in on and its booked platform there,
-   booked stand time, route in, stopping pattern, service group, time of day: a junction on the approach is the
-   usual reason a type needs splitting.
-2. **Trigger + offset per group** — the tool suggests one: among berths the train reaches ≥ 60 s before the barrier
-   in 95% of closures, the tightest spread, offset at the median (also shown: the offset giving 90% of closures the
-   full 90 s warning).
-3. **Trains that never reach their group's trigger** — the tool flags them ("⚑ N% miss the trigger"): give them a
-   group of their own with its own trigger.
-4. **Lead per group** — for a train the signalling hasn't seen yet.
-5. **Barrier up** — grouped on its own (the closure's last train decides): its groups, then a lag per group, trains
-   missing the barrier-up berth split off the same way.
+Rich, 22 Dec 2026: the logic is set with the improvement skill "rather than relying on my judgement in the tool". Load
+`crossing-improve` (`~/.claude/skills/crossing-improve` on the Mac, not in this repo). Its rules for scoring, day sets,
+testing and reporting hold here; this stage only says what is different when nothing is live yet. **It needs the real
+barrier times of Stage 2:** a crossing without them stops here.
+
+1. **Set the days aside first**, before looking at any of them: write the crossing's file (`crossings/<id>.json` in that
+   skill, its `references/new-crossing.md`) with the build, choose and test days. Put the split to Rich in two lines.
+   Test = the days Stage 8 replays. Older days without the national berth log (it starts 19 Nov 2026) can be fitted
+   on, not replayed.
+2. **The starting version**, fitted on build days only. In this order for each direction and train type (Rich, 2 Dec):
+   1. **Groups**, by the grouping rules agreed with Rich (1 Dec): `propose` in `tools/logic-tool/rules.js`. A junction
+      on the approach is the usual reason a type needs splitting.
+   2. **Trigger + offset per group:** among berths the train reaches ≥ 60 s before the barrier in 95% of closures, the
+      tightest spread.
+   3. **Trains that never reach their group's trigger:** a group of their own, with its own trigger.
+   4. **Lead per group**, for a train the signalling hasn't seen yet.
+   5. **Barrier up**, grouped on its own (the closure's last train decides): its groups, then a lag per group, trains
+      missing the barrier-up berth split off the same way.
+
+   Out: a settings file in the tool's format (version 4 or later; `tools/write-logic.js` says what it holds).
+   **By hand (no command yet):** `rules.js` proposes the groups, but nothing writes the settings file from them. Portslade's
+   fit (`~/rc-data/pld-down/bf/refit.js`, 22 Dec) is the model. The first crossing launched this way makes it one command for
+   any crossing, checked at Yapton first: on Yapton's build days it must score no worse than Yapton's live settings.
+   Then name the command here.
+3. **Improve it, one round.** Steps 2-6 of `crossing-improve`, with the starting version standing in for "live". Every
+   version tried is written with Stage 6's count and Stage 7's command, so it is scored on the page as it would ship.
+   Try only learnings that already helped at a crossing (CONFIRMED or ONE CROSSING), fit this one's facts and show
+   their sign here. Choose days once, for the finalists. If nothing beats the starting version, it goes on as it is.
+   More rounds wait until the crossing is live (Rich, 14 Dec: speed to users first).
+4. **Every group must make sense on the ground**, since nobody sets them by eye now: one plain line each saying which trains
+   it holds and why the barrier treats them differently, enough closures (that skill's `references/testing.md`), and a
+   gain on Sundays as well as weekdays. No reason or no gain: put it back with the rest.
+5. **One proposal to Rich**, for this stage and Stage 6 together, in that skill's `references/reporting.md` shape: the
+   groups in plain words, the tables by time window (the starting version beside the pick), what it can't fix, and the
+   sharing setting. One pick, then "say 'agreed'". He can change any of it; what was measured to it is then refitted and
+   scored again on build and choose days.
 
 Changing a split or a trigger undoes the timings measured to it. **Calculated by code, nobody locks them:** berth
-timings, board steps, the crossing point (`src/groups/timings.js`, the same module the tool shows them with).
+timings, board steps, the crossing point (`src/groups/timings.js`).
 
-- **Exit:** Rich's settings saved and locked in the tool (stored by id, version 4 or later).
+- **Exit:** Rich's "agreed"; the settings file frozen, before any test day is replayed.
 
-## Stage 6 — Which trains share a closure — Rich, from data
+## Stage 6 — Which trains share a closure — code, in Stage 5's proposal
 
-Follow `CLOSURE-SHARING.md`. **Out:** `config/crossings/<id>.holds.json` (Yapton's is the model).
+Follow `CLOSURE-SHARING.md`: the rule picks the numbers, counted on the settings of the version in hand and counted again
+whenever a group, trigger or lag changes. Where that file says stop, stop and take the counts to Rich on their own.
+**Out:** `config/crossings/<id>.holds.json` (Yapton's is the model).
 
-## Stage 7 — The definition, and the tool = the app — code
+## Stage 7 — The definition, and the fit = the app — code
 
-1. `node tools/write-definition.js <id> --settings <Rich's saved settings> --data <id>.json --ctx <id>.ctx.json
+1. `node tools/write-definition.js <id> --settings <Stage 5's settings file> --data <id>.json --ctx <id>.ctx.json
    --holidays <bank-holidays.json> --out config/crossings/<id>.json` reads the seed, the routes and the holds beside
    it and writes the whole definition: the groups block (each group's trigger, offset, lead, lag and timings), the
-   fallbacks the engine reads for a train with no group yet (from Rich's per-type settings), the berth lists from
+   fallbacks the engine reads for a train with no group yet (from the per-type settings), the berth lists from
    the routes, the real barrier with its holds. It refuses a missing input with every reason. `--compare <file>` lists
    what changed from an earlier definition.
 2. `node tools/check-groups.js config/crossings/<id>.json config/crossings/<id>.routes.json <id>.json <id>.ctx.json`:
-   the app's group reader gives every recorded closure the tool's group (Yapton: 99.81%). Differences are listed
+   the app's group reader gives every recorded closure the group it was fitted in (Yapton: 99.81%). Differences are listed
    with the facts that read differently.
 3. **Run history** (trains with no timetable entry are timed by their own past runs): build day timetables with
    `node tools/replay/day-timetables.js <id> <ttDir> <days...> --arch ~/rc-data/pack/schedule`, then `node
@@ -206,16 +231,18 @@ Follow `CLOSURE-SHARING.md`. **Out:** `config/crossings/<id>.holds.json` (Yapton
 
 ## Stage 8 — The replay check — code, presented to Rich
 
-1. `tools/pack/pack-sync.sh` (the newest days), then, detached (it takes ~1 h for 14 days on the Mac):
-   `node tools/replay-check.js <id> --last 14 --logs ~/rc-data/pack --page <main checkout>/shared --out <dir>
+1. **These are the test days, looked at once.** Commit the definition, then `look.js open` (`crossing-improve`); nothing is tuned on
+   what they show. After a STOP, the cause comes from other days and the rerun is reported as a second look.
+2. `tools/pack/pack-sync.sh` (the newest days), then, detached (it takes ~1 h for 14 days on the Mac):
+   `node tools/replay-check.js <id> --days <the test days> --logs ~/rc-data/pack --page <main checkout>/shared --out <dir>
    --def config/crossings/<id>.json --hist <runsDir> --data <id>.json --ctx <id>.ctx.json`.
    It refuses days that aren't whole (and says why), lists known faults, builds the day timetables and the Darwin
    input, replays every day through the shipped server and page code (at most 3 at once on the Mac, counting other
    sessions'), checks each ran to its end, and writes `<dir>/report.md` + `summary.json`.
-2. Read the report, then bring it to Rich in his format: the launch checks first, then each section in his order,
-   with clock-time examples checked against the records. Any **STOP** comes to Rich with the reason, before the go
+3. Read the report, then bring it to Rich in his format: the launch checks first, then each section in his order,
+   with clock-time examples checked against the records; `look.js result` records it. Any **STOP** comes to Rich with the reason, before the go
    words.
-- **A change at a live crossing** (new settings in the tool, a code change): the same command with `--vs-def <the
+- **A change at a live crossing** (new settings, a code change): the same command with `--vs-def <the
   live definition>` replays both on the same days; every measure is paired by real closure with a 95% range.
 
 ### Ship gates
@@ -392,7 +419,7 @@ More than a handful at once, or any work for scale: work through `SCALE.md` firs
 
 | Path | Elapsed | Site visits |
 |---|---|---|
-| Barrier in the feed, byte known | ~3 weeks (logs) + Rich's time in the tool | none |
+| Barrier in the feed, byte known | ~3 weeks (logs) + the fitting and its replays | none |
 | Barrier in the feed, byte to hunt | ~6 weeks | none |
 | No barrier in the feed | not supported | — |
 

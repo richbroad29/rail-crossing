@@ -18,10 +18,10 @@ keep the method and what goes wrong, for checking a command's output and for a c
 | Desk facts (§1-5, the slots, timing points, barrier code, page words) | By hand, into `config/crossings/<id>.seed.json` (Stage 1) |
 | Clear steps | `tools/learn-routes.js --find-clear`, from the barrier (Stage 3) |
 | Routes, areas, last junction, berth order, coverage horizon, starting platforms, one train per berth, overtaking, normal time per berth and stall threshold, run-through evidence, feed silence | `tools/learn-routes.js` -> `<id>.routes.json` (Stage 3) |
-| Groups, trigger + offset, lead, barrier-up lag per group | **Rich, in the logic tool** (Stage 5), from `tools/logic-data.js`'s data |
+| Groups, trigger + offset, lead, barrier-up lag per group | Fitted with the `crossing-improve` skill on `tools/logic-data.js`'s data; Rich agrees one proposal (Stage 5) |
 | Berth timings, board steps, the crossing's point between the timing points | Calculated by `src/groups/timings.js` when the definition is written (nobody locks them) |
-| The engine's fallbacks for a train with no group yet (per-class triggers, leads, lags, the approach berths) | `tools/write-definition.js`, from Rich's per-type settings and the routes (Stage 7) |
-| Which trains share a closure (holds, merge gap) | **Rich, from data** (`CLOSURE-SHARING.md`, Stage 6) -> `<id>.holds.json` |
+| The engine's fallbacks for a train with no group yet (per-class triggers, leads, lags, the approach berths) | `tools/write-definition.js`, from the per-type settings and the routes (Stage 7) |
+| Which trains share a closure (holds, merge gap) | Counted by `CLOSURE-SHARING.md`'s rule (Stage 6), in the same proposal -> `<id>.holds.json` |
 | Whether it all works together | `tools/replay-check.js` against the real barrier (Stage 8) |
 
 ---
@@ -77,16 +77,16 @@ keep the method and what goes wrong, for checking a command's output and for a c
 
 ## Needs barrier truth (S-Class) — Stages 5-7
 
-Set per group by Rich in the logic tool, from the crossing's real closures (`tools/logic-data.js`); written into the
+Fitted per group from the crossing's real closures (`tools/logic-data.js`; `SKILL.md` Stage 5); written into the
 definition by `tools/write-definition.js`. Barrier up is timed to the moment the barrier STARTS rising (the page says
-Crossing clear then): the tool shows lags to fully up, and the writer takes off the crossing's measured rise.
+Crossing clear then): the settings file holds lags to fully up, and the writer takes off the crossing's measured rise.
 
 | Variable (§) | How | If wrong |
 |---|---|---|
-| Trigger berth + offset per group (§8) | In the tool: among berths the group's trains reach ≥ 60 s before the barrier in 95% of closures, the tightest spread, offset at the median (also shown: the offset giving 90% the full 90 s warning) | Fires after the barrier is already down (Portslade's early 0006 anchor landed a median 29 s late) |
-| Lead per group (§8) | In the tool: barrier down -> the train's clear step, for a train the signalling hasn't seen yet | The countdown lurches when the first berth strike lands |
-| Barrier-up lag per barrier-up group (§9) | In the tool, grouped on its own (the closure's last train decides): the clear step -> barrier up | Barrier shown up while still down — **the dangerous direction** |
-| Fallbacks for a train with no group yet: per-class triggers, lead, safety net, lags (§8, §9) | `tools/write-definition.js`, from the settings Rich locked per train type | Read only until a train's group is known; the replay check shows any effect |
+| Trigger berth + offset per group (§8) | Among berths the group's trains reach ≥ 60 s before the barrier in 95% of closures, the tightest spread, offset at the median (also shown: the offset giving 90% the full 90 s warning) | Fires after the barrier is already down (Portslade's early 0006 anchor landed a median 29 s late) |
+| Lead per group (§8) | Barrier down -> the train's clear step, for a train the signalling hasn't seen yet | The countdown lurches when the first berth strike lands |
+| Barrier-up lag per barrier-up group (§9) | Grouped on its own (the closure's last train decides): the clear step -> barrier up | Barrier shown up while still down — **the dangerous direction** |
+| Fallbacks for a train with no group yet: per-class triggers, lead, safety net, lags (§8, §9) | `tools/write-definition.js`, from the settings per train type | Read only until a train's group is known; the replay check shows any effect |
 | Which trains share a closure (§10) | `CLOSURE-SHARING.md` | Over-merge: one long phantom closure. Under-merge: two closures where the barrier never lifted |
 
 ## Presentation — Stage 6
@@ -99,8 +99,7 @@ windows (start at Portslade's, tighten as spread data arrives), display chain. A
 
 ## Minimum to dark-run
 
-**Required:** the seed's desk facts, learned routes with both clear steps, Rich's settings locked in the tool, his
-holds, the definition written by `tools/write-definition.js`, and the replay check's report shown to Rich.
+**Required:** the seed's desk facts, learned routes with both clear steps, the settings and holds Rich agreed, the definition written by `tools/write-definition.js`, and the replay check's report shown to Rich.
 **Allowed as `GUESS`:** the timetable-matching fraction (map distance), labelled in the seed.
 
 A dark run on guesses is honest only if the confidence windows are widened to match and the guesses
