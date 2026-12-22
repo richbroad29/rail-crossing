@@ -45,7 +45,8 @@ function writeJsonl(name, records) {
   fs.writeFileSync(p, records.map(r => JSON.stringify(r)).join('\n') + '\n');
   return p;
 }
-const uids = list => list.map(t => t.uid).sort().join(',');
+// The day's own trains: these run every day, so a parse also keeps the next day's before 10:00 (dated with serviceDate).
+const uids = list => list.filter(t => !t.serviceDate).map(t => t.uid).sort().join(',');
 
 (async () => {
   console.log('\nBuses and ships are never closures\n');
@@ -79,7 +80,7 @@ const uids = list => list.map(t => t.uid).sort().join(',');
   console.log = log;
   check('only the train survives', uids(base.portslade), 'T00001');
   check('the bus-replaced train is gone too (overlay won, then dropped)', base.portslade.some(t => t.uid === 'T00002'), false);
-  check('the drop is logged', /dropped 3 bus\/ship/.test(dropLine), true);
+  check('the drop is logged (three, on the day and on the next)', /dropped 6 bus\/ship/.test(dropLine), true);
 
   console.log('  -- timetable, daily update --');
   const upd = writeJsonl('upd', [

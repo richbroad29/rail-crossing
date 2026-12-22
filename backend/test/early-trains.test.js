@@ -1,5 +1,6 @@
 'use strict';
-// Yapton ticket 26, part 1: a day's trains booked to cross before 04:30 are loaded with the day before's timetable.
+// Yapton ticket 26, part 1: a day's early trains are loaded with the day before's timetable. Booked to cross before 04:30 at
+// first; before 10:00 since 22 Dec 2026, so the page can list the morning overnight (test/overnight-list.test.js).
 //
 // The app loads each day's timetable at its 04:00 refresh, so the trains of that day booked to cross between 00:00 and
 // 04:00 were never in any timetable the app held: the previous day's parse has only the previous day's trains. The
@@ -13,7 +14,7 @@
 //   day, booked across Yapton westbound at ~00:39. 30 Nov is a Monday: the 30 Nov timetable has no 5S72 at all. It ran:
 //   A036 00:34:31, A034 00:36:39 (both outside the last junction), crossed BH73>BH75 00:40:16 - never linked.
 //   5S94 (X26242, STP N 1-4 Dec) up ~00:25 on 1 Dec: also early, also kept.
-//   5N08 (G28134) down ~04:43 on 1 Dec: after 04:30, left to the 1 Dec load.
+//   5N08 (G28134) down ~04:43 on 1 Dec: kept too since the limit is 10:00.
 //   5C01 (C20821) up ~02:07: runs on Monday 30 Nov (a day's own entry, unchanged) and is CANCELLED on 1 Dec (STP C
 //   1-11 Dec): each day's own STP winners decide, so it is not loaded as a 1 Dec train.
 // usage: node test/early-trains.test.js
@@ -48,11 +49,11 @@ const short = list => list.map(t => `${t.headcode}${t.direction[0]}@${t.estimate
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'early-trains-'));
 
 (async () => {
-  console.log('A. The 30 Nov parse (04:00) keeps 1 Dec\'s trains booked to cross before 04:30, by 1 Dec\'s own STP winners');
+  console.log('A. The 30 Nov parse (04:00) keeps 1 Dec\'s trains booked to cross before 10:00, by 1 Dec\'s own STP winners');
   const parsed = await quietA(() => parseScheduleFile(path.join(FIX, 'cif-early-2026-11-30.json'), { yapton: def }));
   const Y = parsed.yapton;
-  check('30 Nov\'s own 5C01 unchanged (no serviceDate); 1 Dec\'s 5S72 (from its 1 Dec overlay) and 5S94 added, dated 1 Dec; ' +
-    'not 5N08 (04:43) nor 5C01 (cancelled 1 Dec)', short(Y), ['5C01u@127.75', '5S72d@39.25/2026-12-01', '5S94u@25.5/2026-12-01']);
+  check('30 Nov\'s own 5C01 unchanged (no serviceDate); 1 Dec\'s 5S72 (from its 1 Dec overlay), 5S94 and 5N08 (04:43) added, dated 1 Dec; ' +
+    'not 5C01 (cancelled 1 Dec)', short(Y), ['5C01u@127.75', '5N08d@283.25/2026-12-01', '5S72d@39.25/2026-12-01', '5S94u@25.5/2026-12-01']);
 
   console.log('\nB. The update extract keeps each day\'s entries apart (one train id, two service days)');
   {
@@ -73,7 +74,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'early-trains-'));
     fs.writeFileSync(f, [L[0].replace('"full"', '"update"'), JSON.stringify(o), JSON.stringify(c)].join('\n') + '\n');
     const { trains } = await quietA(() => applyUpdateExtract(f, { yapton: def }, parsed));
     check('5S72 on both days, a minute later; 5S94 withdrawn on 1 Dec; 5C01 kept', short(trains.yapton),
-      ['5C01u@127.75', '5S72d@40.25', '5S72d@40.25/2026-12-01']);
+      ['5C01u@127.75', '5N08d@283.25/2026-12-01', '5S72d@40.25', '5S72d@40.25/2026-12-01']);
   }
 
   console.log('\nC. Only a berth-first engine is given another day\'s entries (the classic engine reads its list as today\'s)');

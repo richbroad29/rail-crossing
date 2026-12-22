@@ -57,11 +57,15 @@ function isActiveToday(schedule) { return isActiveOn(schedule, londonDateStamp()
 // the day before's trains (22 crossed Yapton unlinked in 15 days; ~7 a night at Portslade). So each parse also keeps
 // the NEXT day's entries booked to cross before NEXT_DAY_BEFORE_MINS, by that day's own STP winners (a train running
 // tonight can be cancelled tomorrow: 5C01, Mon 30 Nov / 1 Dec), each stamped with `serviceDate` = that day. They are
-// the only entries the parser dates; a day's own entries are dated by the engine that loads them. Until 04:30 rather
-// than 04:00: the next load is parsed from 04:00 and takes a few minutes, and must not leave a gap.
+// the only entries the parser dates; a day's own entries are dated by the engine that loads them.
+// Until 10:00, so that overnight the page lists the first trains of the morning (22 Dec 2026). It was 04:30, enough for the
+// trains that cross before the next load, but after the last train of the night there was nothing left to list: "No
+// upcoming closures" from 01:46 to 04:02 at Yapton with a closure due at 04:44. By 10:00 the thinnest Sunday has 20
+// crossings booked at Portslade and 27 at Yapton (weekdays 55 and 81 or more), more than a page shows. Not the whole day:
+// every extra entry is read again on each recompute, all day, at every crossing.
 // Only berth-first engines read them (engines.js): the classic engine maps every entry's minutes to today's date, so
 // after midnight it already reads the day before's list as today's and would count them twice.
-const NEXT_DAY_BEFORE_MINS = 4 * 60 + 30;
+const NEXT_DAY_BEFORE_MINS = 10 * 60;
 const nextDayOf = day => shiftDateStamp(day, 1);
 // A uid's key for STP ranks and the schedule map: the uid alone for the parse day, uid|day for the next day's.
 const dayKey = (uid, serviceDate) => (serviceDate ? `${uid}|${serviceDate}` : uid);
