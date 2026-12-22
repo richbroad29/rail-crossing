@@ -239,9 +239,9 @@ class CrossingStream {
 // by berth-first (Yapton) was recorded by nothing, so its day-1 audit had to use a recorder on Rich's Mac, which lost
 // 09:13-11:27 on 17 Dec when the lid closed. Rich, 17 Dec, on crossings still to come: "It should" (be recorded), and
 // one record each ("agreed"): so every served crossing NOT already recorded is (index.js, engines.pageLogged): every
-// berth-first crossing, and a classic one without a shadow (a definition with no `engine`, or one at a station with a
-// departure board, which berth-first cannot serve yet), which would otherwise be recorded by nothing. A classic
-// crossing with a shadow (Portslade) is recorded by its `closures` lines. For a page that polls instead of streaming,
+// berth-first crossing (Portslade too, since its switch), and a classic one without a shadow (a definition with no
+// `engine`), which would otherwise be recorded by nothing. A classic crossing with a shadow (Portslade until its
+// switch) is recorded by its `closures` lines. For a page that polls instead of streaming,
 // the record is the same answer the poll reads (getApiState(6)), as changes, checked every second.
 //
 // The record is the page's own messages: the same view (pageView), brought up and compared the same way (bringUp, diff,

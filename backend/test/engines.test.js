@@ -31,9 +31,10 @@ function check(label, actual, expected) {
 const throws = fn => { try { fn(); return null; } catch (e) { return e.message; } };
 
 const shipped = defs.loadCrossings();
-// Portslade as shipped runs berth-first as a shadow (log only). The checks of today's engine alone use the same
-// definition without that key.
-const portslade = (() => { const d = JSON.parse(JSON.stringify(shipped.portslade)); delete d.shadowEngine; delete d._comment_shadowEngine; return d; })();
+// Portslade before its switch (22 Dec 2026): classic, with berth-first as a shadow (log only). The checks of the classic
+// engine alone use that definition without the shadow key.
+const classic = require('./portslade-classic');
+const portslade = (() => { const d = classic(); delete d.shadowEngine; delete d._comment_shadowEngine; return d; })();
 // Portslade alone: the checks below are of one classic crossing (Yapton, shipped beside it since ticket 22, serves
 // berth-first and is checked on its own).
 const crossings = { portslade };
@@ -41,7 +42,7 @@ const withKeys = extra => ({ ...JSON.parse(JSON.stringify(portslade)), ...extra 
 
 console.log('\nEngine setting\n');
 {
-  check('Portslade as shipped: engine classic, berth-first as its shadow', [defs.engineOf(shipped.portslade), defs.shadowEngineOf(shipped.portslade)].join(), 'classic,berth-first');
+  check('Portslade as shipped: served by berth-first, no shadow', [defs.engineOf(shipped.portslade), defs.shadowEngineOf(shipped.portslade)].join(), 'berth-first,');
   check('  ...no definition problems, and its routes load', [defs.definitionProblems(shipped.portslade).length, ...((defs.loadRoutesFor(shipped).portslade || {}).areas || [])].join(), '0,LA,TB');
   check('Portslade without the shadow key: engine classic', defs.engineOf(portslade), 'classic');
   check('  ...no shadow', defs.shadowEngineOf(portslade), null);
@@ -49,15 +50,21 @@ console.log('\nEngine setting\n');
   check('  ...no definition problems', defs.definitionProblems(portslade).length, 0);
   check('shadowEngine berth-first is accepted',
     defs.definitionProblems(withKeys({ shadowEngine: 'berth-first' })).length, 0);
-  // berth-first serves since Yapton (ticket 22), except where the crossing has a departure board (the board poll's
-  // direction lookup is the classic engine's): Portslade with engine berth-first is refused for that reason alone.
+  check('Portslade before its switch: engine classic, berth-first as its shadow, no definition problems',
+    [defs.engineOf(classic()), defs.shadowEngineOf(classic()), defs.definitionProblems(classic()).length].join(), 'classic,berth-first,0');
+  // berth-first serves since Yapton (ticket 22), and a crossing with a departure board since Portslade's switch.
   check('engine berth-first serves: Yapton as shipped',
     [defs.engineOf(shipped.yapton || {}), defs.definitionProblems(shipped.yapton || {}).length].join(), 'berth-first,0');
   const noBoard = withKeys({ engine: 'berth-first' }); delete noBoard.ldb;
   check('engine berth-first with no departure board is accepted', defs.definitionProblems(noBoard).join('; '), '');
-  check('engine berth-first with a departure board is refused (the board poll needs the classic direction lookup)',
-    defs.definitionProblems(withKeys({ engine: 'berth-first' })).join('; '),
-    "engine berth-first cannot serve a crossing with a departure board (ldb.station PLD) yet: the board's direction lookup is the classic engine's");
+  check('engine berth-first with a departure board is accepted', defs.definitionProblems(withKeys({ engine: 'berth-first' })).join('; '), '');
+  const timed = x => defs.definitionProblems({ ...withKeys({ engine: 'berth-first' }), timing: { ...classic().timing, ...x } }).join('; ');
+  check('the wait after a barrier-up and the down guard are accepted at a berth-first crossing', timed({ afterBarrierUp: { waitSecs: 65, shortestSecs: 95 }, downGuardSecs: 30 }), '');
+  check('  ...half a wait is refused', /afterBarrierUp must be/.test(timed({ afterBarrierUp: { waitSecs: 65 } })), true);
+  check('  ...a guard that is no number is refused', /downGuardSecs must be/.test(timed({ downGuardSecs: '30' })), true);
+  check('  ...a wait with no closure-sharing setting is refused', /mergeOppositeMaxGapSecs/.test(timed({ afterBarrierUp: { waitSecs: 65, shortestSecs: 95 }, mergeOppositeMaxGapSecs: undefined })), true);
+  check('  ...and both are refused at a classic crossing, which would ignore them',
+    /berth-first engine only/.test(defs.definitionProblems({ ...portslade, timing: { ...portslade.timing, downGuardSecs: 30 } }).join()), true);
   check('engine classic, said explicitly, is accepted', defs.definitionProblems(withKeys({ engine: 'classic' })).length, 0);
   check('a shadow that is the serving engine is refused',
     /already serves/.test(defs.definitionProblems(withKeys({ shadowEngine: 'classic' })).join()), true);
@@ -89,7 +96,7 @@ console.log('\nAreas the listener hears\n');
 {
   check('Portslade without the shadow: LA only, as before', crossingTdAreas(crossings).join(), 'LA');
   const pShipped = { portslade: shipped.portslade };
-  check('Portslade as shipped (berth-first shadow): LA and TB', crossingTdAreas(pShipped, defs.loadRoutesFor(pShipped)).join(), 'LA,TB');
+  check('Portslade as shipped (berth-first): LA and TB', crossingTdAreas(pShipped, defs.loadRoutesFor(pShipped)).join(), 'LA,TB');
   check('every crossing as shipped (Portslade + Yapton): each one\'s areas and its routes\' areas, once each',
     crossingTdAreas(shipped, defs.loadRoutesFor(shipped)).join(), 'LA,TB,BM,B3,HT,ZH');
   check('with berth-first routes: LA then the routes\' other areas',

@@ -201,6 +201,10 @@ class BerthFirstEngine {
 
   updateLdbTrains(trains) { this.timing.updateLdbTrains(trains || []); }
 
+  // Which way a departure-board train is going, from this crossing's timetable (src/direction.js step 1; asked by the board
+  // poll, index.js pollAll). The copied timing's own lookup, on its entries' own dates (a next-day entry before 04:30 too).
+  timetableDirection(q) { return this.timing.timetableDirection(q); }
+
   // Darwin's departure board (ticket 25, part 2): the stations this crossing's groups have board steps for (the last
   // stations trains call at before the crossing: definition groups ... timings.board), and their rows as the logger's
   // table last gave them (src/darwin-board.js; { TIPLOC: [{ rid, uid, ssd, booked, ptd, et, at, delayed }] }, times as

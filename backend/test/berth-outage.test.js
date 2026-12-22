@@ -26,7 +26,7 @@ const { BerthFirstEngine } = quiet(() => require('../src/berth-first/engine'));
 const { FeedHealth, OUTAGE_MESSAGE } = require('../src/berth-first/feed-health');
 const { readRecentBerthEvents } = require('../src/berth-first/restart-log');
 const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
-const def = JSON.parse(fs.readFileSync(path.join(cfgDir, 'portslade.json'), 'utf8'));
+const def = require('./portslade-classic')();
 const routes = JSON.parse(fs.readFileSync(path.join(cfgDir, 'portslade.routes.json'), 'utf8'));
 
 let pass = 0, fail = 0;

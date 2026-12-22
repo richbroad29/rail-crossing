@@ -13,6 +13,9 @@
  *          [--barrier CODE]      closures from the decoded barrier log (logs/sclass/barrier-*): "up" bit off .. "up" bit on
  *          [--closures FILE]     or from any source: JSONL lines {start, end} (ISO or epoch ms), optionally `raise` (when
  *                                the barrier started rising): generated.barrierRise, which write-logic takes off the lags
+ *          [--every-crossing]    or every train's own clear step, as a closure of its own: for berth timings only (seconds
+ *                                between two berths), on days with no barrier record (write-logic.js --berths). Never for
+ *                                triggers, leads or lags: its closures are not the barrier's
  *          [--logs DIR]          root holding td-all/, sclass/, td/ (default backend/data/logs)
  *          [--cif FILE]          a full CIF extract for train types (default: newest data/schedule/archive/cif-full-*)
  *          [--def FILE]          the definition whose current settings are shown (default <id>.json, else <id>.draft.json)
@@ -250,7 +253,7 @@ async function darwinActuals(dir, fromMs, toMs, wanted) {
   return out;
 }
 
-async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFile, holidaysFile = null, ctxFile = null, corpusFile = path.join(ROOT, 'data', 'corpus', 'corpus-latest.json.gz'), configDir = path.join(ROOT, 'config', 'crossings'), darwinDir = null, fitUntil = null }) {
+async function build({ id, from, to, logs, cifFile, barrier, closuresFile, everyCrossing = false, defFile, holidaysFile = null, ctxFile = null, corpusFile = path.join(ROOT, 'data', 'corpus', 'corpus-latest.json.gz'), configDir = path.join(ROOT, 'config', 'crossings'), darwinDir = null, fitUntil = null }) {
   const spec = loadSpec(id, configDir);
   const routesFile = path.join(configDir, `${id}.routes.json`);
   if (!fs.existsSync(routesFile)) throw new Error(`no learned routes: ${routesFile} (run tools/learn-routes.js first)`);
@@ -262,7 +265,8 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
 
   // Real closures.
   let closures;
-  if (closuresFile) closures = closuresFromFile(closuresFile);
+  if (everyCrossing) closures = [];   // made from the crossing trains, once tracked (below)
+  else if (closuresFile) closures = closuresFromFile(closuresFile);
   else {
     const code = barrier || (spec.barrier && spec.barrier.crossing);
     if (!code) throw new Error('no closures: give --barrier CODE or --closures FILE');
@@ -270,8 +274,8 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
   }
   const lo = Date.parse(`${from}T00:00:00Z`) - 3600e3, hi = Date.parse(`${to}T23:59:59Z`) + 3600e3;
   closures = closures.filter(c => c.start >= lo && c.start <= hi);
-  if (!closures.length) throw new Error('no closures in the window');
-  process.stderr.write(`${closures.length} closures ${new Date(closures[0].start).toISOString()} .. ${new Date(closures[closures.length - 1].start).toISOString()}\n`);
+  if (!closures.length && !everyCrossing) throw new Error('no closures in the window');
+  if (closures.length) process.stderr.write(`${closures.length} closures ${new Date(closures[0].start).toISOString()} .. ${new Date(closures[closures.length - 1].start).toISOString()}\n`);
 
   // Every crossing train, tracked over the routes' areas (the route tracker: hand-overs, renames, same berths).
   const cat = catalogue({ tdAllDir: path.join(logs, 'td-all'), sclassDir: path.join(logs, 'sclass'), tdDir: path.join(logs, 'td') });
@@ -281,6 +285,10 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
   for (const [a, others] of ((routes.sameBerths || {}).list || [])) for (const b of others) samePairs.push([a, b]);
   const pass = await trackPass(spec, cat, trackDates, routes.areas, samePairs);
   process.stderr.write(`${pass.runs.length} crossing trains tracked\n`);
+  if (everyCrossing) {
+    closures = pass.runs.filter(r => r.t >= lo && r.t <= hi).map(r => ({ start: r.t - 1e3, end: r.t })).sort((a, b) => a.start - b.start);
+    if (!closures.length) throw new Error('no train crossed in the window');
+  }
 
   let cif = null;
   if (cifFile) { process.stderr.write(`reading timetable ${cifFile}\n`); cif = await loadCif(cifFile, { point: spec.point, before: spec.before }); }
@@ -401,7 +409,7 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, defFi
   const data = {
     format: 1,
     crossing: { id, name: (def && def.name) || id, road: (def && def.road) || null },
-    generated: { at: new Date().toISOString(), by: 'tools/logic-data.js', from, to, closuresFrom: closuresFile ? path.basename(closuresFile) : `barrier log ${barrier || (spec.barrier && spec.barrier.crossing)}`,
+    generated: { at: new Date().toISOString(), by: 'tools/logic-data.js', from, to, closuresFrom: everyCrossing ? 'every crossing (no barrier times)' : closuresFile ? path.basename(closuresFile) : `barrier log ${barrier || (spec.barrier && spec.barrier.crossing)}`,
       timetable: cif ? path.basename(cifFile) : null, routes: path.basename(routesFile),
       routesLearned: routes.generated ? { at: routes.generated.at, commit: routes.generated.commit, window: routes.generated.window } : null, definition: defPath ? path.basename(defPath) : null,
       strikesKept: { beforeStartSecs: BEFORE_MS / 1000, afterEndSecs: AFTER_MS / 1000 }, counts,
@@ -451,7 +459,7 @@ async function main() {
   if (!id || !from || !to || !opt.out) { console.error('usage: node tools/logic-data.js <crossing> <from> <to> --out FILE [--barrier CODE | --closures FILE] [--logs DIR] [--cif FILE] [--def FILE]'); process.exit(2); }
   let cif = opt.cif || null;
   if (!cif) { const arch = path.join(ROOT, 'data', 'schedule', 'archive'); if (fs.existsSync(arch)) { const f = fs.readdirSync(arch).filter(x => /^cif-full-.*\.json\.gz$/.test(x)).sort().pop(); if (f) cif = path.join(arch, f); } }
-  const data = await build({ id, from, to, logs: opt.logs || path.join(ROOT, 'data', 'logs'), cifFile: cif, barrier: opt.barrier, closuresFile: opt.closures, defFile: opt.def,
+  const data = await build({ id, from, to, logs: opt.logs || path.join(ROOT, 'data', 'logs'), cifFile: cif, barrier: opt.barrier, closuresFile: opt.closures, everyCrossing: !!opt['every-crossing'], defFile: opt.def,
     darwinDir: opt.darwin || null, fitUntil: opt['fit-until'] || null,
     ...(opt.corpus ? { corpusFile: opt.corpus } : {}), holidaysFile: opt.holidays || null, ctxFile: opt.ctx || null });
   fs.writeFileSync(opt.out, JSON.stringify(data));

@@ -5,13 +5,14 @@
   "crossingNumber": 1950,
   "crossingType": "MCB-CCTV",
   "signalBox": "Lancing",
-
-  "_comment_shadowEngine": "The berth-first engine runs beside the serving one, fed the same inputs and only logged (cat:closures on change, shadowSummary hourly): berth-first-v1-plan steps 1-6, Rich's push and deploy. It is never served. Remove this key to stop it.",
-  "shadowEngine": "berth-first",
-
+  "_comment_engine": "berth-first since Portslade's switch (Rich agreed the build 22 Dec 2026): trains seen in the signalling's own berths, each timed by its group. It ran as a logged shadow from 25 Nov 2026.",
+  "engine": "berth-first",
   "ldb": {
     "station": "PLD",
-    "adjacentStations": ["FSG", "HOV"]
+    "adjacentStations": [
+      "FSG",
+      "HOV"
+    ]
   },
   "_comment_directions": "Which way a departure-board train is going (src/direction.js). The board gives no direction, so: (1) the crossing's own timetable entry for the train, by UID else headcode at the nearest time; (2) else these lists, DESTINATION first then origin; (3) else 'unknown', resolved from the berth chain once the train reaches it - never a default. placesBeyond = the places that lie beyond the crossing when travelling that way; an entry matches a board name exactly or as its leading words ('london' covers London Victoria and London Bridge; 'ford' does not match Watford). line = the official Up/Down designation of each slot: on the West Coastway Up is towards Brighton, so east = up. Places reachable both ways round (Horsham, via Brighton or the Arun Valley) are deliberately on neither list. SET FROM 179 days of logs, 2026-11-06: these lists name every origin and destination the PLD board showed (28 names), and on the 34,031 trains with a timetable match the lists alone agreed with the timetable on 34,028 - the 3 misses are diverted Brighton -> London Victoria trains, which step 1 gets right. For another crossing, list the board's origins/destinations by which side of the crossing they lie, and check against the timetable the same way. The two keys of `directions` ARE the crossing's direction slots: every per-direction block in this file (td, schedule, timing, presentation) is keyed by the same two names, and the code never names a slot itself — so a crossing may call them anything (up/down, north/south). Exactly two.",
   "_comment_boardTime": "directions.<dir>.boardTime = which departure-board time is nearest the crossing for a train travelling that way: 'arrival' if the train reaches the crossing BEFORE the platform, 'departure' if after (src/ldb-poller.js). Portslade: the crossing is immediately west of the platform, so east = arrival (crosses on its way in), west = departure (pulls out of the platform straight onto it). Was hard-coded until 2026-11-12. A train whose direction is unknown reads the arrival first. For another crossing, see crossing-launch MEASURING.md: decide from the platform position, then confirm from the feed.",
@@ -19,15 +20,70 @@
     "east": {
       "line": "up",
       "boardTime": "arrival",
-      "placesBeyond": ["Brighton", "Hove", "Preston Park", "London", "Clapham Junction", "Battersea Park", "East Croydon", "Redhill", "Gatwick Airport", "Three Bridges", "Haywards Heath", "Burgess Hill", "Lewes", "Eastbourne"]
+      "placesBeyond": [
+        "Brighton",
+        "Hove",
+        "Preston Park",
+        "London",
+        "Clapham Junction",
+        "Battersea Park",
+        "East Croydon",
+        "Redhill",
+        "Gatwick Airport",
+        "Three Bridges",
+        "Haywards Heath",
+        "Burgess Hill",
+        "Lewes",
+        "Eastbourne"
+      ]
     },
     "west": {
       "line": "down",
       "boardTime": "departure",
-      "placesBeyond": ["Fishersgate", "Southwick", "Shoreham-by-Sea", "Lancing", "East Worthing", "Worthing", "West Worthing", "Durrington-on-Sea", "Goring-by-Sea", "Angmering", "Littlehampton", "Ford", "Arundel", "Barnham", "Bognor Regis", "Chichester", "Fishbourne", "Bosham", "Nutbourne", "Southbourne", "Emsworth", "Warblington", "Havant", "Bedhampton", "Hilsea", "Fratton", "Portsmouth", "Cosham", "Portchester", "Fareham", "Swanwick", "Bursledon", "Hamble", "Netley", "Sholing", "Woolston", "Bitterne", "St Denys", "Southampton", "Eastleigh"]
+      "placesBeyond": [
+        "Fishersgate",
+        "Southwick",
+        "Shoreham-by-Sea",
+        "Lancing",
+        "East Worthing",
+        "Worthing",
+        "West Worthing",
+        "Durrington-on-Sea",
+        "Goring-by-Sea",
+        "Angmering",
+        "Littlehampton",
+        "Ford",
+        "Arundel",
+        "Barnham",
+        "Bognor Regis",
+        "Chichester",
+        "Fishbourne",
+        "Bosham",
+        "Nutbourne",
+        "Southbourne",
+        "Emsworth",
+        "Warblington",
+        "Havant",
+        "Bedhampton",
+        "Hilsea",
+        "Fratton",
+        "Portsmouth",
+        "Cosham",
+        "Portchester",
+        "Fareham",
+        "Swanwick",
+        "Bursledon",
+        "Hamble",
+        "Netley",
+        "Sholing",
+        "Woolston",
+        "Bitterne",
+        "St Denys",
+        "Southampton",
+        "Eastleigh"
+      ]
     }
   },
-
   "td": {
     "area": "LA",
     "_comment_chain": "approachChain is the berth order a train steps through on the way IN, nearest-last. It gives (a) the set of berths whose strike-in is recorded, and (b) an ordering so the CLOSED backstop can tell whether a train is still upstream of its close anchor. Derived from TD step order (see the berth-chain derivation) and verified against SMART.",
@@ -37,24 +93,51 @@
     "_comment_classRule": "td.<dir>.classRule = how a train is sorted into a timing class for that direction (crossing-state _classOf). 'approachStop': five classes - freight, ecs, fast (not calling at the crossing station), then stopping trains split on whether they ALSO call at the station inside the approach berth (schedule.tiploc_approach_call): stoppingLocal if so or unknown, stopping if not. Portslade east, because Southwick sits inside 0006 (see schedule._comment_tiploc_approach_call). 'stopping' (also the default): calls at the crossing station -> stopping, checked FIRST (so a stopping freight is stopping); else freight, ecs, fast. Portslade west. Was hard-coded by direction until 2026-11-12.",
     "east": {
       "classRule": "approachStop",
-      "approach": { "from": "0006", "to": "0004" },
-      "clear":    { "from": "0004", "to": "0002" },
-      "approachChain": ["0016", "0014", "0012", "0010", "0008", "0006", "0004"],
+      "approach": {
+        "from": "0006",
+        "to": "0004"
+      },
+      "clear": {
+        "from": "0004",
+        "to": "0002"
+      },
+      "approachChain": [
+        "0016",
+        "0014",
+        "0012",
+        "0010",
+        "0008",
+        "0006",
+        "0004"
+      ],
       "queueMaxAhead": 2,
-      "queueExemptClasses": ["stoppingLocal"],
+      "queueExemptClasses": [
+        "stoppingLocal"
+      ],
       "queuedEstimate": true,
       "_comment_queueHold": "true = a train queued behind another (within queueMaxAhead, not an exempt class) shows Train held: its countdown is a lower bound until the train ahead clears (crossing-state queuedBound). Absent or false = only the queued countdown estimate applies (queuedEstimate). Was hard-coded east-only until 2026-11-06, when the two directions' close code was merged; this records that behaviour. West has never held (see td.west: its holds were judged a safety trade, register #20/C20).",
       "queueHold": true
     },
     "west": {
       "classRule": "stopping",
-      "approach": { "from": "0003", "to": "0005" },
-      "clear":    { "from": "0005", "to": "0007" },
-      "approachChain": ["T682", "T677", "0001", "0003", "0005"],
+      "approach": {
+        "from": "0003",
+        "to": "0005"
+      },
+      "clear": {
+        "from": "0005",
+        "to": "0007"
+      },
+      "approachChain": [
+        "T682",
+        "T677",
+        "0001",
+        "0003",
+        "0005"
+      ],
       "queueMaxAhead": 2
     }
   },
-
   "schedule": {
     "_comment_tiploc_station": "TIPLOC of the crossing's OWN station (Portslade, CRS PLD — verified against CORPUS; note it is PSLDAWH, not PORTSLD). Used only to read whether a CIF schedule CALLS here (arrival/departure present) or merely passes, so a passenger service beyond the ~2h LDB window is classified correctly instead of defaulting to non-stopping.",
     "tiploc_station": "PSLDAWH",
@@ -65,51 +148,125 @@
     "_comment_tiplocsBefore": "tiplocsBefore.<dir> = the timing points a train travelling that way passes BEFORE the crossing - the places on the side it comes from - so the two lists are the two sides of the crossing (src/schedule-parser.js analyseRoute). A schedule calling on both sides crosses in the direction whose list it meets first. Portslade: east lists the places WEST of the crossing, west the places east of it. Was tiplocs_west/tiplocs_east until 2026-11-12.",
     "tiplocsBefore": {
       "east": [
-      "FSHRSGT", "STHWICK", "SHRHMBS", "LNCG",
-      "WORTHNG", "WWRTHNG", "WWRTMS", "EWRTHNG", "DRNGTOS",
-      "GORNGBS", "ANGMRNG", "ARUNDLJ", "LTLHMJN", "LTLHMPT",
-      "FORD", "BRHM", "CHCHSTR", "PSEA", "PHBR",
-      "HAVANT", "FAREHAM", "COSHAM", "SOTON",
-      "BOSHAM", "NUTBORN", "SBOURNE", "EMSWTH"
+        "FSHRSGT",
+        "STHWICK",
+        "SHRHMBS",
+        "LNCG",
+        "WORTHNG",
+        "WWRTHNG",
+        "WWRTMS",
+        "EWRTHNG",
+        "DRNGTOS",
+        "GORNGBS",
+        "ANGMRNG",
+        "ARUNDLJ",
+        "LTLHMJN",
+        "LTLHMPT",
+        "FORD",
+        "BRHM",
+        "CHCHSTR",
+        "PSEA",
+        "PHBR",
+        "HAVANT",
+        "FAREHAM",
+        "COSHAM",
+        "SOTON",
+        "BOSHAM",
+        "NUTBORN",
+        "SBOURNE",
+        "EMSWTH"
       ],
       "west": [
-      "ALDTON", "HOVE", "HOVEY36", "BRGHTN", "LOVRSWS", "BRGHWS",
-      "BRGHRC", "BRGHTTY", "BRGH280", "BRGHLRD",
-      "PRSP", "PRSPSDG"
+        "ALDTON",
+        "HOVE",
+        "HOVEY36",
+        "BRGHTN",
+        "LOVRSWS",
+        "BRGHWS",
+        "BRGHRC",
+        "BRGHTTY",
+        "BRGH280",
+        "BRGHLRD",
+        "PRSP",
+        "PRSPSDG"
       ]
     },
     "interpolation": {
-      "east": { "from": "SHRHMBS", "to": "HOVE", "fraction": 0.7 },
-      "west": { "from": "HOVE", "to": "SHRHMBS", "fraction": 0.3 }
+      "east": {
+        "from": "SHRHMBS",
+        "to": "HOVE",
+        "fraction": 0.7
+      },
+      "west": {
+        "from": "HOVE",
+        "to": "SHRHMBS",
+        "fraction": 0.3
+      }
     }
   },
-
   "timing": {
-    "closeBefore": { "east": 1.5, "west": 2.5 },
-    "openAfter":   { "east": 0.5, "west": 0.5 },
+    "closeBefore": {
+      "east": 1.5,
+      "west": 2.5
+    },
+    "openAfter": {
+      "east": 0.5,
+      "west": 0.5
+    },
     "_comment_openAfterSecs": "Far-out barrier-up fallback, SECONDS, superseding openAfter (minutes, kept for other crossings / rollback). Split by what bestTime is ANCHORED TO, because one number cannot serve both sources. crossingAnchored = CIF trains: bestTime is estimatedCrossingMins, or _projectBerth(XING) once a berth exists, so the open is bestTime + openLagSecs (east 40 / west 20, rounded from the field-calibrated 18). stationAnchored = LDBSVWS trains: bestTime is Darwin's time at Portslade STATION, and eastbound the crossing is BEFORE the platform, so the open lands BEFORE bestTime — measured east median -21s / west +55s over the 3 Aug audit, n=100. Was a single +30s both directions with no provenance, which made every east closure ~50s too long and drove the C15m over-merging. Only governs trains with NO live berth; superseded per berth strike once the projected-open rung lands.",
     "openAfterSecs": {
-      "crossingAnchored": { "east": 40, "west": 20 },
-      "stationAnchored":  { "east": -21, "west": 55 }
+      "crossingAnchored": {
+        "east": 40,
+        "west": 20
+      },
+      "stationAnchored": {
+        "east": -21,
+        "west": 55
+      }
     },
     "openLagSecs": {
       "_comment": "Anchored to TD clear-step time, NOT bestTime. Derived from 24 Jun 2026 observer session cross-checked against FOI (auto-raise on FM/AC track-circuit clear). passenger west n=6 (obs 15-23s), re-measured 29-30 Jul n=3 (12,15,29) and again 1 Aug n=5 (14,16,20,21,24) -> pooled n=8 by the uniform TD method, mean 18.9, median 18, sd 5.3, so 18 CONFIRMED TWICE, do not retune; freight east n=2; freight west n=0 DELIBERATE GUESS.",
       "_comment_east_passenger": "45 -> 35 on 2026-07-31, 35 -> 40 on 2026-08-02. History: 45 was never measured (24 Jun saw 36-43s, n=4, and 45 was a safety margin); the 29-30 Jul session re-measured barrier-up minus the train's own 0002 clear step as 23,30,32,32,42,46 (n=6, mean 34) and 35 was adopted. The 1 Aug session gave 43,48,51 (n=3) — every value above 35 and above the 45 it had just replaced. Re-derived uniformly against the TD log across all three sessions: n=9, mean 38.6, median 42, sd 9.0, range 23-51. 40 is that pooled mean rounded to the sd. The two sessions are NOT contradictory, they sample different hours: peak (07-09, 17-19) n=6 mean 43.7, early afternoon n=3 mean 28.3. Two candidate mechanisms, both consistent and neither yet separated — peak formations are longer, and the auto-raise fires on rear-of-train track-circuit clear, so a 12-car takes measurably longer to clear than a 4-car after the same 0002 strike. If that is the cause the right fix is a length or formation term, not a single mean; 40 is the best single number until length is recorded. NOT split by stopping/through: hinted at, still not evidenced.",
-      "east": { "passenger": 40, "freight": 70 },
-      "west": { "passenger": 18, "freight": 30 }
+      "east": {
+        "passenger": 40,
+        "freight": 70
+      },
+      "west": {
+        "passenger": 18,
+        "freight": 30
+      }
     },
-    "areaEntryLeadSecs": { "east": 150, "west": 112 },
+    "areaEntryLeadSecs": {
+      "east": 150,
+      "west": 112
+    },
     "closeTrigger": {
-      "_comment": "CLOSE start = per-class berth strike-in + offset. EASTBOUND USES PER-CLASS ANCHORS because approach berth 0006 CONTAINS SOUTHWICK: services calling there sit in 0006 for ~150s, those that don't for ~50s, so one anchor cannot serve both. Measured over 7,579 eastbound runs / 77 days of TD logs (2026-07-25). Offsets = median(berth->crossing) - LEAD, where LEAD is the observed barrier-down lead before the crossing. Cross-check: the same arithmetic reproduces class B's independently field-calibrated +100s as +106s. UPDATED 2026-08-02: the 140s LEAD was never a property of eastbound traffic — every one of the three 24 Jun taps it came from (127/152/257) was a SOUTHWICK-CALLER, because class A had zero barrier observations at the time. It was then applied to all five classes. The 1 Aug session separates the populations for the first time: stoppingLocal 127,152,149,131 -> mean 140 sd 11 n=4 (the 1 Aug pair corroborates 140 and isolates the 257 as an outlier), stopping 58,98,130 -> mean 95 sd 30 n=3. So 140 is CONFIRMED for stoppingLocal and does not transfer. fast/ecs are non-Southwick classes still carrying it — treat their offsets as UNFOUNDED, not provisional.",
-      "_comment_east_classes": "stopping = calls Portslade, NOT Southwick (1H Victoria semi-fasts): 0008->xing med 189s sd 28, n=2228; anchored 0008+55 (40 -> 55 on 2026-08-02, Rich's call). FIRST barrier observations for this class: residuals against the old +40 were +130, +46, +5 — every one the same sign, the rule closing a mean 60s EARLY. Two readings of why, and 55 is inside both: if the 95s lead measured on these three is a class property, median-unbiased is 189-95 = +94; if the lead is really 140 for all east traffic, median-unbiased is the +49 this entry already quoted. 40 is outside that range at both ends. 55 leaves residuals +115, +31, -10 — still early on two of three, and the 10s late case is well inside safetyNetSecs(145) and the confidence band. CAVEAT: the class split rests mostly on the two 29 Jul trains (58, 98); within 1 Aug alone the classes gave 130 vs 131/149, indistinguishable. That is why 55 and not 94. Settle it with 3-4 more 1H east closes, ideally one session catching both classes back-to-back so the lead comparison is within-session. NOTE 0006 is UNUSABLE for this class — its strike lands a median 29s AFTER the barrier is already down, which was the pre-2026-07-25 bug. stoppingLocal = calls Portslade AND Southwick (1N/1S/2Y Brighton services): 0006->xing med 246s sd 58, n=4542; 0006+100 UNCHANGED, and re-confirmed 2026-08-02 — DO NOT retune it on the 1 Aug residuals (-48s on 1N07, +86s on 2Y53), which look bad and are not. Feed each train's ACTUAL transit into close = crossing - 140 and both land within 10s: 1N07 202-140 = 62 vs 52 observed, 2Y53 318-140 = 178 vs 186 observed. The whole residual is the median transit (246, sd 58) being wrong for that run, which no offset value can fix — only a sharper crossing estimate would. Median-unbiased is 246-140 = +106, so the shipped 100 is ~6s early, the intended bias. Provenance: 24 Jun n=5 cluster 80-113s, plus the n=4 lead above. fast = calls neither Portslade nor Southwick, passenger: 0008->xing med 158s sd 68, n=256 — WEAK, the analysis classifier was contaminated. ecs = 5xxx: 0008->xing med 226s sd 83, n=522 — WEAK. freight = 6xxx/7xxx: 0006->xing med 161s sd 55, n=31 over 5 headcodes; freight is ~100s SLOWER than fast passenger at every berth so it must NOT share their rule. Class A HAD zero barrier observations (for 1H services the barrier is often already down on arrival, so the observer rarely logs a separate CLOSE — that selection bias is what produced the original +100s error). It now has three: 1H15 29 Jul, 1H57 29 Jul, 1H13 1 Aug. Still want 3-4 more; they cross ~xx:15 and ~xx:45.",
       "_comment_safetynet": "safetyNetSecs.east 210 -> 145. 210 was sized against a claimed ~280s strike lead that measurement showed to be 149s, so the backstop fired BEFORE the anchor for 34/34 class-A trains — it was the primary close path, not a backstop. 145 puts it ~30s AFTER the class-A anchor (0008->bestTime min 212s observed, anchor at +185s relative) so the precise strike wins. Side effect, intended: safetyNet now < predictedLeadSecs (145 < 180), so the confirmed close is LATER than the predicted one and the frontend 'Soon' state stops being dormant. Cost on a genuinely missed strike (measured 0.093% of crossings) is CLOSED ~20-30s later. Also gated by position — see approachChain.",
       "east": {
         "classes": {
-          "stopping":      { "berth": "0008", "offsetSecs": 55 },
-          "stoppingLocal": { "berth": "0006", "offsetSecs": 100 },
-          "fast":          { "berth": "0008", "offsetSecs": 20 },
-          "ecs":           { "berth": "0008", "offsetSecs": 85 },
-          "freight":       { "berth": "0006", "offsetSecs": 20 }
+          "stopping": {
+            "berth": "0006",
+            "offsetSecs": 0,
+            "_from": "Seconds after the trigger berth, NR's own barrier times (Road closed - 16 s) on 1-6, 9, 10 Nov 2026; for a train with no group. Grouped trains use their group's."
+          },
+          "stoppingLocal": {
+            "berth": "0006",
+            "offsetSecs": 48,
+            "_from": "Seconds after the trigger berth, NR's own barrier times (Road closed - 16 s) on 1-6, 9, 10 Nov 2026; for a train with no group. Grouped trains use their group's."
+          },
+          "fast": {
+            "berth": "0008",
+            "offsetSecs": 20
+          },
+          "ecs": {
+            "berth": "0008",
+            "offsetSecs": 35,
+            "_from": "Seconds after the trigger berth, NR's own barrier times (Road closed - 16 s) on 1-6, 9, 10 Nov 2026; for a train with no group. Grouped trains use their group's."
+          },
+          "freight": {
+            "berth": "0006",
+            "offsetSecs": 20
+          }
         },
         "predictedLeadSecs": 180,
         "safetyNetSecs": 145,
@@ -123,25 +280,44 @@
         "_comment_prestrike": "predictedDepartureLeadSecs is the PRE-STRIKE prediction, used only while TD cannot place the train at all — the westbound analogue of east predictedLeadSecs. 46s because for an LDB westbound bestTime IS the departure estimate, the crossing follows it by a measured 46s (sd 16s, n=8), and the close leads the crossing by 92s. A CIF westbound falls to crossingLeadSecs instead, because its bestTime is an interpolated CROSSING time, not a departure. Dropping this and letting closeBefore take over moved an unplaceable train's close 105s early and re-merged periods the clear-step merge key separates.",
         "predictedDepartureLeadSecs": 46,
         "classes": {
-          "stopping": { "berth": "0003", "_derived": "153-92 = +61s. anchor n=771 (crossing-0003 = 156s, sd 22s); lead n=11. 95.2% of westbound traffic" },
-          "freight":  { "berth": "0003", "_derived": "121-92 = +29s. transit n=37; one barrier observation gives 0003+39s, within 10s. 0.5%" },
-          "ecs":      { "berth": "0001", "_derived": "148-92 = +56s. transit n=266; barrier lead n=0 GUESS. 0003 would be -3s, infeasible. 3.5%" },
-          "fast":     { "berth": "0001", "_derived": "94-92 = +2s. transit n=60; barrier lead n=0 GUESS, and FRAGILE — fires ~instantly on the strike, so pipeline latency eats the margin. 0003 would be -39s. 0.8%" }
+          "stopping": {
+            "berth": "0003",
+            "offsetSecs": 30,
+            "_from": "Seconds after the trigger berth, NR's own barrier times (Road closed - 16 s) on 1-6, 9, 10 Nov 2026; for a train with no group. Grouped trains use their group's."
+          },
+          "freight": {
+            "berth": "0003",
+            "_derived": "121-92 = +29s. transit n=37; one barrier observation gives 0003+39s, within 10s. 0.5%"
+          },
+          "ecs": {
+            "berth": "0001",
+            "_derived": "148-92 = +56s. transit n=266; barrier lead n=0 GUESS. 0003 would be -3s, infeasible. 3.5%"
+          },
+          "fast": {
+            "berth": "0001",
+            "_derived": "94-92 = +2s. transit n=60; barrier lead n=0 GUESS, and FRAGILE — fires ~instantly on the strike, so pipeline latency eats the margin. 0003 would be -39s. 0.8%"
+          }
         },
-        "_comment_unknown": "A train whose class cannot be resolved falls to `stopping` (see _classOf/_approachStopClass fallbacks), which is the right default: 95% of westbound traffic is stopping.",
         "minAfterStrikeSecs": 10,
         "safetyNetSecs": 90
-      }
+      },
+      "_comment": "A train's closure starts at its GROUP's trigger berth + offset (groups, below). These classes are the fallback for a train with no group. Since 22 Dec 2026 they come from Network Rail's own barrier times (Road closed - 16 s), 1-6, 9, 10 Nov 2026, instead of 18 observer taps; the reasons for the older numbers are in this file's history before that date. Approach berth 0006 contains Southwick, and Fishersgate lies after it: so trains are grouped by whether they call at either."
     },
     "sameDirectionShare": "never",
     "_comment_sameDirectionShare": "Two trains going the same way: \"never\" one closure on predicted times, or \"overlap\" = one whenever the two predictions overlap (src/same-way.js). Overlap until 21 Dec 2026. Never: replayed 1 Nov-1 Dec 2026 (25.4 days, 3,746 real closures, Network Rail's record): 16 missed under either, none only under never; 3 shown over 30 s later than under overlap (live-crossings ticket 07).",
-    "mergeOppositeMaxGapSecs": 20
+    "mergeOppositeMaxGapSecs": 20,
+    "afterBarrierUp": {
+      "waitSecs": 65,
+      "shortestSecs": 95
+    },
+    "_comment_afterBarrierUp": "How soon the barrier comes down again (src/berth-first/after-up.js): not within waitSecs of the last barrier-up, and then for at least shortestSecs. Both measured on NR's barrier times, 1-6, 9, 10 Nov 2026. Rich agreed 22 Dec 2026.",
+    "downGuardSecs": 30,
+    "_comment_downGuardSecs": "BARRIERS DOWN waits for the train to be seen at its trigger; until then its barrier-down is shown at least this far ahead. Chosen on the same days."
   },
-
-  "live": { "ttlSecs": 240 },
-
+  "live": {
+    "ttlSecs": 240
+  },
   "feedbackUrl": "https://script.google.com/macros/s/AKfycbysyTa8ic8nSz2_-_wBKnrzss2DsNAnlIrFKYa9H_We1QrxRVXl1iKh6MvWSNdE7XjbAw/exec",
-
   "_comment_presentation": "What the public website needs and the backend ignores. Read only by scripts/build-crossings.js on main, which generates this crossing's page (/<id>/index.html with its title, description and link-preview tags), its home-screen app file, the website settings shared/crossings.json, the home-page list and the sitemap. The crossing id is this file's name.",
   "presentation": {
     "listed": true,
@@ -150,39 +326,214 @@
     "stationName": "Portslade",
     "_comment_directions": "How each direction slot is drawn on the website (shared/predict.js setDirections): arrow = the closure card and debug list, marker = the feedback picker, colour = the arrow's colour. The time column the picker shows comes from directions.<dir>.boardTime, not from here. Moved out of the shared code on 2026-11-12, where east/west were hard-coded; a direction with no entry is drawn as a grey dot.",
     "directions": {
-      "east": { "arrow": "→", "marker": "▶", "colour": "#38BDF8" },
-      "west": { "arrow": "←", "marker": "◀", "colour": "#FB923C" }
+      "east": {
+        "arrow": "→",
+        "marker": "▶",
+        "colour": "#38BDF8"
+      },
+      "west": {
+        "arrow": "←",
+        "marker": "◀",
+        "colour": "#FB923C"
+      }
     },
     "_comment_confidenceWindows": "Heuristic defaults — to be calibrated against empirical TD event logs once sufficient data is collected",
-    "confidenceWindows": {"schedule_secs": 120, "ldb_near_secs": 90, "td_approach_secs": 60, "td_protecting_secs": 30},
+    "confidenceWindows": {
+      "schedule_secs": 120,
+      "ldb_near_secs": 90,
+      "td_approach_secs": 60,
+      "td_protecting_secs": 30
+    },
     "_comment_chain": "The berth chain a train steps through towards and past the crossing, per direction, nearest-last on the way in. {x:true} is the crossing itself. gap = median seconds in that berth; role marks the approach/protecting/clear berths; ttc = {q1,med,q3} seconds from ENTERING an approach berth to the train passing the crossing; tac = the same from passing the crossing to entering a cleared berth. Reference for both = the train stepping out of the protecting berth (the TRAIN on the crossing, not the barrier). Measured over 28 days of TD logs (backend scripts/derive-ttc.js). Read by shared/predict.js (PREDICT.setChain): position labels, the feedback picker ranking and the observer map. Moved here verbatim from a constant in predict.js on 2026-11-06 (multi-crossing item 6) so the shared code carries no Portslade data; a crossing without a chain shows every train as elsewhere in the area.",
     "chain": {
       "east": [
-        {"b": "0016", "gap": 132, "ttc": {"q1": 613, "med": 671, "q3": 743}},
-        {"b": "0014", "gap": 74, "ttc": {"q1": 479, "med": 537, "q3": 608}},
-        {"b": "0012", "gap": 37, "ttc": {"q1": 402, "med": 462, "q3": 531}},
-        {"b": "0010", "gap": 143, "ttc": {"q1": 362, "med": 422, "q3": 488}},
-        {"b": "0008", "gap": 75, "ttc": {"q1": 201, "med": 278, "q3": 346}},
-        {"b": "0006", "gap": 142, "role": "approach", "ttc": {"q1": 122, "med": 206, "q3": 270}},
-        {"b": "0004", "gap": 79, "role": "protecting", "ttc": {"q1": 55, "med": 64, "q3": 122}},
-        {"x": true},
-        {"b": "0002", "gap": 115, "role": "clear"},
-        {"b": "T686", "gap": 53, "tac": {"q1": 107, "med": 116, "q3": 128}},
-        {"b": "T684", "tac": {"q1": 159, "med": 170, "q3": 186}}
+        {
+          "b": "0016",
+          "gap": 132,
+          "ttc": {
+            "q1": 613,
+            "med": 671,
+            "q3": 743
+          }
+        },
+        {
+          "b": "0014",
+          "gap": 74,
+          "ttc": {
+            "q1": 479,
+            "med": 537,
+            "q3": 608
+          }
+        },
+        {
+          "b": "0012",
+          "gap": 37,
+          "ttc": {
+            "q1": 402,
+            "med": 462,
+            "q3": 531
+          }
+        },
+        {
+          "b": "0010",
+          "gap": 143,
+          "ttc": {
+            "q1": 362,
+            "med": 422,
+            "q3": 488
+          }
+        },
+        {
+          "b": "0008",
+          "gap": 75,
+          "ttc": {
+            "q1": 201,
+            "med": 278,
+            "q3": 346
+          }
+        },
+        {
+          "b": "0006",
+          "gap": 142,
+          "role": "approach",
+          "ttc": {
+            "q1": 122,
+            "med": 206,
+            "q3": 270
+          }
+        },
+        {
+          "b": "0004",
+          "gap": 79,
+          "role": "protecting",
+          "ttc": {
+            "q1": 55,
+            "med": 64,
+            "q3": 122
+          }
+        },
+        {
+          "x": true
+        },
+        {
+          "b": "0002",
+          "gap": 115,
+          "role": "clear"
+        },
+        {
+          "b": "T686",
+          "gap": 53,
+          "tac": {
+            "q1": 107,
+            "med": 116,
+            "q3": 128
+          }
+        },
+        {
+          "b": "T684",
+          "tac": {
+            "q1": 159,
+            "med": 170,
+            "q3": 186
+          }
+        }
       ],
       "west": [
-        {"b": "T682", "gap": 90},
-        {"b": "T677", "gap": 126, "ttc": {"q1": 311, "med": 336, "q3": 385}},
-        {"b": "0001", "gap": 45, "ttc": {"q1": 185, "med": 201, "q3": 258}},
-        {"b": "0003", "gap": 36, "role": "approach", "ttc": {"q1": 142, "med": 152, "q3": 164}},
-        {"b": "0005", "gap": 115, "role": "protecting", "ttc": {"q1": 107, "med": 115, "q3": 125}},
-        {"x": true},
-        {"b": "0007", "gap": 43, "role": "clear"},
-        {"b": "0009", "gap": 70, "tac": {"q1": 41, "med": 42, "q3": 45}},
-        {"b": "0011", "gap": 140, "tac": {"q1": 103, "med": 111, "q3": 181}},
-        {"b": "0013", "gap": 144, "tac": {"q1": 198, "med": 258, "q3": 317}},
-        {"b": "0015", "gap": 84, "tac": {"q1": 349, "med": 412, "q3": 467}},
-        {"b": "0017", "gap": 47, "tac": {"q1": 437, "med": 496, "q3": 554}}
+        {
+          "b": "T682",
+          "gap": 90
+        },
+        {
+          "b": "T677",
+          "gap": 126,
+          "ttc": {
+            "q1": 311,
+            "med": 336,
+            "q3": 385
+          }
+        },
+        {
+          "b": "0001",
+          "gap": 45,
+          "ttc": {
+            "q1": 185,
+            "med": 201,
+            "q3": 258
+          }
+        },
+        {
+          "b": "0003",
+          "gap": 36,
+          "role": "approach",
+          "ttc": {
+            "q1": 142,
+            "med": 152,
+            "q3": 164
+          }
+        },
+        {
+          "b": "0005",
+          "gap": 115,
+          "role": "protecting",
+          "ttc": {
+            "q1": 107,
+            "med": 115,
+            "q3": 125
+          }
+        },
+        {
+          "x": true
+        },
+        {
+          "b": "0007",
+          "gap": 43,
+          "role": "clear"
+        },
+        {
+          "b": "0009",
+          "gap": 70,
+          "tac": {
+            "q1": 41,
+            "med": 42,
+            "q3": 45
+          }
+        },
+        {
+          "b": "0011",
+          "gap": 140,
+          "tac": {
+            "q1": 103,
+            "med": 111,
+            "q3": 181
+          }
+        },
+        {
+          "b": "0013",
+          "gap": 144,
+          "tac": {
+            "q1": 198,
+            "med": 258,
+            "q3": 317
+          }
+        },
+        {
+          "b": "0015",
+          "gap": 84,
+          "tac": {
+            "q1": 349,
+            "med": 412,
+            "q3": 467
+          }
+        },
+        {
+          "b": "0017",
+          "gap": 47,
+          "tac": {
+            "q1": 437,
+            "med": 496,
+            "q3": 554
+          }
+        }
       ]
     },
     "_comment_offChainEta": "Observer only: berths beyond the drawn chain that still lead to the crossing, with median seconds-to-crossing from TD timestamps. Orders the observer list of other trains in the area; berths not listed sort by recency. Seeded from one day; refine via derive-chain. Moved here verbatim from observe.js on 2026-11-06.",
@@ -208,5 +559,4650 @@
     },
     "_comment_debugOpenAfterFreightMins": "Read only by the website's ?debug=1 panel, which shows the legacy minute-based estimate (closeBefore/openAfter, copied from timing). Kept so that panel is unchanged; it does not drive any prediction. Remove with the panel.",
     "debugOpenAfterFreightMins": 1.5
+  },
+  "groups": {
+    "_comment": "Written by tools/write-logic.js from the logic tool's saved settings and data file — never edit by hand (rerun it). Read by src/groups/logic.js (checks) and src/berth-first/groups.js (each train's group, at every berth).",
+    "format": 2,
+    "written": {
+      "at": "2026-12-22T19:43:31.962Z",
+      "by": "tools/write-logic.js",
+      "settings": {
+        "crossing": "portslade",
+        "version": 4,
+        "savedAt": "2026-12-22T15:49:09.338Z",
+        "data": {
+          "builtAt": "2026-12-22T14:17:12.901Z",
+          "contentSha256": "0f6168317f20ab05873fa4afd05719ba168d77525a28737e8b20391de0bc6d04",
+          "from": "2026-11-01",
+          "to": "2026-11-10"
+        }
+      },
+      "data": {
+        "crossing": {
+          "id": "portslade",
+          "name": "Portslade Level Crossing",
+          "road": "Boundary Road"
+        },
+        "from": "2026-11-01",
+        "to": "2026-11-10",
+        "contentSha256": "0f6168317f20ab05873fa4afd05719ba168d77525a28737e8b20391de0bc6d04",
+        "routesLearned": {
+          "at": "2026-11-24T09:36:58.074Z",
+          "commit": "e520c7a",
+          "window": {
+            "from": "2026-08-23",
+            "to": "2026-11-21"
+          }
+        }
+      },
+      "berths": {
+        "from": "2026-12-02",
+        "to": "2026-12-20",
+        "closuresFrom": "every crossing (no barrier times)",
+        "contentSha256": "553c997bc833f427c2c6fb411c38e1062e2fa84f18753955c07fd5a96ed0705b"
+      }
+    },
+    "closureSecs": 178,
+    "barrierRise": {
+      "secs": 8,
+      "p05": 8,
+      "p95": 8,
+      "n": 1254
+    },
+    "holidays": [
+      "2026-12-25",
+      "2026-12-28",
+      "2027-01-01",
+      "2027-03-26",
+      "2027-03-29",
+      "2027-05-03",
+      "2027-05-31",
+      "2027-08-30",
+      "2027-12-27",
+      "2027-12-28",
+      "2028-01-03",
+      "2028-04-14",
+      "2028-04-17",
+      "2028-05-01",
+      "2028-05-29",
+      "2028-08-28",
+      "2028-12-25",
+      "2028-12-26",
+      "2029-01-01",
+      "2029-03-30",
+      "2029-04-02",
+      "2029-05-07",
+      "2029-05-28",
+      "2029-08-27",
+      "2029-12-25",
+      "2029-12-26"
+    ],
+    "dirs": {
+      "east": {
+        "toClearMs": {
+          "LA:0008": 278000,
+          "LA:0006": 206000,
+          "LA:0004": 62000,
+          "LA:0002": 0,
+          "LA:0010": 419000,
+          "LA:0040": 1689000,
+          "LA:0038": 1627000,
+          "LA:0036": 1463000,
+          "LA:0034": 1398000,
+          "LA:0032": 1342000,
+          "LA:0030": 1186000,
+          "LA:0028": 1061000,
+          "LA:0026": 969000,
+          "LA:0203": 924000,
+          "LA:0024": 924000,
+          "LA:0020": 798000,
+          "LA:0018": 738000,
+          "LA:0016": 666000,
+          "LA:0014": 535000,
+          "LA:0012": 459000,
+          "LA:0202": 733000,
+          "LA:0204": 2319000,
+          "LA:BH72": 2080000,
+          "LA:A012": 2080000,
+          "LA:A010": 2040000,
+          "LA:A035": 3187000,
+          "LA:L062": 3121000,
+          "LA:L002": 3080000,
+          "LA:RL36": 3067000,
+          "LA:FL36": 2999000,
+          "LA:A036": 2178000,
+          "LA:A034": 2066000,
+          "LA:A032": 2013000,
+          "LA:A030": 1882000,
+          "LA:0042": 1765000,
+          "LA:A008": 1739000,
+          "LA:RL32": 2985000,
+          "LA:FL32": 2927000,
+          "LA:FL30": 3173000,
+          "LA:RL30": 3055000,
+          "LA:RL33": 2960000,
+          "LA:FL33": 2808000,
+          "LA:0205": 1343000,
+          "LA:0022": 1014000
+        },
+        "types": {
+          "ecs": {
+            "close": {
+              "berth": "LA:0008",
+              "offset": 13
+            },
+            "lead": 126,
+            "open": {
+              "berth": "LA:0002",
+              "lag": 40,
+              "toolLag": 48
+            },
+            "trains": 56,
+            "timings": {
+              "down": {
+                "to": "LA:0008",
+                "berths": {
+                  "LA:0042": [
+                    1076,
+                    71
+                  ],
+                  "LA:0040": [
+                    1039,
+                    52
+                  ],
+                  "LA:0038": [
+                    1004,
+                    152
+                  ],
+                  "LA:0030": [
+                    915,
+                    74
+                  ],
+                  "LA:0032": [
+                    897,
+                    92
+                  ],
+                  "LA:0036": [
+                    893,
+                    60
+                  ],
+                  "LA:0034": [
+                    850,
+                    45
+                  ],
+                  "LA:0028": [
+                    748,
+                    85
+                  ],
+                  "LA:0026": [
+                    655,
+                    51
+                  ],
+                  "LA:0202": [
+                    585,
+                    272
+                  ],
+                  "LA:0203": [
+                    584,
+                    0
+                  ],
+                  "LA:0024": [
+                    584,
+                    34
+                  ],
+                  "LA:0020": [
+                    384,
+                    75
+                  ],
+                  "LA:0018": [
+                    324,
+                    70
+                  ],
+                  "LA:0016": [
+                    257,
+                    59
+                  ],
+                  "LA:0014": [
+                    212,
+                    63
+                  ],
+                  "LA:0012": [
+                    146,
+                    42
+                  ],
+                  "LA:0010": [
+                    76,
+                    76
+                  ],
+                  "LA:A030": [
+                    984,
+                    98
+                  ],
+                  "LA:0022": [
+                    709,
+                    71
+                  ]
+                },
+                "board": {},
+                "crossing": {
+                  "share": 0.524,
+                  "before": "SHRHMBS",
+                  "after": "HOVE"
+                },
+                "after": {
+                  "LA:0006": 163,
+                  "LA:0004": 33
+                },
+                "from": {
+                  "closures": 56,
+                  "days": 30,
+                  "berths": {
+                    "all": 5,
+                    "group": 13
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 130,
+                    "berths": 2
+                  }
+                }
+              },
+              "up": {
+                "to": "LA:0002",
+                "berths": {
+                  "LA:0042": [
+                    1363,
+                    73
+                  ],
+                  "LA:A030": [
+                    1352,
+                    86
+                  ],
+                  "LA:0040": [
+                    1321,
+                    55
+                  ],
+                  "LA:0038": [
+                    1296,
+                    152
+                  ],
+                  "LA:0032": [
+                    1212,
+                    106
+                  ],
+                  "LA:0036": [
+                    1198,
+                    60
+                  ],
+                  "LA:0030": [
+                    1177,
+                    118
+                  ],
+                  "LA:0034": [
+                    1159,
+                    47
+                  ],
+                  "LA:0022": [
+                    1045,
+                    68
+                  ],
+                  "LA:0028": [
+                    896,
+                    89
+                  ],
+                  "LA:0026": [
+                    792,
+                    49
+                  ],
+                  "LA:0203": [
+                    738,
+                    0
+                  ],
+                  "LA:0024": [
+                    734,
+                    31
+                  ],
+                  "LA:0202": [
+                    733,
+                    272
+                  ],
+                  "LA:0020": [
+                    499,
+                    75
+                  ],
+                  "LA:0018": [
+                    465,
+                    59
+                  ],
+                  "LA:0016": [
+                    414,
+                    40
+                  ],
+                  "LA:0014": [
+                    345,
+                    51
+                  ],
+                  "LA:0012": [
+                    294,
+                    37
+                  ],
+                  "LA:0010": [
+                    258,
+                    49,
+                    {
+                      "down": 334
+                    }
+                  ],
+                  "LA:0008": [
+                    183,
+                    55,
+                    {
+                      "down": 135
+                    }
+                  ],
+                  "LA:0006": [
+                    123,
+                    54,
+                    {
+                      "down": 121
+                    }
+                  ],
+                  "LA:0004": [
+                    67,
+                    67,
+                    {
+                      "down": 87
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 45,
+                  "days": 30,
+                  "berths": {
+                    "all": 9,
+                    "group": 14
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 130,
+                    "berths": 0
+                  }
+                }
+              }
+            }
+          },
+          "freight": {
+            "close": {
+              "berth": "LA:0006",
+              "offset": 59
+            },
+            "lead": 128,
+            "open": {
+              "berth": "LA:0002",
+              "lag": 70,
+              "toolLag": 78
+            },
+            "trains": 3,
+            "timings": {
+              "down": {
+                "to": "LA:0006",
+                "berths": {
+                  "LA:0042": [
+                    1143,
+                    71
+                  ],
+                  "LA:0040": [
+                    1110,
+                    52
+                  ],
+                  "LA:0038": [
+                    1072,
+                    152
+                  ],
+                  "LA:0030": [
+                    1000,
+                    114
+                  ],
+                  "LA:0036": [
+                    965,
+                    60
+                  ],
+                  "LA:0034": [
+                    924,
+                    45
+                  ],
+                  "LA:0028": [
+                    912,
+                    119
+                  ],
+                  "LA:0032": [
+                    900,
+                    55
+                  ],
+                  "LA:0026": [
+                    793,
+                    46
+                  ],
+                  "LA:0203": [
+                    747,
+                    0
+                  ],
+                  "LA:0024": [
+                    746,
+                    112
+                  ],
+                  "LA:0202": [
+                    636,
+                    272
+                  ],
+                  "LA:0020": [
+                    620,
+                    58
+                  ],
+                  "LA:0018": [
+                    559,
+                    58
+                  ],
+                  "LA:0016": [
+                    472,
+                    133
+                  ],
+                  "LA:0014": [
+                    338,
+                    75
+                  ],
+                  "LA:0012": [
+                    261,
+                    36
+                  ],
+                  "LA:0010": [
+                    220,
+                    144
+                  ],
+                  "LA:0008": [
+                    74,
+                    74
+                  ],
+                  "LA:A030": [
+                    1038,
+                    98
+                  ],
+                  "LA:0022": [
+                    781,
+                    71
+                  ]
+                },
+                "board": {},
+                "crossing": {
+                  "share": 0.524,
+                  "before": "SHRHMBS",
+                  "after": "HOVE"
+                },
+                "after": {
+                  "LA:0004": 29
+                },
+                "from": {
+                  "closures": 3,
+                  "days": 30,
+                  "berths": {
+                    "all": 19
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 9,
+                    "berths": 2
+                  }
+                }
+              },
+              "up": {
+                "to": "LA:0002",
+                "berths": {
+                  "LA:0042": [
+                    1363,
+                    73
+                  ],
+                  "LA:A030": [
+                    1352,
+                    86
+                  ],
+                  "LA:0040": [
+                    1321,
+                    55
+                  ],
+                  "LA:0038": [
+                    1296,
+                    152
+                  ],
+                  "LA:0032": [
+                    1212,
+                    106
+                  ],
+                  "LA:0036": [
+                    1198,
+                    60
+                  ],
+                  "LA:0030": [
+                    1177,
+                    118
+                  ],
+                  "LA:0034": [
+                    1159,
+                    47
+                  ],
+                  "LA:0028": [
+                    1072,
+                    121
+                  ],
+                  "LA:0022": [
+                    1045,
+                    68
+                  ],
+                  "LA:0026": [
+                    981,
+                    46
+                  ],
+                  "LA:0203": [
+                    936,
+                    0
+                  ],
+                  "LA:0024": [
+                    936,
+                    112
+                  ],
+                  "LA:0020": [
+                    804,
+                    58
+                  ],
+                  "LA:0018": [
+                    743,
+                    61
+                  ],
+                  "LA:0202": [
+                    733,
+                    272
+                  ],
+                  "LA:0016": [
+                    665,
+                    133
+                  ],
+                  "LA:0014": [
+                    536,
+                    74
+                  ],
+                  "LA:0012": [
+                    459,
+                    36
+                  ],
+                  "LA:0010": [
+                    419,
+                    145,
+                    {
+                      "down": 334
+                    }
+                  ],
+                  "LA:0008": [
+                    279,
+                    74,
+                    {
+                      "down": 154
+                    }
+                  ],
+                  "LA:0006": [
+                    206,
+                    142,
+                    {
+                      "down": 151
+                    }
+                  ],
+                  "LA:0004": [
+                    65,
+                    65,
+                    {
+                      "down": 87
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 3,
+                  "days": 30,
+                  "berths": {
+                    "all": 23
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 10,
+                    "berths": 0
+                  }
+                }
+              }
+            }
+          },
+          "none": {
+            "close": {
+              "berth": "LA:0006",
+              "offset": 59
+            },
+            "lead": 128,
+            "open": {
+              "berth": "LA:0002",
+              "lag": 40,
+              "toolLag": 48
+            },
+            "trains": 10,
+            "timings": {
+              "down": {
+                "to": "LA:0006",
+                "berths": {
+                  "LA:0042": [
+                    1143,
+                    71
+                  ],
+                  "LA:0040": [
+                    1110,
+                    52
+                  ],
+                  "LA:0038": [
+                    1072,
+                    152
+                  ],
+                  "LA:0030": [
+                    1000,
+                    114
+                  ],
+                  "LA:0036": [
+                    965,
+                    60
+                  ],
+                  "LA:0034": [
+                    924,
+                    45
+                  ],
+                  "LA:0028": [
+                    912,
+                    119
+                  ],
+                  "LA:0032": [
+                    900,
+                    55
+                  ],
+                  "LA:0026": [
+                    793,
+                    46
+                  ],
+                  "LA:0203": [
+                    747,
+                    0
+                  ],
+                  "LA:0024": [
+                    746,
+                    112
+                  ],
+                  "LA:0020": [
+                    678,
+                    58
+                  ],
+                  "LA:0202": [
+                    636,
+                    272
+                  ],
+                  "LA:0018": [
+                    623,
+                    150
+                  ],
+                  "LA:0016": [
+                    473,
+                    133
+                  ],
+                  "LA:0014": [
+                    335,
+                    72
+                  ],
+                  "LA:0012": [
+                    263,
+                    38
+                  ],
+                  "LA:0010": [
+                    220,
+                    149
+                  ],
+                  "LA:0008": [
+                    70,
+                    70
+                  ],
+                  "LA:A030": [
+                    1038,
+                    98
+                  ],
+                  "LA:0022": [
+                    781,
+                    71
+                  ]
+                },
+                "board": {},
+                "crossing": {
+                  "share": 0.524,
+                  "before": "SHRHMBS",
+                  "after": "HOVE"
+                },
+                "after": {
+                  "LA:0004": 85
+                },
+                "from": {
+                  "closures": 10,
+                  "days": 30,
+                  "berths": {
+                    "all": 12,
+                    "group": 7
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 77,
+                    "berths": 2
+                  }
+                }
+              },
+              "up": {
+                "to": "LA:0002",
+                "berths": {
+                  "LA:0030": [
+                    1374,
+                    112
+                  ],
+                  "LA:0042": [
+                    1363,
+                    73
+                  ],
+                  "LA:A030": [
+                    1352,
+                    86
+                  ],
+                  "LA:0040": [
+                    1321,
+                    55
+                  ],
+                  "LA:0038": [
+                    1296,
+                    152
+                  ],
+                  "LA:0028": [
+                    1264,
+                    121
+                  ],
+                  "LA:0032": [
+                    1212,
+                    106
+                  ],
+                  "LA:0036": [
+                    1198,
+                    60
+                  ],
+                  "LA:0034": [
+                    1159,
+                    47
+                  ],
+                  "LA:0026": [
+                    1142,
+                    44
+                  ],
+                  "LA:0203": [
+                    1100,
+                    0
+                  ],
+                  "LA:0024": [
+                    1100,
+                    116
+                  ],
+                  "LA:0022": [
+                    1045,
+                    68
+                  ],
+                  "LA:0020": [
+                    975,
+                    59
+                  ],
+                  "LA:0018": [
+                    910,
+                    145
+                  ],
+                  "LA:0016": [
+                    763,
+                    132
+                  ],
+                  "LA:0202": [
+                    733,
+                    272
+                  ],
+                  "LA:0014": [
+                    635,
+                    72
+                  ],
+                  "LA:0012": [
+                    558,
+                    39
+                  ],
+                  "LA:0010": [
+                    520,
+                    146,
+                    {
+                      "down": 334
+                    }
+                  ],
+                  "LA:0008": [
+                    362,
+                    70,
+                    {
+                      "down": 154
+                    }
+                  ],
+                  "LA:0006": [
+                    289,
+                    149,
+                    {
+                      "down": 151
+                    }
+                  ],
+                  "LA:0004": [
+                    144,
+                    144,
+                    {
+                      "down": 87
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 16,
+                  "days": 30,
+                  "berths": {
+                    "group": 14,
+                    "all": 9
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 77,
+                    "berths": 0
+                  }
+                }
+              }
+            }
+          },
+          "passing": {
+            "close": {
+              "berth": "LA:0006",
+              "offset": 59
+            },
+            "lead": 128,
+            "open": {
+              "berth": "LA:0002",
+              "lag": 40,
+              "toolLag": 48
+            },
+            "trains": 0
+          },
+          "stopping": {
+            "close": {
+              "berth": "LA:0006",
+              "offset": 38
+            },
+            "lead": 142,
+            "open": {
+              "berth": "LA:0002",
+              "lag": 40,
+              "toolLag": 48
+            },
+            "trains": 567,
+            "down": {
+              "split": {
+                "atBerth": "LA:0006",
+                "kind": "rules",
+                "title": "Which small stations it calls at",
+                "keptAt": "2026-12-11T21:04:21.532Z",
+                "groups": [
+                  "P",
+                  "S",
+                  "F"
+                ],
+                "labels": {
+                  "P": "neither",
+                  "S": "Southwick only",
+                  "F": "Fishersgate"
+                },
+                "conds": {
+                  "P": [
+                    {
+                      "bins": null,
+                      "fact": "calls:STHWICK",
+                      "keys": [
+                        "0"
+                      ]
+                    },
+                    {
+                      "bins": null,
+                      "fact": "calls:FSHRSGT",
+                      "keys": [
+                        "0"
+                      ]
+                    }
+                  ],
+                  "S": [
+                    {
+                      "bins": null,
+                      "fact": "calls:STHWICK",
+                      "keys": [
+                        "1"
+                      ]
+                    },
+                    {
+                      "bins": null,
+                      "fact": "calls:FSHRSGT",
+                      "keys": [
+                        "0"
+                      ]
+                    }
+                  ],
+                  "F": [
+                    {
+                      "bins": null,
+                      "fact": "calls:FSHRSGT",
+                      "keys": [
+                        "1"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "groups": {
+                "P": {
+                  "close": {
+                    "berth": "LA:0006",
+                    "offset": 0
+                  },
+                  "lead": 106,
+                  "trains": 238,
+                  "timings": {
+                    "to": "LA:0006",
+                    "berths": {
+                      "LA:0036": [
+                        1217,
+                        62
+                      ],
+                      "LA:0034": [
+                        1201,
+                        55
+                      ],
+                      "LA:0032": [
+                        1173,
+                        162
+                      ],
+                      "LA:0042": [
+                        1147,
+                        71
+                      ],
+                      "LA:0040": [
+                        1112,
+                        50
+                      ],
+                      "LA:0038": [
+                        1077,
+                        152
+                      ],
+                      "LA:0030": [
+                        1052,
+                        125
+                      ],
+                      "LA:0028": [
+                        930,
+                        130
+                      ],
+                      "LA:0026": [
+                        796,
+                        47
+                      ],
+                      "LA:0203": [
+                        747,
+                        0
+                      ],
+                      "LA:0024": [
+                        745,
+                        120
+                      ],
+                      "LA:0202": [
+                        636,
+                        272
+                      ],
+                      "LA:0020": [
+                        619,
+                        61
+                      ],
+                      "LA:0018": [
+                        557,
+                        56
+                      ],
+                      "LA:0016": [
+                        500,
+                        135
+                      ],
+                      "LA:0014": [
+                        360,
+                        76
+                      ],
+                      "LA:0012": [
+                        280,
+                        37
+                      ],
+                      "LA:0010": [
+                        241,
+                        156
+                      ],
+                      "LA:0008": [
+                        78,
+                        78
+                      ],
+                      "LA:A030": [
+                        1039,
+                        85
+                      ],
+                      "LA:0022": [
+                        780,
+                        73
+                      ]
+                    },
+                    "board": {},
+                    "crossing": {
+                      "share": 0.46,
+                      "before": "SHRHMBS",
+                      "after": "HOVE"
+                    },
+                    "after": {
+                      "LA:0004": 20
+                    },
+                    "from": {
+                      "closures": 238,
+                      "days": 30,
+                      "berths": {
+                        "group": 15,
+                        "type": 3,
+                        "all": 1
+                      },
+                      "switched": 0,
+                      "more": {
+                        "closures": 513,
+                        "berths": 2
+                      }
+                    }
+                  }
+                },
+                "S": {
+                  "close": {
+                    "berth": "LA:0006",
+                    "offset": 70
+                  },
+                  "lead": 141,
+                  "trains": 210,
+                  "timings": {
+                    "to": "LA:0006",
+                    "berths": {
+                      "LA:0042": [
+                        1144,
+                        71
+                      ],
+                      "LA:0040": [
+                        1110,
+                        50
+                      ],
+                      "LA:0038": [
+                        1077,
+                        152
+                      ],
+                      "LA:0036": [
+                        957,
+                        60
+                      ],
+                      "LA:0034": [
+                        903,
+                        45
+                      ],
+                      "LA:0032": [
+                        862,
+                        51
+                      ],
+                      "LA:0030": [
+                        814,
+                        32
+                      ],
+                      "LA:0028": [
+                        785,
+                        37
+                      ],
+                      "LA:0026": [
+                        737,
+                        37
+                      ],
+                      "LA:0203": [
+                        700,
+                        0
+                      ],
+                      "LA:0024": [
+                        700,
+                        111
+                      ],
+                      "LA:0202": [
+                        636,
+                        272
+                      ],
+                      "LA:0020": [
+                        572,
+                        54
+                      ],
+                      "LA:0018": [
+                        517,
+                        55
+                      ],
+                      "LA:0016": [
+                        457,
+                        133
+                      ],
+                      "LA:0014": [
+                        323,
+                        73
+                      ],
+                      "LA:0012": [
+                        249,
+                        36
+                      ],
+                      "LA:0010": [
+                        213,
+                        141
+                      ],
+                      "LA:0008": [
+                        71,
+                        71
+                      ],
+                      "LA:A030": [
+                        1039,
+                        85
+                      ],
+                      "LA:0022": [
+                        780,
+                        73
+                      ]
+                    },
+                    "board": {},
+                    "crossing": {
+                      "share": 0.612,
+                      "before": "STHWICK",
+                      "after": "HOVE"
+                    },
+                    "after": {
+                      "LA:0004": 21
+                    },
+                    "from": {
+                      "closures": 210,
+                      "days": 30,
+                      "berths": {
+                        "group": 18,
+                        "all": 1
+                      },
+                      "switched": 0,
+                      "more": {
+                        "closures": 637,
+                        "berths": 2
+                      }
+                    }
+                  }
+                },
+                "F": {
+                  "close": {
+                    "berth": "LA:0006",
+                    "offset": 179
+                  },
+                  "lead": 126,
+                  "trains": 119,
+                  "timings": {
+                    "to": "LA:0006",
+                    "berths": {
+                      "LA:0042": [
+                        1147,
+                        71
+                      ],
+                      "LA:0040": [
+                        1112,
+                        50
+                      ],
+                      "LA:0038": [
+                        1077,
+                        152
+                      ],
+                      "LA:0030": [
+                        1037,
+                        112
+                      ],
+                      "LA:0028": [
+                        967,
+                        123
+                      ],
+                      "LA:0036": [
+                        965,
+                        60
+                      ],
+                      "LA:0034": [
+                        922,
+                        45
+                      ],
+                      "LA:0032": [
+                        899,
+                        54
+                      ],
+                      "LA:0026": [
+                        849,
+                        45
+                      ],
+                      "LA:0203": [
+                        804,
+                        0
+                      ],
+                      "LA:0024": [
+                        804,
+                        111
+                      ],
+                      "LA:0020": [
+                        684,
+                        57
+                      ],
+                      "LA:0202": [
+                        636,
+                        272
+                      ],
+                      "LA:0018": [
+                        625,
+                        154
+                      ],
+                      "LA:0016": [
+                        469,
+                        137
+                      ],
+                      "LA:0014": [
+                        331,
+                        74
+                      ],
+                      "LA:0012": [
+                        257,
+                        36
+                      ],
+                      "LA:0010": [
+                        218,
+                        146
+                      ],
+                      "LA:0008": [
+                        72,
+                        72
+                      ],
+                      "LA:A030": [
+                        1039,
+                        85
+                      ],
+                      "LA:0022": [
+                        781,
+                        73
+                      ]
+                    },
+                    "board": {},
+                    "crossing": {
+                      "share": 0.67,
+                      "before": "FSHRSGT",
+                      "after": "ALDTON"
+                    },
+                    "after": {
+                      "LA:0004": 54
+                    },
+                    "from": {
+                      "closures": 119,
+                      "days": 30,
+                      "berths": {
+                        "type": 6,
+                        "group": 12,
+                        "all": 1
+                      },
+                      "switched": 0,
+                      "more": {
+                        "closures": 395,
+                        "berths": 2
+                      }
+                    }
+                  }
+                }
+              },
+              "est": {
+                "tau": {
+                  "LA:0030": 1000,
+                  "LA:0028": 913,
+                  "LA:0026": 793,
+                  "LA:0203": 747,
+                  "LA:0024": 747,
+                  "LA:0020": 621,
+                  "LA:0018": 559,
+                  "LA:0016": 475,
+                  "LA:0014": 338,
+                  "LA:0012": 261,
+                  "LA:0010": 222,
+                  "LA:0008": 74,
+                  "LA:0042": 1147,
+                  "LA:0040": 1112,
+                  "LA:0038": 1077,
+                  "LA:0036": 965,
+                  "LA:0034": 922,
+                  "LA:0032": 899,
+                  "LA:A030": 1192,
+                  "LA:0022": 744
+                },
+                "prevT": 74,
+                "reach": {},
+                "toDown": {
+                  "LA:0030": 1014,
+                  "LA:0028": 938,
+                  "LA:0026": 835,
+                  "LA:0203": 788,
+                  "LA:0024": 788,
+                  "LA:0020": 667,
+                  "LA:0018": 608,
+                  "LA:0016": 531,
+                  "LA:0014": 396,
+                  "LA:0012": 319,
+                  "LA:0010": 283,
+                  "LA:0008": 129,
+                  "LA:0006": 82,
+                  "LA:0042": 1152,
+                  "LA:0040": 1152,
+                  "LA:0038": 1141,
+                  "LA:0036": 1033,
+                  "LA:0034": 993,
+                  "LA:0032": 1008,
+                  "LA:0004": 21,
+                  "LA:A030": 1135,
+                  "LA:0022": 823
+                }
+              }
+            },
+            "up": {
+              "split": {
+                "atBerth": "LA:0006",
+                "kind": "rules",
+                "title": "Which small stations it calls at",
+                "keptAt": "2026-12-11T21:04:21.532Z",
+                "groups": [
+                  "P",
+                  "S",
+                  "F"
+                ],
+                "labels": {
+                  "P": "neither",
+                  "S": "Southwick only",
+                  "F": "Fishersgate"
+                },
+                "conds": {
+                  "P": [
+                    {
+                      "bins": null,
+                      "fact": "calls:STHWICK",
+                      "keys": [
+                        "0"
+                      ]
+                    },
+                    {
+                      "bins": null,
+                      "fact": "calls:FSHRSGT",
+                      "keys": [
+                        "0"
+                      ]
+                    }
+                  ],
+                  "S": [
+                    {
+                      "bins": null,
+                      "fact": "calls:STHWICK",
+                      "keys": [
+                        "1"
+                      ]
+                    },
+                    {
+                      "bins": null,
+                      "fact": "calls:FSHRSGT",
+                      "keys": [
+                        "0"
+                      ]
+                    }
+                  ],
+                  "F": [
+                    {
+                      "bins": null,
+                      "fact": "calls:FSHRSGT",
+                      "keys": [
+                        "1"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "groups": {
+                "P": {
+                  "open": {
+                    "berth": "LA:0002",
+                    "lag": 40,
+                    "toolLag": 48
+                  },
+                  "trains": 205,
+                  "timings": {
+                    "to": "LA:0002",
+                    "berths": {
+                      "LA:0036": [
+                        1373,
+                        63
+                      ],
+                      "LA:0042": [
+                        1363,
+                        71
+                      ],
+                      "LA:A030": [
+                        1352,
+                        84
+                      ],
+                      "LA:0040": [
+                        1324,
+                        56
+                      ],
+                      "LA:0034": [
+                        1322,
+                        55
+                      ],
+                      "LA:0038": [
+                        1297,
+                        153
+                      ],
+                      "LA:0032": [
+                        1287,
+                        165
+                      ],
+                      "LA:0030": [
+                        1173,
+                        126
+                      ],
+                      "LA:0028": [
+                        1049,
+                        131
+                      ],
+                      "LA:0022": [
+                        1045,
+                        68
+                      ],
+                      "LA:0026": [
+                        907,
+                        47
+                      ],
+                      "LA:0203": [
+                        858,
+                        0
+                      ],
+                      "LA:0024": [
+                        858,
+                        120
+                      ],
+                      "LA:0202": [
+                        733,
+                        272
+                      ],
+                      "LA:0020": [
+                        731,
+                        62
+                      ],
+                      "LA:0018": [
+                        668,
+                        55
+                      ],
+                      "LA:0016": [
+                        610,
+                        134
+                      ],
+                      "LA:0014": [
+                        472,
+                        76
+                      ],
+                      "LA:0012": [
+                        396,
+                        37
+                      ],
+                      "LA:0010": [
+                        360,
+                        159,
+                        {
+                          "down": 340
+                        }
+                      ],
+                      "LA:0008": [
+                        188,
+                        78,
+                        {
+                          "down": 138
+                        }
+                      ],
+                      "LA:0006": [
+                        109,
+                        52,
+                        {
+                          "down": 93
+                        }
+                      ],
+                      "LA:0004": [
+                        56,
+                        56,
+                        {
+                          "down": 68
+                        }
+                      ]
+                    },
+                    "from": {
+                      "closures": 205,
+                      "days": 30,
+                      "berths": {
+                        "group": 17,
+                        "type": 4,
+                        "all": 2
+                      },
+                      "switched": 0,
+                      "more": {
+                        "closures": 510,
+                        "berths": 0
+                      }
+                    }
+                  }
+                },
+                "S": {
+                  "open": {
+                    "berth": "LA:0002",
+                    "lag": 40,
+                    "toolLag": 48
+                  },
+                  "trains": 192,
+                  "timings": {
+                    "to": "LA:0002",
+                    "berths": {
+                      "LA:0042": [
+                        1386,
+                        71
+                      ],
+                      "LA:A030": [
+                        1352,
+                        84
+                      ],
+                      "LA:0040": [
+                        1327,
+                        55
+                      ],
+                      "LA:0038": [
+                        1297,
+                        152
+                      ],
+                      "LA:0036": [
+                        1179,
+                        60
+                      ],
+                      "LA:0034": [
+                        1133,
+                        45
+                      ],
+                      "LA:0032": [
+                        1093,
+                        52
+                      ],
+                      "LA:0030": [
+                        1055,
+                        41
+                      ],
+                      "LA:0022": [
+                        1045,
+                        68
+                      ],
+                      "LA:0028": [
+                        1030,
+                        80
+                      ],
+                      "LA:0026": [
+                        983,
+                        42
+                      ],
+                      "LA:0203": [
+                        941,
+                        0
+                      ],
+                      "LA:0024": [
+                        941,
+                        110
+                      ],
+                      "LA:0020": [
+                        815,
+                        55
+                      ],
+                      "LA:0018": [
+                        757,
+                        58
+                      ],
+                      "LA:0202": [
+                        733,
+                        272
+                      ],
+                      "LA:0016": [
+                        674,
+                        132
+                      ],
+                      "LA:0014": [
+                        540,
+                        72
+                      ],
+                      "LA:0012": [
+                        467,
+                        36
+                      ],
+                      "LA:0010": [
+                        430,
+                        142,
+                        {
+                          "down": 340
+                        }
+                      ],
+                      "LA:0008": [
+                        284,
+                        71,
+                        {
+                          "down": 261
+                        }
+                      ],
+                      "LA:0006": [
+                        211,
+                        152,
+                        {
+                          "down": 158
+                        }
+                      ],
+                      "LA:0004": [
+                        58,
+                        58,
+                        {
+                          "down": 58
+                        }
+                      ]
+                    },
+                    "from": {
+                      "closures": 192,
+                      "days": 30,
+                      "berths": {
+                        "group": 20,
+                        "type": 1,
+                        "all": 2
+                      },
+                      "switched": 0,
+                      "more": {
+                        "closures": 633,
+                        "berths": 0
+                      }
+                    }
+                  }
+                },
+                "F": {
+                  "open": {
+                    "berth": "LA:0002",
+                    "lag": 40,
+                    "toolLag": 48
+                  },
+                  "trains": 150,
+                  "timings": {
+                    "to": "LA:0002",
+                    "berths": {
+                      "LA:0032": [
+                        1426,
+                        140
+                      ],
+                      "LA:0030": [
+                        1392,
+                        115
+                      ],
+                      "LA:0042": [
+                        1363,
+                        71
+                      ],
+                      "LA:A030": [
+                        1352,
+                        84
+                      ],
+                      "LA:0040": [
+                        1324,
+                        56
+                      ],
+                      "LA:0036": [
+                        1320,
+                        60
+                      ],
+                      "LA:0034": [
+                        1316,
+                        45
+                      ],
+                      "LA:0038": [
+                        1297,
+                        153
+                      ],
+                      "LA:0028": [
+                        1274,
+                        122
+                      ],
+                      "LA:0026": [
+                        1153,
+                        45
+                      ],
+                      "LA:0203": [
+                        1109,
+                        0
+                      ],
+                      "LA:0024": [
+                        1108,
+                        110
+                      ],
+                      "LA:0022": [
+                        1045,
+                        68
+                      ],
+                      "LA:0020": [
+                        998,
+                        57
+                      ],
+                      "LA:0018": [
+                        938,
+                        152
+                      ],
+                      "LA:0016": [
+                        781,
+                        137
+                      ],
+                      "LA:0202": [
+                        733,
+                        272
+                      ],
+                      "LA:0014": [
+                        648,
+                        74
+                      ],
+                      "LA:0012": [
+                        571,
+                        36
+                      ],
+                      "LA:0010": [
+                        529,
+                        146,
+                        {
+                          "down": 340
+                        }
+                      ],
+                      "LA:0008": [
+                        381,
+                        72,
+                        {
+                          "down": 344
+                        }
+                      ],
+                      "LA:0006": [
+                        307,
+                        155,
+                        {
+                          "down": 245
+                        }
+                      ],
+                      "LA:0004": [
+                        149,
+                        149,
+                        {
+                          "down": 123
+                        }
+                      ]
+                    },
+                    "from": {
+                      "closures": 150,
+                      "days": 30,
+                      "berths": {
+                        "group": 17,
+                        "type": 4,
+                        "all": 2
+                      },
+                      "switched": 0,
+                      "more": {
+                        "closures": 396,
+                        "berths": 0
+                      }
+                    }
+                  }
+                }
+              },
+              "est": {
+                "tau": {
+                  "LA:0030": 1033,
+                  "LA:0028": 927,
+                  "LA:0026": 800,
+                  "LA:0203": 753,
+                  "LA:0024": 753,
+                  "LA:0020": 628,
+                  "LA:0018": 569,
+                  "LA:0016": 475,
+                  "LA:0014": 337,
+                  "LA:0012": 261,
+                  "LA:0010": 223,
+                  "LA:0008": 74,
+                  "LA:0042": 1192,
+                  "LA:0040": 1122,
+                  "LA:0038": 1092,
+                  "LA:0036": 986,
+                  "LA:0034": 949,
+                  "LA:0032": 1017,
+                  "LA:A030": 1262,
+                  "LA:0022": 761,
+                  "LA:A008": 1243
+                },
+                "prevT": 74,
+                "reach": {},
+                "toDown": {
+                  "LA:0030": 1026,
+                  "LA:0028": 942,
+                  "LA:0026": 821,
+                  "LA:0203": 778,
+                  "LA:0024": 777,
+                  "LA:0020": 658,
+                  "LA:0018": 597,
+                  "LA:0016": 513,
+                  "LA:0014": 377,
+                  "LA:0012": 301,
+                  "LA:0010": 264,
+                  "LA:0008": 116,
+                  "LA:0006": 78,
+                  "LA:0042": 1152,
+                  "LA:0040": 1115,
+                  "LA:0038": 1109,
+                  "LA:0036": 1018,
+                  "LA:0034": 1016,
+                  "LA:0032": 1024,
+                  "LA:0004": 21,
+                  "LA:A030": 1132,
+                  "LA:0022": 823,
+                  "LA:A008": 1098
+                }
+              }
+            }
+          },
+          "test": {
+            "close": {
+              "berth": "LA:0006",
+              "offset": 59
+            },
+            "lead": 128,
+            "open": {
+              "berth": "LA:0002",
+              "lag": 40,
+              "toolLag": 48
+            },
+            "trains": 6,
+            "timings": {
+              "down": {
+                "to": "LA:0006",
+                "berths": {
+                  "LA:0042": [
+                    1143,
+                    71
+                  ],
+                  "LA:0040": [
+                    1110,
+                    52
+                  ],
+                  "LA:0038": [
+                    1072,
+                    152
+                  ],
+                  "LA:0030": [
+                    1000,
+                    114
+                  ],
+                  "LA:0036": [
+                    965,
+                    60
+                  ],
+                  "LA:0034": [
+                    924,
+                    45
+                  ],
+                  "LA:0028": [
+                    912,
+                    119
+                  ],
+                  "LA:0032": [
+                    900,
+                    55
+                  ],
+                  "LA:0026": [
+                    793,
+                    46
+                  ],
+                  "LA:0203": [
+                    747,
+                    0
+                  ],
+                  "LA:0024": [
+                    746,
+                    112
+                  ],
+                  "LA:0202": [
+                    636,
+                    272
+                  ],
+                  "LA:0020": [
+                    620,
+                    58
+                  ],
+                  "LA:0018": [
+                    559,
+                    58
+                  ],
+                  "LA:0016": [
+                    472,
+                    133
+                  ],
+                  "LA:0014": [
+                    338,
+                    75
+                  ],
+                  "LA:0012": [
+                    261,
+                    36
+                  ],
+                  "LA:0010": [
+                    220,
+                    144
+                  ],
+                  "LA:0008": [
+                    74,
+                    74
+                  ],
+                  "LA:A030": [
+                    1038,
+                    98
+                  ],
+                  "LA:0022": [
+                    781,
+                    71
+                  ]
+                },
+                "board": {},
+                "crossing": {
+                  "share": 0.524,
+                  "before": "SHRHMBS",
+                  "after": "HOVE"
+                },
+                "after": {
+                  "LA:0004": 29
+                },
+                "from": {
+                  "closures": 6,
+                  "days": 30,
+                  "berths": {
+                    "all": 19
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 8,
+                    "berths": 2
+                  }
+                }
+              },
+              "up": {
+                "to": "LA:0002",
+                "berths": {
+                  "LA:0042": [
+                    1363,
+                    73
+                  ],
+                  "LA:A030": [
+                    1352,
+                    86
+                  ],
+                  "LA:0040": [
+                    1321,
+                    55
+                  ],
+                  "LA:0038": [
+                    1296,
+                    152
+                  ],
+                  "LA:0032": [
+                    1212,
+                    106
+                  ],
+                  "LA:0036": [
+                    1198,
+                    60
+                  ],
+                  "LA:0030": [
+                    1177,
+                    118
+                  ],
+                  "LA:0034": [
+                    1159,
+                    47
+                  ],
+                  "LA:0028": [
+                    1072,
+                    121
+                  ],
+                  "LA:0022": [
+                    1045,
+                    68
+                  ],
+                  "LA:0026": [
+                    981,
+                    46
+                  ],
+                  "LA:0203": [
+                    936,
+                    0
+                  ],
+                  "LA:0024": [
+                    936,
+                    112
+                  ],
+                  "LA:0020": [
+                    804,
+                    58
+                  ],
+                  "LA:0018": [
+                    743,
+                    61
+                  ],
+                  "LA:0202": [
+                    733,
+                    272
+                  ],
+                  "LA:0016": [
+                    665,
+                    133
+                  ],
+                  "LA:0014": [
+                    536,
+                    74
+                  ],
+                  "LA:0012": [
+                    459,
+                    36
+                  ],
+                  "LA:0010": [
+                    419,
+                    145,
+                    {
+                      "down": 334
+                    }
+                  ],
+                  "LA:0008": [
+                    279,
+                    74,
+                    {
+                      "down": 154
+                    }
+                  ],
+                  "LA:0006": [
+                    206,
+                    142,
+                    {
+                      "down": 151
+                    }
+                  ],
+                  "LA:0004": [
+                    65,
+                    65,
+                    {
+                      "down": 87
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 7,
+                  "days": 30,
+                  "berths": {
+                    "all": 23
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 8,
+                    "berths": 0
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "west": {
+        "toClearMs": {
+          "LA:T682": 335000,
+          "LA:T677": 335000,
+          "LA:0001": 200000,
+          "LA:0003": 151000,
+          "LA:0005": 115000,
+          "LA:0007": 0,
+          "LA:T681": 195000
+        },
+        "types": {
+          "ecs": {
+            "close": {
+              "berth": "LA:0001",
+              "offset": 35
+            },
+            "lead": 87,
+            "open": {
+              "berth": "LA:0007",
+              "lag": 18,
+              "toolLag": 26
+            },
+            "trains": 27,
+            "timings": {
+              "down": {
+                "to": "LA:0001",
+                "berths": {
+                  "LA:T682": [
+                    63,
+                    0
+                  ],
+                  "LA:T677": [
+                    63,
+                    63
+                  ],
+                  "TB:0377": [
+                    969,
+                    130
+                  ],
+                  "TB:0373": [
+                    966,
+                    31
+                  ],
+                  "TB:0353": [
+                    965,
+                    61
+                  ],
+                  "TB:0365": [
+                    942,
+                    24
+                  ],
+                  "TB:0369": [
+                    926,
+                    34
+                  ],
+                  "TB:0361": [
+                    914,
+                    31
+                  ],
+                  "TB:0357": [
+                    910,
+                    37
+                  ],
+                  "TB:0381": [
+                    871,
+                    40
+                  ],
+                  "TB:F661": [
+                    870,
+                    607
+                  ],
+                  "TB:1242": [
+                    865,
+                    131
+                  ],
+                  "TB:F663": [
+                    845,
+                    614
+                  ],
+                  "TB:0385": [
+                    833,
+                    31
+                  ],
+                  "TB:0389": [
+                    801,
+                    134
+                  ],
+                  "TB:F450": [
+                    754,
+                    470
+                  ],
+                  "TB:0420": [
+                    719,
+                    422
+                  ],
+                  "TB:0393": [
+                    669,
+                    44
+                  ],
+                  "TB:0397": [
+                    626,
+                    40
+                  ],
+                  "TB:0401": [
+                    586,
+                    30
+                  ],
+                  "TB:0405": [
+                    556,
+                    40
+                  ],
+                  "TB:0409": [
+                    516,
+                    28
+                  ],
+                  "TB:0413": [
+                    488,
+                    31
+                  ],
+                  "TB:0417": [
+                    456,
+                    38
+                  ],
+                  "TB:0421": [
+                    415,
+                    29
+                  ],
+                  "TB:0425": [
+                    383,
+                    126
+                  ],
+                  "TB:0667": [
+                    271,
+                    33
+                  ],
+                  "TB:0429": [
+                    270,
+                    38
+                  ],
+                  "TB:0665": [
+                    255,
+                    18
+                  ],
+                  "TB:0669": [
+                    236,
+                    81
+                  ],
+                  "TB:0675": [
+                    215,
+                    144
+                  ],
+                  "TB:0673": [
+                    154,
+                    26
+                  ]
+                },
+                "board": {},
+                "crossing": {
+                  "share": 0.592,
+                  "before": "HOVE",
+                  "after": "STHWICK"
+                },
+                "after": {
+                  "LA:0003": 56,
+                  "LA:0005": -11
+                },
+                "from": {
+                  "closures": 27,
+                  "days": 30,
+                  "berths": {
+                    "group": 2
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 53,
+                    "berths": 30
+                  }
+                }
+              },
+              "up": {
+                "to": "LA:0007",
+                "berths": {
+                  "LA:T682": [
+                    227,
+                    0
+                  ],
+                  "LA:T677": [
+                    227,
+                    63,
+                    {
+                      "down": 262
+                    }
+                  ],
+                  "LA:T681": [
+                    195,
+                    0
+                  ],
+                  "LA:0001": [
+                    170,
+                    50,
+                    {
+                      "down": 99
+                    }
+                  ],
+                  "LA:0003": [
+                    100,
+                    50,
+                    {
+                      "down": 133
+                    }
+                  ],
+                  "LA:0005": [
+                    39,
+                    39,
+                    {
+                      "down": 96
+                    }
+                  ],
+                  "TB:0377": [
+                    1154,
+                    130
+                  ],
+                  "TB:0353": [
+                    1149,
+                    61
+                  ],
+                  "TB:0373": [
+                    1146,
+                    31
+                  ],
+                  "TB:0365": [
+                    1129,
+                    24
+                  ],
+                  "TB:0369": [
+                    1117,
+                    34
+                  ],
+                  "TB:F661": [
+                    1101,
+                    610
+                  ],
+                  "TB:0361": [
+                    1099,
+                    31
+                  ],
+                  "TB:0357": [
+                    1096,
+                    37
+                  ],
+                  "TB:0381": [
+                    1072,
+                    40
+                  ],
+                  "TB:F663": [
+                    1058,
+                    604
+                  ],
+                  "TB:0385": [
+                    1032,
+                    31
+                  ],
+                  "TB:0389": [
+                    1001,
+                    134
+                  ],
+                  "TB:1242": [
+                    987,
+                    131
+                  ],
+                  "TB:F450": [
+                    966,
+                    340
+                  ],
+                  "TB:0420": [
+                    881,
+                    422
+                  ],
+                  "TB:0393": [
+                    868,
+                    44
+                  ],
+                  "TB:0397": [
+                    825,
+                    40
+                  ],
+                  "TB:0401": [
+                    787,
+                    30
+                  ],
+                  "TB:0405": [
+                    757,
+                    40
+                  ],
+                  "TB:0409": [
+                    718,
+                    28
+                  ],
+                  "TB:0413": [
+                    689,
+                    31
+                  ],
+                  "TB:0417": [
+                    656,
+                    38
+                  ],
+                  "TB:0421": [
+                    617,
+                    29
+                  ],
+                  "TB:0425": [
+                    584,
+                    126
+                  ],
+                  "TB:0667": [
+                    500,
+                    33
+                  ],
+                  "TB:0665": [
+                    477,
+                    18
+                  ],
+                  "TB:0669": [
+                    463,
+                    81
+                  ],
+                  "TB:0429": [
+                    451,
+                    38
+                  ],
+                  "TB:0673": [
+                    380,
+                    26
+                  ],
+                  "TB:0675": [
+                    375,
+                    140
+                  ]
+                },
+                "from": {
+                  "closures": 26,
+                  "days": 30,
+                  "berths": {
+                    "group": 5,
+                    "all": 1
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 55,
+                    "berths": 30
+                  }
+                }
+              }
+            }
+          },
+          "freight": {
+            "close": {
+              "berth": "LA:0003",
+              "offset": 31
+            },
+            "lead": 140,
+            "open": {
+              "berth": "LA:0007",
+              "lag": 30,
+              "toolLag": 38
+            },
+            "trains": 3,
+            "timings": {
+              "down": {
+                "to": "LA:0003",
+                "berths": {
+                  "LA:T682": [
+                    176,
+                    0
+                  ],
+                  "LA:T677": [
+                    176,
+                    126
+                  ],
+                  "LA:T681": [
+                    75,
+                    0
+                  ],
+                  "LA:0001": [
+                    44,
+                    44
+                  ],
+                  "TB:0373": [
+                    1014,
+                    31
+                  ],
+                  "TB:0377": [
+                    1012,
+                    130
+                  ],
+                  "TB:0353": [
+                    1009,
+                    61
+                  ],
+                  "TB:0365": [
+                    986,
+                    24
+                  ],
+                  "TB:0369": [
+                    973,
+                    34
+                  ],
+                  "TB:0361": [
+                    956,
+                    31
+                  ],
+                  "TB:0357": [
+                    953,
+                    37
+                  ],
+                  "TB:F663": [
+                    944,
+                    614
+                  ],
+                  "TB:F661": [
+                    933,
+                    607
+                  ],
+                  "TB:0381": [
+                    917,
+                    40
+                  ],
+                  "TB:1242": [
+                    905,
+                    131
+                  ],
+                  "TB:0385": [
+                    878,
+                    31
+                  ],
+                  "TB:0389": [
+                    848,
+                    134
+                  ],
+                  "TB:F450": [
+                    812,
+                    470
+                  ],
+                  "TB:0420": [
+                    753,
+                    396
+                  ],
+                  "TB:0393": [
+                    716,
+                    44
+                  ],
+                  "TB:0397": [
+                    672,
+                    40
+                  ],
+                  "TB:0401": [
+                    632,
+                    30
+                  ],
+                  "TB:0405": [
+                    603,
+                    40
+                  ],
+                  "TB:0409": [
+                    563,
+                    28
+                  ],
+                  "TB:0413": [
+                    534,
+                    31
+                  ],
+                  "TB:0417": [
+                    502,
+                    38
+                  ],
+                  "TB:0421": [
+                    461,
+                    29
+                  ],
+                  "TB:0425": [
+                    430,
+                    126
+                  ],
+                  "TB:0667": [
+                    331,
+                    33
+                  ],
+                  "TB:0429": [
+                    329,
+                    38
+                  ],
+                  "TB:0665": [
+                    313,
+                    18
+                  ],
+                  "TB:0675": [
+                    297,
+                    119
+                  ],
+                  "TB:0669": [
+                    297,
+                    81
+                  ],
+                  "TB:0673": [
+                    213,
+                    26
+                  ]
+                },
+                "board": {},
+                "crossing": {
+                  "share": 0.592,
+                  "before": "HOVE",
+                  "after": "STHWICK"
+                },
+                "after": {
+                  "LA:0005": 23
+                },
+                "from": {
+                  "closures": 3,
+                  "days": 30,
+                  "berths": {
+                    "all": 4
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 13,
+                    "berths": 30
+                  }
+                }
+              },
+              "up": {
+                "to": "LA:0007",
+                "berths": {
+                  "LA:T682": [
+                    332,
+                    0
+                  ],
+                  "LA:T677": [
+                    332,
+                    127,
+                    {
+                      "down": 262
+                    }
+                  ],
+                  "LA:0001": [
+                    198,
+                    43,
+                    {
+                      "down": 176
+                    }
+                  ],
+                  "LA:T681": [
+                    195,
+                    0
+                  ],
+                  "LA:0003": [
+                    151,
+                    35,
+                    {
+                      "down": 133
+                    }
+                  ],
+                  "LA:0005": [
+                    114,
+                    114,
+                    {
+                      "down": 96
+                    }
+                  ],
+                  "TB:0377": [
+                    1154,
+                    130
+                  ],
+                  "TB:0353": [
+                    1149,
+                    61
+                  ],
+                  "TB:0373": [
+                    1146,
+                    31
+                  ],
+                  "TB:0365": [
+                    1129,
+                    24
+                  ],
+                  "TB:0369": [
+                    1117,
+                    34
+                  ],
+                  "TB:F661": [
+                    1101,
+                    610
+                  ],
+                  "TB:0361": [
+                    1099,
+                    31
+                  ],
+                  "TB:0357": [
+                    1096,
+                    37
+                  ],
+                  "TB:0381": [
+                    1072,
+                    40
+                  ],
+                  "TB:F663": [
+                    1058,
+                    604
+                  ],
+                  "TB:0385": [
+                    1032,
+                    31
+                  ],
+                  "TB:0389": [
+                    1001,
+                    134
+                  ],
+                  "TB:1242": [
+                    987,
+                    131
+                  ],
+                  "TB:F450": [
+                    966,
+                    340
+                  ],
+                  "TB:0393": [
+                    868,
+                    44
+                  ],
+                  "TB:0420": [
+                    851,
+                    396
+                  ],
+                  "TB:0397": [
+                    825,
+                    40
+                  ],
+                  "TB:0401": [
+                    787,
+                    30
+                  ],
+                  "TB:0405": [
+                    757,
+                    40
+                  ],
+                  "TB:0409": [
+                    718,
+                    28
+                  ],
+                  "TB:0413": [
+                    689,
+                    31
+                  ],
+                  "TB:0417": [
+                    656,
+                    38
+                  ],
+                  "TB:0421": [
+                    617,
+                    29
+                  ],
+                  "TB:0425": [
+                    584,
+                    126
+                  ],
+                  "TB:0667": [
+                    500,
+                    33
+                  ],
+                  "TB:0665": [
+                    477,
+                    18
+                  ],
+                  "TB:0429": [
+                    468,
+                    38
+                  ],
+                  "TB:0669": [
+                    463,
+                    81
+                  ],
+                  "TB:0675": [
+                    448,
+                    119
+                  ],
+                  "TB:0673": [
+                    380,
+                    26
+                  ]
+                },
+                "from": {
+                  "closures": 4,
+                  "days": 30,
+                  "berths": {
+                    "all": 6
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 13,
+                    "berths": 30
+                  }
+                }
+              }
+            }
+          },
+          "none": {
+            "close": {
+              "berth": "LA:0003",
+              "offset": 31
+            },
+            "lead": 140,
+            "open": {
+              "berth": "LA:0007",
+              "lag": 18,
+              "toolLag": 26
+            },
+            "trains": 15,
+            "down": {
+              "split": {
+                "atBerth": "LA:0001",
+                "byRoute": true,
+                "conds": {
+                  "A": [
+                    {
+                      "bins": null,
+                      "fact": "passes:LA:0001",
+                      "keys": [
+                        "1",
+                        "none"
+                      ]
+                    }
+                  ],
+                  "B": [
+                    {
+                      "bins": null,
+                      "fact": "passes:LA:0001",
+                      "keys": [
+                        "0"
+                      ]
+                    }
+                  ]
+                },
+                "groups": [
+                  "A",
+                  "B"
+                ],
+                "keptAt": "2026-12-11T21:15:00.820Z",
+                "kind": "rules",
+                "labels": {
+                  "A": "passes 0001",
+                  "B": "doesn't pass 0001"
+                },
+                "missOf": {
+                  "B": {
+                    "berth": "LA:0001",
+                    "label": null,
+                    "parent": "A"
+                  }
+                },
+                "title": "Whether it passes 0001"
+              },
+              "groups": {
+                "A": {
+                  "close": {
+                    "berth": "LA:0003",
+                    "offset": 31
+                  },
+                  "lead": 140,
+                  "trains": 15,
+                  "timings": {
+                    "to": "LA:0003",
+                    "berths": {
+                      "LA:T682": [
+                        249,
+                        0
+                      ],
+                      "LA:T677": [
+                        249,
+                        127
+                      ],
+                      "LA:0001": [
+                        123,
+                        123
+                      ],
+                      "LA:T681": [
+                        75,
+                        0
+                      ],
+                      "TB:0373": [
+                        1011,
+                        33
+                      ],
+                      "TB:0353": [
+                        1009,
+                        61
+                      ],
+                      "TB:0377": [
+                        988,
+                        119
+                      ],
+                      "TB:0365": [
+                        986,
+                        24
+                      ],
+                      "TB:F661": [
+                        973,
+                        583
+                      ],
+                      "TB:0369": [
+                        973,
+                        34
+                      ],
+                      "TB:0361": [
+                        956,
+                        31
+                      ],
+                      "TB:0357": [
+                        953,
+                        37
+                      ],
+                      "TB:F663": [
+                        944,
+                        614
+                      ],
+                      "TB:0381": [
+                        914,
+                        41
+                      ],
+                      "TB:1242": [
+                        905,
+                        131
+                      ],
+                      "TB:0385": [
+                        874,
+                        31
+                      ],
+                      "TB:0389": [
+                        844,
+                        128
+                      ],
+                      "TB:F450": [
+                        812,
+                        470
+                      ],
+                      "TB:0420": [
+                        753,
+                        396
+                      ],
+                      "TB:0393": [
+                        743,
+                        43
+                      ],
+                      "TB:0397": [
+                        699,
+                        40
+                      ],
+                      "TB:0401": [
+                        657,
+                        30
+                      ],
+                      "TB:0405": [
+                        647,
+                        41
+                      ],
+                      "TB:0409": [
+                        608,
+                        29
+                      ],
+                      "TB:0413": [
+                        558,
+                        32
+                      ],
+                      "TB:0417": [
+                        521,
+                        39
+                      ],
+                      "TB:0421": [
+                        479,
+                        31
+                      ],
+                      "TB:0425": [
+                        440,
+                        129
+                      ],
+                      "TB:0665": [
+                        371,
+                        19
+                      ],
+                      "TB:0669": [
+                        354,
+                        82
+                      ],
+                      "TB:0667": [
+                        331,
+                        33
+                      ],
+                      "TB:0429": [
+                        329,
+                        38
+                      ],
+                      "TB:0675": [
+                        297,
+                        122
+                      ],
+                      "TB:0673": [
+                        275,
+                        26
+                      ]
+                    },
+                    "board": {},
+                    "crossing": {
+                      "share": 0.592,
+                      "before": "HOVE",
+                      "after": "STHWICK"
+                    },
+                    "after": {
+                      "LA:0005": -58
+                    },
+                    "from": {
+                      "closures": 15,
+                      "days": 30,
+                      "berths": {
+                        "group": 3,
+                        "all": 1
+                      },
+                      "switched": 0,
+                      "more": {
+                        "closures": 87,
+                        "berths": 30
+                      }
+                    }
+                  }
+                },
+                "B": {
+                  "close": {
+                    "berth": "LA:0003",
+                    "offset": 31
+                  },
+                  "lead": 140,
+                  "trains": 0,
+                  "timings": {
+                    "to": "LA:0003",
+                    "berths": {
+                      "LA:T682": [
+                        249,
+                        0
+                      ],
+                      "LA:T677": [
+                        249,
+                        127
+                      ],
+                      "LA:0001": [
+                        123,
+                        123
+                      ],
+                      "LA:T681": [
+                        75,
+                        0
+                      ],
+                      "TB:0373": [
+                        1011,
+                        33
+                      ],
+                      "TB:0353": [
+                        1009,
+                        61
+                      ],
+                      "TB:0377": [
+                        988,
+                        119
+                      ],
+                      "TB:0365": [
+                        986,
+                        24
+                      ],
+                      "TB:0369": [
+                        973,
+                        34
+                      ],
+                      "TB:F661": [
+                        973,
+                        583
+                      ],
+                      "TB:0361": [
+                        956,
+                        31
+                      ],
+                      "TB:0357": [
+                        953,
+                        37
+                      ],
+                      "TB:F663": [
+                        944,
+                        614
+                      ],
+                      "TB:0381": [
+                        914,
+                        41
+                      ],
+                      "TB:1242": [
+                        905,
+                        131
+                      ],
+                      "TB:0385": [
+                        874,
+                        31
+                      ],
+                      "TB:0389": [
+                        844,
+                        128
+                      ],
+                      "TB:F450": [
+                        812,
+                        470
+                      ],
+                      "TB:0420": [
+                        753,
+                        396
+                      ],
+                      "TB:0393": [
+                        743,
+                        43
+                      ],
+                      "TB:0397": [
+                        699,
+                        40
+                      ],
+                      "TB:0401": [
+                        657,
+                        30
+                      ],
+                      "TB:0405": [
+                        647,
+                        41
+                      ],
+                      "TB:0409": [
+                        608,
+                        29
+                      ],
+                      "TB:0413": [
+                        558,
+                        32
+                      ],
+                      "TB:0417": [
+                        521,
+                        39
+                      ],
+                      "TB:0421": [
+                        479,
+                        31
+                      ],
+                      "TB:0425": [
+                        440,
+                        129
+                      ],
+                      "TB:0665": [
+                        371,
+                        19
+                      ],
+                      "TB:0669": [
+                        354,
+                        82
+                      ],
+                      "TB:0667": [
+                        331,
+                        33
+                      ],
+                      "TB:0429": [
+                        329,
+                        38
+                      ],
+                      "TB:0675": [
+                        297,
+                        122
+                      ],
+                      "TB:0673": [
+                        275,
+                        26
+                      ]
+                    },
+                    "board": {},
+                    "crossing": {
+                      "share": 0.592,
+                      "before": "HOVE",
+                      "after": "STHWICK"
+                    },
+                    "after": {
+                      "LA:0005": -58
+                    },
+                    "from": {
+                      "closures": 0,
+                      "days": 30,
+                      "berths": {
+                        "type": 3,
+                        "all": 1
+                      },
+                      "switched": 0,
+                      "more": {
+                        "closures": 0,
+                        "berths": 30
+                      }
+                    }
+                  }
+                }
+              },
+              "est": {
+                "tau": {
+                  "LA:T682": 127,
+                  "LA:T677": 127
+                },
+                "prevT": 127,
+                "reach": {
+                  "LA:T682": {
+                    "LA:0001": 1
+                  },
+                  "LA:T677": {
+                    "LA:0001": 1
+                  },
+                  "LA:0001": {
+                    "LA:0001": 0
+                  },
+                  "LA:0003": {
+                    "LA:0001": 0
+                  },
+                  "LA:0005": {
+                    "LA:0001": 0
+                  },
+                  "LA:0007": {
+                    "LA:0001": 0
+                  },
+                  "LA:0009": {
+                    "LA:0001": 0
+                  },
+                  "LA:0011": {
+                    "LA:0001": 0
+                  },
+                  "LA:0013": {
+                    "LA:0001": 0
+                  }
+                },
+                "toDown": {
+                  "LA:T682": 160,
+                  "LA:T677": 160,
+                  "LA:0001": 33
+                }
+              }
+            },
+            "timings": {
+              "up": {
+                "to": "LA:0007",
+                "berths": {
+                  "LA:T682": [
+                    408,
+                    0
+                  ],
+                  "LA:T677": [
+                    408,
+                    127,
+                    {
+                      "down": 262
+                    }
+                  ],
+                  "LA:0001": [
+                    278,
+                    116,
+                    {
+                      "down": 176
+                    }
+                  ],
+                  "LA:T681": [
+                    195,
+                    0
+                  ],
+                  "LA:0003": [
+                    159,
+                    41,
+                    {
+                      "down": 133
+                    }
+                  ],
+                  "LA:0005": [
+                    118,
+                    118,
+                    {
+                      "down": 96
+                    }
+                  ],
+                  "TB:0353": [
+                    1149,
+                    61
+                  ],
+                  "TB:0369": [
+                    1143,
+                    38
+                  ],
+                  "TB:F661": [
+                    1130,
+                    583
+                  ],
+                  "TB:0365": [
+                    1129,
+                    24
+                  ],
+                  "TB:0377": [
+                    1113,
+                    119
+                  ],
+                  "TB:0373": [
+                    1105,
+                    33
+                  ],
+                  "TB:0361": [
+                    1099,
+                    31
+                  ],
+                  "TB:0357": [
+                    1096,
+                    37
+                  ],
+                  "TB:0381": [
+                    1059,
+                    40
+                  ],
+                  "TB:F663": [
+                    1058,
+                    604
+                  ],
+                  "TB:0385": [
+                    1022,
+                    31
+                  ],
+                  "TB:0389": [
+                    996,
+                    128
+                  ],
+                  "TB:1242": [
+                    987,
+                    131
+                  ],
+                  "TB:F450": [
+                    966,
+                    340
+                  ],
+                  "TB:0393": [
+                    874,
+                    43
+                  ],
+                  "TB:0420": [
+                    851,
+                    396
+                  ],
+                  "TB:0397": [
+                    840,
+                    40
+                  ],
+                  "TB:0401": [
+                    799,
+                    30
+                  ],
+                  "TB:0405": [
+                    768,
+                    40
+                  ],
+                  "TB:0409": [
+                    728,
+                    29
+                  ],
+                  "TB:0413": [
+                    702,
+                    32
+                  ],
+                  "TB:0417": [
+                    672,
+                    39
+                  ],
+                  "TB:0421": [
+                    626,
+                    31
+                  ],
+                  "TB:0425": [
+                    575,
+                    129
+                  ],
+                  "TB:0665": [
+                    528,
+                    19
+                  ],
+                  "TB:0669": [
+                    513,
+                    82
+                  ],
+                  "TB:0667": [
+                    500,
+                    33
+                  ],
+                  "TB:0429": [
+                    468,
+                    38
+                  ],
+                  "TB:0675": [
+                    449,
+                    122
+                  ],
+                  "TB:0673": [
+                    432,
+                    26
+                  ]
+                },
+                "from": {
+                  "closures": 11,
+                  "days": 30,
+                  "berths": {
+                    "group": 5,
+                    "all": 1
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 88,
+                    "berths": 30
+                  }
+                }
+              }
+            }
+          },
+          "passing": {
+            "close": {
+              "berth": "LA:0003",
+              "offset": 31
+            },
+            "lead": 140,
+            "open": {
+              "berth": "LA:0007",
+              "lag": 18,
+              "toolLag": 26
+            },
+            "trains": 0
+          },
+          "stopping": {
+            "close": {
+              "berth": "LA:0003",
+              "offset": 31
+            },
+            "lead": 124,
+            "open": {
+              "berth": "LA:0007",
+              "lag": 18,
+              "toolLag": 26
+            },
+            "trains": 557,
+            "down": {
+              "split": {
+                "atBerth": "LA:0003",
+                "kind": "rules",
+                "title": "Whether it calls at Aldrington",
+                "keptAt": "2026-12-11T21:04:21.532Z",
+                "groups": [
+                  "A",
+                  "B"
+                ],
+                "labels": {
+                  "A": "calls at Aldrington",
+                  "B": "does not"
+                },
+                "conds": {
+                  "A": [
+                    {
+                      "bins": null,
+                      "fact": "calls:ALDTON",
+                      "keys": [
+                        "1"
+                      ]
+                    }
+                  ],
+                  "B": [
+                    {
+                      "bins": null,
+                      "fact": "calls:ALDTON",
+                      "keys": [
+                        "0"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "groups": {
+                "A": {
+                  "close": {
+                    "berth": "LA:0003",
+                    "offset": 28
+                  },
+                  "lead": 125,
+                  "trains": 143,
+                  "timings": {
+                    "to": "LA:0003",
+                    "berths": {
+                      "LA:T677": [
+                        248,
+                        125
+                      ],
+                      "LA:T682": [
+                        247,
+                        0
+                      ],
+                      "LA:0001": [
+                        42,
+                        42
+                      ],
+                      "LA:T681": [
+                        75,
+                        0
+                      ],
+                      "TB:0373": [
+                        1014,
+                        31
+                      ],
+                      "TB:0377": [
+                        1013,
+                        131
+                      ],
+                      "TB:0353": [
+                        1009,
+                        61
+                      ],
+                      "TB:0369": [
+                        961,
+                        34
+                      ],
+                      "TB:0357": [
+                        953,
+                        37
+                      ],
+                      "TB:0365": [
+                        949,
+                        25
+                      ],
+                      "TB:0361": [
+                        945,
+                        31
+                      ],
+                      "TB:F663": [
+                        918,
+                        569
+                      ],
+                      "TB:0381": [
+                        917,
+                        40
+                      ],
+                      "TB:F661": [
+                        912,
+                        515
+                      ],
+                      "TB:1242": [
+                        905,
+                        131
+                      ],
+                      "TB:0385": [
+                        878,
+                        31
+                      ],
+                      "TB:0389": [
+                        847,
+                        135
+                      ],
+                      "TB:F450": [
+                        812,
+                        470
+                      ],
+                      "TB:0420": [
+                        753,
+                        396
+                      ],
+                      "TB:0393": [
+                        714,
+                        44
+                      ],
+                      "TB:0397": [
+                        670,
+                        40
+                      ],
+                      "TB:0401": [
+                        631,
+                        30
+                      ],
+                      "TB:0405": [
+                        600,
+                        40
+                      ],
+                      "TB:0409": [
+                        560,
+                        28
+                      ],
+                      "TB:0413": [
+                        531,
+                        31
+                      ],
+                      "TB:0417": [
+                        500,
+                        38
+                      ],
+                      "TB:0421": [
+                        458,
+                        29
+                      ],
+                      "TB:0425": [
+                        428,
+                        126
+                      ],
+                      "TB:0667": [
+                        406,
+                        34
+                      ],
+                      "TB:0665": [
+                        387,
+                        18
+                      ],
+                      "TB:0669": [
+                        366,
+                        82
+                      ],
+                      "TB:0429": [
+                        329,
+                        38
+                      ],
+                      "TB:0675": [
+                        298,
+                        117
+                      ],
+                      "TB:0673": [
+                        283,
+                        27
+                      ]
+                    },
+                    "board": {},
+                    "crossing": {
+                      "share": 0.637,
+                      "before": "ALDTON",
+                      "after": "FSHRSGT"
+                    },
+                    "after": {
+                      "LA:0005": 18
+                    },
+                    "from": {
+                      "closures": 143,
+                      "days": 30,
+                      "berths": {
+                        "group": 3,
+                        "all": 1
+                      },
+                      "switched": 0,
+                      "more": {
+                        "closures": 418,
+                        "berths": 30
+                      }
+                    }
+                  },
+                  "timedAs": {
+                    "group": "B",
+                    "berths": [
+                      "LA:0001"
+                    ]
+                  }
+                },
+                "B": {
+                  "close": {
+                    "berth": "LA:0003",
+                    "offset": 28
+                  },
+                  "lead": 124,
+                  "trains": 414,
+                  "timings": {
+                    "to": "LA:0003",
+                    "berths": {
+                      "LA:T677": [
+                        170,
+                        127
+                      ],
+                      "LA:T682": [
+                        170,
+                        0
+                      ],
+                      "LA:T681": [
+                        75,
+                        0
+                      ],
+                      "LA:0001": [
+                        42,
+                        42
+                      ],
+                      "TB:0373": [
+                        1014,
+                        31
+                      ],
+                      "TB:0377": [
+                        1013,
+                        131
+                      ],
+                      "TB:0353": [
+                        1009,
+                        61
+                      ],
+                      "TB:0369": [
+                        961,
+                        34
+                      ],
+                      "TB:0357": [
+                        953,
+                        37
+                      ],
+                      "TB:F663": [
+                        952,
+                        679
+                      ],
+                      "TB:0365": [
+                        949,
+                        25
+                      ],
+                      "TB:0361": [
+                        945,
+                        31
+                      ],
+                      "TB:F661": [
+                        937,
+                        643
+                      ],
+                      "TB:0381": [
+                        917,
+                        40
+                      ],
+                      "TB:1242": [
+                        905,
+                        131
+                      ],
+                      "TB:0385": [
+                        878,
+                        31
+                      ],
+                      "TB:0389": [
+                        847,
+                        135
+                      ],
+                      "TB:0420": [
+                        753,
+                        396
+                      ],
+                      "TB:0393": [
+                        714,
+                        44
+                      ],
+                      "TB:0397": [
+                        670,
+                        40
+                      ],
+                      "TB:F450": [
+                        634,
+                        340
+                      ],
+                      "TB:0401": [
+                        631,
+                        30
+                      ],
+                      "TB:0405": [
+                        600,
+                        40
+                      ],
+                      "TB:0409": [
+                        560,
+                        28
+                      ],
+                      "TB:0413": [
+                        531,
+                        31
+                      ],
+                      "TB:0417": [
+                        500,
+                        38
+                      ],
+                      "TB:0421": [
+                        458,
+                        29
+                      ],
+                      "TB:0425": [
+                        428,
+                        126
+                      ],
+                      "TB:0429": [
+                        329,
+                        38
+                      ],
+                      "TB:0667": [
+                        311,
+                        33
+                      ],
+                      "TB:0675": [
+                        298,
+                        117
+                      ],
+                      "TB:0665": [
+                        295,
+                        18
+                      ],
+                      "TB:0669": [
+                        276,
+                        81
+                      ],
+                      "TB:0673": [
+                        195,
+                        26
+                      ]
+                    },
+                    "board": {},
+                    "crossing": {
+                      "share": 0.567,
+                      "before": "HOVE",
+                      "after": "STHWICK"
+                    },
+                    "after": {
+                      "LA:0005": 27
+                    },
+                    "from": {
+                      "closures": 414,
+                      "days": 30,
+                      "berths": {
+                        "group": 3,
+                        "all": 1
+                      },
+                      "switched": 0,
+                      "more": {
+                        "closures": 1184,
+                        "berths": 30
+                      }
+                    }
+                  }
+                }
+              },
+              "est": {
+                "tau": {
+                  "LA:T682": 176,
+                  "LA:T677": 177,
+                  "LA:0001": 43
+                },
+                "prevT": 43,
+                "reach": {},
+                "toDown": {
+                  "LA:T682": 194,
+                  "LA:T677": 194,
+                  "LA:0001": 63,
+                  "LA:0003": 32,
+                  "LA:0005": 18
+                }
+              }
+            },
+            "up": {
+              "split": {
+                "atBerth": "LA:0003",
+                "kind": "rules",
+                "title": "Whether it calls at Aldrington",
+                "keptAt": "2026-12-11T21:04:21.532Z",
+                "groups": [
+                  "A",
+                  "B"
+                ],
+                "labels": {
+                  "A": "calls at Aldrington",
+                  "B": "does not"
+                },
+                "conds": {
+                  "A": [
+                    {
+                      "bins": null,
+                      "fact": "calls:ALDTON",
+                      "keys": [
+                        "1"
+                      ]
+                    }
+                  ],
+                  "B": [
+                    {
+                      "bins": null,
+                      "fact": "calls:ALDTON",
+                      "keys": [
+                        "0"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "groups": {
+                "A": {
+                  "open": {
+                    "berth": "LA:0007",
+                    "lag": 18,
+                    "toolLag": 26
+                  },
+                  "trains": 118,
+                  "timings": {
+                    "to": "LA:0007",
+                    "berths": {
+                      "LA:T677": [
+                        408,
+                        125,
+                        {
+                          "down": 263
+                        }
+                      ],
+                      "LA:T682": [
+                        406,
+                        0
+                      ],
+                      "LA:0001": [
+                        284,
+                        124,
+                        {
+                          "down": 218
+                        }
+                      ],
+                      "LA:T681": [
+                        195,
+                        0
+                      ],
+                      "LA:0003": [
+                        160,
+                        41,
+                        {
+                          "down": 136
+                        }
+                      ],
+                      "LA:0005": [
+                        118,
+                        118,
+                        {
+                          "down": 92
+                        }
+                      ],
+                      "TB:0353": [
+                        1157,
+                        61
+                      ],
+                      "TB:0377": [
+                        1155,
+                        131
+                      ],
+                      "TB:0373": [
+                        1149,
+                        31
+                      ],
+                      "TB:0369": [
+                        1108,
+                        34
+                      ],
+                      "TB:0357": [
+                        1098,
+                        37
+                      ],
+                      "TB:0361": [
+                        1094,
+                        31
+                      ],
+                      "TB:0365": [
+                        1090,
+                        25
+                      ],
+                      "TB:F661": [
+                        1075,
+                        499
+                      ],
+                      "TB:F663": [
+                        1073,
+                        569
+                      ],
+                      "TB:0381": [
+                        1072,
+                        40
+                      ],
+                      "TB:0385": [
+                        1032,
+                        31
+                      ],
+                      "TB:0389": [
+                        1001,
+                        135
+                      ],
+                      "TB:1242": [
+                        987,
+                        131
+                      ],
+                      "TB:F450": [
+                        966,
+                        340
+                      ],
+                      "TB:0393": [
+                        867,
+                        44
+                      ],
+                      "TB:0420": [
+                        851,
+                        396
+                      ],
+                      "TB:0397": [
+                        824,
+                        40
+                      ],
+                      "TB:0401": [
+                        784,
+                        30
+                      ],
+                      "TB:0405": [
+                        755,
+                        40
+                      ],
+                      "TB:0409": [
+                        715,
+                        28
+                      ],
+                      "TB:0413": [
+                        686,
+                        31
+                      ],
+                      "TB:0417": [
+                        655,
+                        38
+                      ],
+                      "TB:0421": [
+                        615,
+                        29
+                      ],
+                      "TB:0425": [
+                        583,
+                        126
+                      ],
+                      "TB:0667": [
+                        565,
+                        34
+                      ],
+                      "TB:0665": [
+                        545,
+                        18
+                      ],
+                      "TB:0669": [
+                        527,
+                        82
+                      ],
+                      "TB:0429": [
+                        468,
+                        38
+                      ],
+                      "TB:0675": [
+                        450,
+                        117
+                      ],
+                      "TB:0673": [
+                        446,
+                        27
+                      ]
+                    },
+                    "from": {
+                      "closures": 118,
+                      "days": 30,
+                      "berths": {
+                        "group": 5,
+                        "all": 1
+                      },
+                      "switched": 0,
+                      "more": {
+                        "closures": 418,
+                        "berths": 30
+                      }
+                    }
+                  }
+                },
+                "B": {
+                  "open": {
+                    "berth": "LA:0007",
+                    "lag": 18,
+                    "toolLag": 26
+                  },
+                  "trains": 467,
+                  "timings": {
+                    "to": "LA:0007",
+                    "berths": {
+                      "LA:T677": [
+                        324,
+                        128,
+                        {
+                          "down": 259
+                        }
+                      ],
+                      "LA:T682": [
+                        324,
+                        0
+                      ],
+                      "LA:T681": [
+                        195,
+                        0
+                      ],
+                      "LA:0001": [
+                        192,
+                        42,
+                        {
+                          "down": 172
+                        }
+                      ],
+                      "LA:0003": [
+                        149,
+                        34,
+                        {
+                          "down": 133
+                        }
+                      ],
+                      "LA:0005": [
+                        114,
+                        114,
+                        {
+                          "down": 97
+                        }
+                      ],
+                      "TB:0353": [
+                        1157,
+                        61
+                      ],
+                      "TB:0377": [
+                        1155,
+                        131
+                      ],
+                      "TB:0373": [
+                        1149,
+                        31
+                      ],
+                      "TB:0369": [
+                        1108,
+                        34
+                      ],
+                      "TB:0357": [
+                        1098,
+                        37
+                      ],
+                      "TB:F661": [
+                        1096,
+                        642
+                      ],
+                      "TB:0361": [
+                        1094,
+                        31
+                      ],
+                      "TB:F663": [
+                        1094,
+                        668
+                      ],
+                      "TB:0365": [
+                        1090,
+                        25
+                      ],
+                      "TB:0381": [
+                        1072,
+                        40
+                      ],
+                      "TB:0385": [
+                        1032,
+                        31
+                      ],
+                      "TB:0389": [
+                        1001,
+                        135
+                      ],
+                      "TB:1242": [
+                        987,
+                        131
+                      ],
+                      "TB:0393": [
+                        867,
+                        44
+                      ],
+                      "TB:0420": [
+                        851,
+                        396
+                      ],
+                      "TB:0397": [
+                        824,
+                        40
+                      ],
+                      "TB:0401": [
+                        784,
+                        30
+                      ],
+                      "TB:F450": [
+                        780,
+                        317
+                      ],
+                      "TB:0405": [
+                        755,
+                        40
+                      ],
+                      "TB:0409": [
+                        715,
+                        28
+                      ],
+                      "TB:0413": [
+                        686,
+                        31
+                      ],
+                      "TB:0417": [
+                        655,
+                        38
+                      ],
+                      "TB:0421": [
+                        615,
+                        29
+                      ],
+                      "TB:0425": [
+                        583,
+                        126
+                      ],
+                      "TB:0667": [
+                        468,
+                        33
+                      ],
+                      "TB:0429": [
+                        468,
+                        38
+                      ],
+                      "TB:0665": [
+                        451,
+                        18
+                      ],
+                      "TB:0675": [
+                        449,
+                        117
+                      ],
+                      "TB:0669": [
+                        433,
+                        81
+                      ],
+                      "TB:0673": [
+                        351,
+                        26
+                      ]
+                    },
+                    "from": {
+                      "closures": 467,
+                      "days": 30,
+                      "berths": {
+                        "group": 5,
+                        "all": 1
+                      },
+                      "switched": 0,
+                      "more": {
+                        "closures": 1186,
+                        "berths": 30
+                      }
+                    }
+                  }
+                }
+              },
+              "est": {
+                "tau": {
+                  "LA:T682": 175,
+                  "LA:T677": 175,
+                  "LA:0001": 43,
+                  "LA:T681": 70
+                },
+                "prevT": 43,
+                "reach": {},
+                "toDown": {
+                  "LA:T682": 182,
+                  "LA:T677": 182,
+                  "LA:0001": 62,
+                  "LA:0003": 31,
+                  "LA:0005": 18,
+                  "LA:T681": 50
+                }
+              }
+            }
+          },
+          "test": {
+            "close": {
+              "berth": "LA:0003",
+              "offset": 31
+            },
+            "lead": 140,
+            "open": {
+              "berth": "LA:0007",
+              "lag": 18,
+              "toolLag": 26
+            },
+            "trains": 6,
+            "timings": {
+              "down": {
+                "to": "LA:0003",
+                "berths": {
+                  "LA:T682": [
+                    176,
+                    0
+                  ],
+                  "LA:T677": [
+                    176,
+                    126
+                  ],
+                  "LA:T681": [
+                    75,
+                    0
+                  ],
+                  "LA:0001": [
+                    44,
+                    44
+                  ],
+                  "TB:0373": [
+                    1014,
+                    31
+                  ],
+                  "TB:0377": [
+                    1012,
+                    130
+                  ],
+                  "TB:0353": [
+                    1009,
+                    61
+                  ],
+                  "TB:0365": [
+                    986,
+                    24
+                  ],
+                  "TB:0369": [
+                    973,
+                    34
+                  ],
+                  "TB:0361": [
+                    956,
+                    31
+                  ],
+                  "TB:0357": [
+                    953,
+                    37
+                  ],
+                  "TB:F663": [
+                    944,
+                    614
+                  ],
+                  "TB:F661": [
+                    933,
+                    607
+                  ],
+                  "TB:0381": [
+                    917,
+                    40
+                  ],
+                  "TB:1242": [
+                    905,
+                    131
+                  ],
+                  "TB:0385": [
+                    878,
+                    31
+                  ],
+                  "TB:0389": [
+                    848,
+                    134
+                  ],
+                  "TB:F450": [
+                    812,
+                    470
+                  ],
+                  "TB:0420": [
+                    753,
+                    396
+                  ],
+                  "TB:0393": [
+                    716,
+                    44
+                  ],
+                  "TB:0397": [
+                    672,
+                    40
+                  ],
+                  "TB:0401": [
+                    632,
+                    30
+                  ],
+                  "TB:0405": [
+                    603,
+                    40
+                  ],
+                  "TB:0409": [
+                    563,
+                    28
+                  ],
+                  "TB:0413": [
+                    534,
+                    31
+                  ],
+                  "TB:0417": [
+                    502,
+                    38
+                  ],
+                  "TB:0421": [
+                    461,
+                    29
+                  ],
+                  "TB:0425": [
+                    430,
+                    126
+                  ],
+                  "TB:0667": [
+                    331,
+                    33
+                  ],
+                  "TB:0429": [
+                    329,
+                    38
+                  ],
+                  "TB:0665": [
+                    313,
+                    18
+                  ],
+                  "TB:0675": [
+                    297,
+                    119
+                  ],
+                  "TB:0669": [
+                    297,
+                    81
+                  ],
+                  "TB:0673": [
+                    213,
+                    26
+                  ]
+                },
+                "board": {},
+                "crossing": {
+                  "share": 0.592,
+                  "before": "HOVE",
+                  "after": "STHWICK"
+                },
+                "after": {
+                  "LA:0005": 23
+                },
+                "from": {
+                  "closures": 6,
+                  "days": 30,
+                  "berths": {
+                    "all": 4
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 8,
+                    "berths": 30
+                  }
+                }
+              },
+              "up": {
+                "to": "LA:0007",
+                "berths": {
+                  "LA:T682": [
+                    332,
+                    0
+                  ],
+                  "LA:T677": [
+                    332,
+                    127,
+                    {
+                      "down": 262
+                    }
+                  ],
+                  "LA:0001": [
+                    198,
+                    43,
+                    {
+                      "down": 176
+                    }
+                  ],
+                  "LA:T681": [
+                    195,
+                    0
+                  ],
+                  "LA:0003": [
+                    151,
+                    35,
+                    {
+                      "down": 133
+                    }
+                  ],
+                  "LA:0005": [
+                    114,
+                    114,
+                    {
+                      "down": 96
+                    }
+                  ],
+                  "TB:0377": [
+                    1154,
+                    130
+                  ],
+                  "TB:0353": [
+                    1149,
+                    61
+                  ],
+                  "TB:0373": [
+                    1146,
+                    31
+                  ],
+                  "TB:0365": [
+                    1129,
+                    24
+                  ],
+                  "TB:0369": [
+                    1117,
+                    34
+                  ],
+                  "TB:F661": [
+                    1101,
+                    610
+                  ],
+                  "TB:0361": [
+                    1099,
+                    31
+                  ],
+                  "TB:0357": [
+                    1096,
+                    37
+                  ],
+                  "TB:0381": [
+                    1072,
+                    40
+                  ],
+                  "TB:F663": [
+                    1058,
+                    604
+                  ],
+                  "TB:0385": [
+                    1032,
+                    31
+                  ],
+                  "TB:0389": [
+                    1001,
+                    134
+                  ],
+                  "TB:1242": [
+                    987,
+                    131
+                  ],
+                  "TB:F450": [
+                    966,
+                    340
+                  ],
+                  "TB:0393": [
+                    868,
+                    44
+                  ],
+                  "TB:0420": [
+                    851,
+                    396
+                  ],
+                  "TB:0397": [
+                    825,
+                    40
+                  ],
+                  "TB:0401": [
+                    787,
+                    30
+                  ],
+                  "TB:0405": [
+                    757,
+                    40
+                  ],
+                  "TB:0409": [
+                    718,
+                    28
+                  ],
+                  "TB:0413": [
+                    689,
+                    31
+                  ],
+                  "TB:0417": [
+                    656,
+                    38
+                  ],
+                  "TB:0421": [
+                    617,
+                    29
+                  ],
+                  "TB:0425": [
+                    584,
+                    126
+                  ],
+                  "TB:0667": [
+                    500,
+                    33
+                  ],
+                  "TB:0665": [
+                    477,
+                    18
+                  ],
+                  "TB:0429": [
+                    468,
+                    38
+                  ],
+                  "TB:0669": [
+                    463,
+                    81
+                  ],
+                  "TB:0675": [
+                    448,
+                    119
+                  ],
+                  "TB:0673": [
+                    380,
+                    26
+                  ]
+                },
+                "from": {
+                  "closures": 6,
+                  "days": 30,
+                  "berths": {
+                    "all": 6
+                  },
+                  "switched": 0,
+                  "more": {
+                    "closures": 8,
+                    "berths": 30
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }

@@ -16,7 +16,7 @@ const quiet = fn => { const w = console.warn, l = console.log; console.warn = co
 
 const { BerthFirstEngine } = quiet(() => require('../src/berth-first/engine'));
 const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
-const def = JSON.parse(fs.readFileSync(path.join(cfgDir, 'portslade.json'), 'utf8'));
+const def = require('./portslade-classic')();
 const routes = JSON.parse(fs.readFileSync(path.join(cfgDir, 'portslade.routes.json'), 'utf8'));
 
 let pass = 0, fail = 0;

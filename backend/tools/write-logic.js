@@ -6,6 +6,7 @@
  * script is the only way a definition gets them, the same for every crossing.
  *
  * usage: node tools/write-logic.js <settings.json> <data.json> <ctx.json> --def <definition.json> --out <file>
+ *          [--berths DATA2 --berths-ctx CTX2]   see `--berths` below
  *          [--holidays FILE]   GOV.UK bank-holidays.json (England and Wales): the day-type fact's holidays
  *
  *   settings.json  the tool's saved settings (db settings/<crossing>, version 4 or later: berths by id)
@@ -47,6 +48,13 @@
  *   timings.from    what they were measured on: the group's closures in the window, how many berths came from where,
  *                    how many the check switched to the type's
  * A split's groups carry their own; a type without a split carries its own under the type (`timings.down` / `.up`).
+ * A group's saved setting may say `timedAs: { group, berths: [id, ...] }` (Portslade, 22 Dec 2026): from those berths its
+ * trains are timed as that other group's of the same split and trigger. For a station whose stop is made in the berth
+ * before the trigger: the signaller can bring the barrier down while the train still stands there, so its stop is not
+ * waited for (Aldrington: the stopping group's trains take the non-stopping group's timing, and it slides while they stand).
+ * --berths FILE --berths-ctx FILE: berth timings for berths the data file has none for, from a
+ * second data file of the same crossing: the same calculation, on days with no barrier record or with an area the first
+ * file's logs lack. A berth timing is seconds between two berths, so it needs no barrier times.
  * Refuses (exit 1) settings that are not complete and locked, or that name what the data file doesn't have.
  */
 const fs = require('fs');
@@ -185,7 +193,35 @@ function openAtRaise(open, rise) {
   return { ...open, lag: Math.max(0, open.lag - rise.secs), toolLag: open.lag };
 }
 
-function buildBlock({ saved, D: full, CX, holidays }) {
+// Berth timings from a second data file (see the header, --berths), into a set already written: only for berths that set has
+// no timing for. Never what is measured against the barrier (`down`, `after`): that file may hold no barrier times.
+function fillBerths(tm, more) {
+  if (!tm || !more) return 0;
+  let n = 0;
+  for (const [b, [secs, stay, extra]] of Object.entries(more.berths)) {
+    if (b === tm.to || tm.berths[b]) continue;
+    tm.berths[b] = [secs, stay, ...(extra && extra.fact ? [{ fact: extra.fact, yes: extra.yes, no: extra.no }] : [])]; n++;
+  }
+  tm.from.more = { closures: more.from.closures, berths: n };
+  return n;
+}
+
+// A group's `timedAs` (see the header): from those berths, the other group's timings.
+function applyTimedAs(groups, gs, bad) {
+  for (const [g, v] of Object.entries(gs)) {
+    const as = v && v.timedAs; if (!as || !groups[g]) continue;
+    const src = groups[as.group];
+    if (!src || !src.timings || !groups[g].timings) { bad(`group ${g}: timedAs names group ${as.group}, which has no timings`); continue; }
+    if (src.close.berth !== groups[g].close.berth) { bad(`group ${g}: timedAs group ${as.group} has another trigger (${src.close.berth}, not ${groups[g].close.berth})`); continue; }
+    for (const b of as.berths || []) {
+      if (!src.timings.berths[b]) { bad(`group ${g}: timedAs berth ${b} has no timing in group ${as.group}`); continue; }
+      groups[g].timings.berths[b] = src.timings.berths[b].slice();
+    }
+    groups[g].timedAs = { group: as.group, berths: as.berths };
+  }
+}
+
+function buildBlock({ saved, D: full, CX, holidays, more = null }) {
   if (!(saved.version >= 4)) throw new Error(`settings version ${saved.version}: they name positions in one data file (translate them first)`);
   // Fitted up to a date (logic-data --fit-until): everything on the closures before it, as if the file ended there;
   // the later closures only give Darwin's board steps (Yapton ticket 25 part 5). A file without the date: all of it.
@@ -207,6 +243,16 @@ function buildBlock({ saved, D: full, CX, holidays }) {
     holidays: holidays || [],
     dirs: {}
   };
+  if (more) block.written.berths = { from: more.D.generated.from, to: more.D.generated.to, closuresFrom: more.D.generated.closuresFrom, contentSha256: more.D.generated.contentSha256 || null };
+  // The same type's (or group's) timings on the second data file, or null.
+  const moreFor = (k, type, mode, split, set) => {
+    if (!more) return null;
+    const M = more.D, di = M.dirs.findIndex(d => d.key === k), ti = M.types.indexOf(type);
+    if (di < 0 || ti < 0) return null;
+    let inGroup = null;
+    if (split) { const of = membership(M, more.CX, split.sp, closuresOf(M, di, ti, mode, false)); inGroup = (c, ci) => of.get(ci) === split.g; }
+    return timingsFor(M, { di, ti, mode, inGroup, skip: new Set(), set });
+  };
   for (const [k, types] of Object.entries(S)) {
     const di = D.dirs.findIndex(d => d.key === k);
     if (di < 0) { problems.push(`${k}: not a direction in the data file`); continue; }
@@ -227,6 +273,7 @@ function buildBlock({ saved, D: full, CX, holidays }) {
         const sp = n[sk], gs = n[gk];
         if (!sp || !gs) {
           const tm = timingsFor(D, { di, ti, mode, inGroup: null, skip, set: n, full: darwinFull });
+          fillBerths(tm, moreFor(k, type, mode, null, n));
           if (tm) (T.timings || (T.timings = {}))[name] = tm;
           continue;
         }
@@ -242,8 +289,10 @@ function buildBlock({ saved, D: full, CX, holidays }) {
           if (mode === 'close' ? !(glk.close && glk.lead) : !glk.open) problems.push(`${where} ${name}: group ${g} is not locked`);
           groups[g] = mode === 'close' ? { close: v.close, lead: v.lead, trains: sizes[g] || 0 } : { open: openAtRaise(v.open, rise), trains: sizes[g] || 0 };
           const tm = timingsFor(D, { di, ti, mode, inGroup: (c, ci) => of.get(ci) === g, skip, set: v, full: darwinFull });
+          fillBerths(tm, moreFor(k, type, mode, { sp, g }, v));
           if (tm) groups[g].timings = tm;
         }
+        if (mode === 'close') applyTimedAs(groups, gs, msg => problems.push(`${where} ${name}: ${msg}`));
         if (F.berthPos(D, sp.atBerth) == null) problems.push(`${where} ${name}: the split's berth ${sp.atBerth} is not in the data file`);
         T[name] = { split: sp, groups, est: estimatesFor(D, fit, sp) };
       }
@@ -279,7 +328,9 @@ if (require.main === module) {
   const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
   const saved = read(pos[0]), D = read(pos[1]), CX = read(pos[2]);
   if (!CX.toClearMs) { console.error(`${pos[2]}: no toClearMs table (rebuild the data with tools/logic-data.js --ctx)`); process.exit(1); }
-  const { block, problems, notes } = buildBlock({ saved, D, CX, holidays: holidaysFrom(opt.holidays, D.generated.from) });
+  if (opt.berths && !opt['berths-ctx']) { console.error('--berths needs --berths-ctx, the context file of the same build'); process.exit(2); }
+  const more = opt.berths ? { D: read(opt.berths), CX: read(opt['berths-ctx']) } : null;
+  const { block, problems, notes } = buildBlock({ saved, D, CX, holidays: holidaysFrom(opt.holidays, D.generated.from), more });
   for (const n of notes) console.log(`note: ${n}`);
   if (problems.length) { console.error('Not written:\n  ' + problems.join('\n  ')); process.exit(1); }
   const def = read(opt.def);
@@ -289,4 +340,4 @@ if (require.main === module) {
   console.log(`${path.basename(opt.out)}: groups block written (${Object.keys(block.dirs).length} directions, ${n} groups) from settings v${saved.version} saved ${saved.savedAt} and data ${D.generated.contentSha256 || '?'}`);
 }
 
-module.exports = { buildBlock, estimatesFor, sizesFor, holidaysFrom, timingsFor, membership, openAtRaise };
+module.exports = { buildBlock, fillBerths, applyTimedAs, estimatesFor, sizesFor, holidaysFrom, timingsFor, membership, openAtRaise };

@@ -16,6 +16,7 @@ const path = require('path');
 const { isValidArea } = require('./td-paths');
 const { compileLogic } = require('./groups/logic');
 const { sameWayProblem } = require('./same-way');
+const { afterUpProblem } = require('./berth-first/after-up');
 
 const DEFAULT_DIR = path.join(__dirname, '..', 'config', 'crossings');
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
@@ -32,13 +33,8 @@ const ENGINES = ['classic', 'berth-first'];
 // Engines allowed to serve a page. berth-first serves since Yapton's launch (ticket 22): built, replayed against the
 // real barrier (tickets 07, 10) and run end to end through this server. It ran only as a shadow before.
 const SERVABLE_ENGINES = ['classic', 'berth-first'];
-// What a serving berth-first engine cannot do yet, refused at load rather than failing at run time: the departure-board
-// poll (index.js pollAll) asks the serving engine which way a board train goes (timetableDirection, classic only), so a
-// berth-first crossing WITH a board (an `ldb` station) would fail every poll. Yapton has none. Portslade's switch to
-// berth-first (it has one) needs that lookup built and tested first.
-const servingProblems = def => (engineOf(def) === 'berth-first' && def.ldb && def.ldb.station
-  ? [`engine berth-first cannot serve a crossing with a departure board (ldb.station ${def.ldb.station}) yet: the board's direction lookup is the classic engine's`]
-  : []);
+// It serves a crossing with a departure board too since Portslade's switch (22 Dec 2026): the board poll's direction
+// lookup (index.js pollAll, timetableDirection) is answered by either engine.
 const engineOf = def => (def && def.engine) || 'classic';
 const shadowEngineOf = def => (def && def.shadowEngine) || null;
 const usesBerthFirst = def => engineOf(def) === 'berth-first' || shadowEngineOf(def) === 'berth-first';
@@ -48,7 +44,6 @@ function engineProblems(def) {
   if (def.engine !== undefined) {
     if (!ENGINES.includes(def.engine)) problems.push(`engine must be one of ${ENGINES.join('/')}, is ${JSON.stringify(def.engine)}`);
     else if (!SERVABLE_ENGINES.includes(def.engine)) problems.push(`engine ${def.engine} cannot serve a page yet; it can run only as shadowEngine`);
-    else problems.push(...servingProblems(def));
   }
   if (def.shadowEngine !== undefined) {
     if (!ENGINES.includes(def.shadowEngine)) problems.push(`shadowEngine must be one of ${ENGINES.join('/')}, is ${JSON.stringify(def.shadowEngine)}`);
@@ -159,8 +154,19 @@ function definitionProblems(def) {
       if (!isComment(k) && !isSlot(k)) problems.push(`${where}.${k} is not a direction slot (${slots.join(', ')})`);
     }
   }
-  problems.push(...engineProblems(def));
+  problems.push(...engineProblems(def), ...betweenClosuresProblems(def));
   return problems;
+}
+
+// The measured times between closures (berth-first only): the wait after a barrier-up and the shortest closure
+// (timing.afterBarrierUp, berth-first/after-up.js), and how far ahead BARRIERS DOWN stays until the train is seen at its
+// trigger (timing.downGuardSecs). Absent: the engine's own rules. Never a default, never another crossing's.
+function betweenClosuresProblems(def) {
+  const t = (def && def.timing) || {}, g = t.downGuardSecs, out = [afterUpProblem(t.afterBarrierUp)].filter(Boolean);
+  if (g !== undefined && !(Number.isFinite(g) && g >= 0 && g <= 120)) out.push(`timing.downGuardSecs must be seconds, 0-120, is ${JSON.stringify(g)}`);
+  if (t.afterBarrierUp && !Number.isFinite(t.mergeOppositeMaxGapSecs)) out.push('timing.afterBarrierUp needs timing.mergeOppositeMaxGapSecs (which trains share a closure)');
+  if ((g !== undefined || t.afterBarrierUp !== undefined) && !usesBerthFirst(def)) out.push('timing.afterBarrierUp and timing.downGuardSecs are read by the berth-first engine only');
+  return out;
 }
 
 // `source` is the definitions folder (default config/crossings), or — for scripts that still

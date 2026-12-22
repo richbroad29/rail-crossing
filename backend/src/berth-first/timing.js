@@ -46,6 +46,7 @@ const logger = { logState() {}, logHeld() {}, log() {} };
 const NO_FLOOR = Symbol('no floor');
 const { londonMinsToDate, serviceDayStamp } = require('../time-utils');
 const { sameWayProblem, sharesSameWay, joinsPrevious, orderByClose, holdBehindLeader, endBehind, closeOf } = require('../same-way');
+const { waitAfterUp } = require('./after-up');
 
 // Measured berth→berth transits (scripts/derive-transits.js). Purely empirical: no close
 // or open offsets are baked in, so recalibrating an offset or re-anchoring a class needs
@@ -87,6 +88,9 @@ const TD_LOCK_LEAD_MS = 60 * 1000;
 // day, typically hourly. 20 min is the window the 2026-11-06 measurement used (34,031 matches
 // over 179 days). UID matches are not windowed — a UID is unique to the train.
 const TIMETABLE_DIRECTION_WINDOW_MS = 20 * 60 * 1000;
+
+// How long the departure board's last answer can be read as complete (_offBoard); it is polled every 30 s.
+const BOARD_FRESH_MS = 3 * 60 * 1000;
 // Fallback "first TD sighting → crossing" lead if config omits areaEntryLeadSecs.
 // Biased low so projections fire early rather than late (catch-every-closure).
 // These are deliberately ROUGH and intentionally too short: the first sighting is
@@ -1032,6 +1036,8 @@ class CrossingState {
   // Update LDB trains (called every 30s from poller)
   updateLdbTrains(trains) {
     this.ldbTrains = trains;
+    this.ldbAt = Date.now();
+    this.ldbReachesMs = Math.max(-Infinity, ...(trains || []).map(t => new Date(t.bestTime || t.scheduledTime || NaN).getTime()).filter(Number.isFinite));
     this._recompute();
   }
 
@@ -1461,6 +1467,7 @@ class CrossingState {
   // put four of the five map markers in the wrong place.
   _classOf(t) {
     if (t.forceClass) return t.forceClass;
+    if (this._offBoard(t)) return 'fast';
     const rule = (this._tdFor(t.direction) || {}).classRule;
     if (rule === 'approachStop') return this._approachStopClass(t);
     if (t.trainType === 'freight') return 'freight';
@@ -1610,7 +1617,26 @@ class CrossingState {
   // the crossing's own settings, exactly as before groups existed.
   _groupFor(t) {
     if (!this.bf || !this.bf.group || !t || t.bfId == null) return null;
+    if (this._offBoard(t)) return null;
     return this.bf.group(t.bfId);
+  }
+
+  // BERTH-FIRST (Portslade, 22 Dec 2026): a passenger train on the berths that the timetable has calling here and the live
+  // departure board does not list. The board lists every train that will call, so this one runs through: timed as the
+  // crossing's 'fast' class, not as its stopping group. Only while the board can say so: it has answered within
+  // BOARD_FRESH_MS (a failed poll leaves the old list, without the trains that have come onto it since), it is not
+  // empty, and it reaches as far as this train's time (it holds a limited number of rows). Never at a crossing without a board.
+  _offBoard(t) {
+    if (!t || t.bfId == null || t.source !== 'cif' || t.trainType !== 'passenger' || !this.ldbTrains || !this.ldbTrains.length) return false;
+    if (this.ldbAt == null || Date.now() - this.ldbAt > BOARD_FRESH_MS) return false;
+    return !t.bestTime || t.bestTime.getTime() <= this.ldbReachesMs;
+  }
+
+  // Is this train at its trigger berth or past it on the approach chain, by its last known place?
+  _atOrPastAnchor(t, now) {
+    const cfg = this._tdFor(t.direction), chain = (cfg && cfg.approachChain) || [];
+    const i = this._chainIndex(t, CLOSE_STRIKE_TTL_MS, now);
+    return i !== null && i >= chain.indexOf(this._anchorBerthFor(t));
   }
 
   // The past-trigger guard (crossings with groups; Portslade, 11 Dec). A group's close is its trigger strike + offset,
@@ -1853,7 +1879,8 @@ class CrossingState {
       // before it has come UP for the one in front, so floor there too. Not circular — it
       // reads the blocker's open, not the grouping — and max() can only ever defer.
       const blocker = this._trainByHeadcode(ahead.headcode, t);
-      const floor = blocker ? this._openPred(blocker, now).getTime() : 0;
+      // (Where the crossing's own wait between closures is measured, after-up.js applies that instead.)
+      const floor = blocker && !this.timing.afterBarrierUp ? this._openPred(blocker, now).getTime() : 0;
       return { at: new Date(Math.max(info.at.getTime(), now.getTime(), floor)), held: true,
                heldReason: heldReasons(info, 'queued') };
     };
@@ -2246,7 +2273,10 @@ class CrossingState {
       //
       // Holding rather than dropping the period keeps the countdown: the prediction is
       // untouched, so an unsighted train still reaches CLOSING_SOON.
-      if (this._upstreamOfAnchor(t, now) || !this._everSighted(t, now)) {
+      // timing.downGuardSecs (Portslade, 22 Dec 2026): BARRIERS DOWN needs the train seen AT its trigger berth or past it,
+      // and until then is never less than this away: a train further out can still be held, or turn off.
+      const guard = this.timing.downGuardSecs;
+      if (this._upstreamOfAnchor(t, now) || !this._everSighted(t, now) || (guard != null && !this._atOrPastAnchor(t, now))) {
         // TD shows the train still short of its anchor berth, so the anchor strike is
         // genuinely still to come — HOLD the gated close rather than let a drifting
         // bestTime fire CLOSED early. Floored (not just "skip the backstop"): falling
@@ -2264,7 +2294,7 @@ class CrossingState {
         //     predicted close holds at, so the two agree while held).
         // Releases as soon as the train reaches the anchor, or the strike lands and
         // re-anchors properly. No timer: a physical event ends the hold, not a clock.
-        const offsetSecs = anchor && typeof anchor.offsetSecs === 'number' ? anchor.offsetSecs : 0;
+        const offsetSecs = Math.max(anchor && typeof anchor.offsetSecs === 'number' ? anchor.offsetSecs : 0, guard || 0);
         const held = Math.max(
           backstop,
           this._closeTimeInfo(t, now).at.getTime(),
@@ -2566,7 +2596,8 @@ class CrossingState {
 
     orderByClose(this, groups);
     this._coalesceOverlapping(groups, now);
-    holdBehindLeader(this, groups, now, heldReasons);
+    if (this.timing.afterBarrierUp) waitAfterUp(this, groups, now, CLOSE_STRIKE_TTL_MS);
+    else holdBehindLeader(this, groups, now, heldReasons);
 
     // Episode bookkeeping for the held close, plus the log lines that outlive the payload. After the grouping: a train
     // held behind the one ahead of it is held too.

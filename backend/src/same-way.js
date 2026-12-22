@@ -43,7 +43,9 @@ const confirmed = (a, now) => ms(a.confClose) <= ms(now) || (!!a.struck && !a.cl
 const spent = (engine, a, now) => endOf(engine, a, now) <= closeOf(a);
 function confirmedOverlap(engine, a, b, now) {
   const [first, second] = closeOf(a) <= closeOf(b) ? [a, b] : [b, a];
-  return (confirmed(second, now) || spent(engine, first, now) || spent(engine, second, now)) && closeOf(second) <= endOf(engine, first, now);
+  // Where the crossing's wait between closures is measured (timing.afterBarrierUp, berth-first/after-up.js), a trigger strike is no
+  // evidence that the barrier stayed down: the second waits its turn like any other.
+  return ((!engine.timing.afterBarrierUp && confirmed(second, now)) || spent(engine, first, now) || spent(engine, second, now)) && closeOf(second) <= endOf(engine, first, now);
 }
 
 // The base pass: does train `a` share the closure of the same-way train listed before it? gapSecs = its barrier-down less
