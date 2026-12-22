@@ -49,7 +49,13 @@ const { forecastTimes } = require('./forecast');
 const CROSSED_KEEP_MS = 10 * 60e3;     // a train is kept this long after its clear step (barrier-up lags are < 1 min)
 const STALL_DEFAULT_SECS = 300;        // a berth with too few trains for a measured stall threshold
 const HELD_MAX_MS = 10 * 60e3;         // a train past its trigger berth longer than this (and 3x the threshold) is a left-over label
-const SAME_TRAIN_MS = 30 * 60e3;       // _countsDown: two entries of one number this close are one train
+// Two entries of one number, the same way: one train? By their booked times where both have one, else by when they cross.
+const SAME_TRAIN_MS = 30 * 60e3, SAME_BOOKED_MS = 10 * 60e3;
+const sameTrain = (a, b) => {
+  if (!a.headcode || a.headcode !== b.headcode || a.direction !== b.direction) return false;
+  const ms = v => (v ? new Date(v).getTime() : NaN), booked = Math.abs(ms(a.scheduledTime) - ms(b.scheduledTime));
+  return Number.isFinite(booked) ? booked <= SAME_BOOKED_MS : Math.abs(ms(a.bestTime) - ms(b.bestTime)) < SAME_TRAIN_MS;
+};
 const DEADLINE_BUFFER_MS = 2 * 60e3;   // allowance past the latest a forecast train should have appeared
 const BEST_TIME_FLOOR_MS = 30e3;       // as the classic timing: never a crossing time in the past
 const RUN_IDLE_MS = 30 * 60e3;         // a train out of view this long (or gone from the tracker) has ended its run (run records)
@@ -819,7 +825,10 @@ class BerthFirstEngine {
     // train of the same closure that has not crossed is timed on its own, as the next closure (rule 4).
     const B = this.barrier;
     const done = B && B.trusted && B.state === 'up' ? new Set(this.view.filter(v => v.state === 'crossed').map(v => v.id)) : null;
-    const kept = merged.filter(m => m.bfId != null && !(done && done.has(m.bfId)));
+    // One row a train: the board's, where the timetable's entry is linked to the same one (a late train past midnight, whose
+    // board entry has no train id: the timing keeps both). Only a crossing with a board has such pairs.
+    const onBoard = new Set(merged.filter(m => m.bfId != null && m.source === 'ldbsv').map(m => m.bfId));
+    const kept = merged.filter(m => m.bfId != null && !(done && done.has(m.bfId)) && (m.source === 'ldbsv' || !onBoard.has(m.bfId)));
     this._applyRunThrough(kept);
     const have = new Set(kept.map(m => m.bfId));
     const berthRow = (v, best) => ({
@@ -850,8 +859,10 @@ class BerthFirstEngine {
     // The trains the berths don't have under way: forecast rows, or listed with a countdown of their own (_countsDown).
     const due = [];
     this.forecast = [];
-    for (const m of merged) {
-      if (m.bfId != null) continue;
+    const waiting = merged.filter(m => m.bfId == null), board = waiting.filter(m => m.source === 'ldbsv');
+    for (const m of waiting) {
+      // the timetable's copy of a train the board has, or the board's copy of one under way (as above, not linked)
+      if ((m.source === 'ldbsv' ? kept : kept.concat(board)).some(o => (o.source === 'ldbsv') !== (m.source === 'ldbsv') && sameTrain(o, m))) continue;
       const f = this._forecastRow(m, now);
       if (f && this._countsDown(m, f, kept, now)) due.push(m); else if (f) this.forecast.push(f);
     }
@@ -918,7 +929,7 @@ class BerthFirstEngine {
     if (until == null || f.state !== 'forecast') return false;
     const at = new Date(m.bestTime).getTime();
     if (at - now.getTime() < until * 1000) return false;
-    if (kept.some(k => k.headcode && k.headcode === m.headcode && k.direction === m.direction && Math.abs(new Date(k.bestTime).getTime() - at) < SAME_TRAIN_MS)) return false;
+    if (kept.some(k => sameTrain(k, m) || (k.headcode === m.headcode && k.direction === m.direction && Math.abs(new Date(k.bestTime).getTime() - at) < SAME_TRAIN_MS))) return false;
     Object.defineProperty(m, 'unseen', { value: true, enumerable: false });
     return true;
   }

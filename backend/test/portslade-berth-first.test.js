@@ -168,6 +168,13 @@ console.log('7. A booked train not under way yet');
   const m = { headcode: '1N43', direction: 'east', bestTime: new RealDate(at('17:28:24')) }, now = new RealDate(at('17:15:00'));
   check('its number is under way this way at about its time (the other day\'s entry): not listed twice', [[at('17:30:00'), 'east'], [at('18:30:00'), 'east'], [at('17:30:00'), 'west']].map(([t, d]) =>
     x.e._countsDown({ ...m }, { state: 'forecast' }, [{ headcode: '1N43', direction: d, bestTime: new RealDate(t) }], now)), [false, true, true]);
+  // a late train past midnight: its board entry has no train id, so the timing keeps the timetable's entry beside it (1H96, 2S95, 6 Dec)
+  const late = { ...boardRow('1N43', null, '17:28:00'), bestTime: new RealDate(at('17:50:00')).toISOString() };
+  const count = x => { const a = x.e.getApiState(6); return [a.upcomingClosures.flatMap(c => c.trains).filter(t => t.headcode === '1N43').map(t => t.source), a.berthFirst.forecast.filter(f => f.headcode === '1N43').length]; };
+  x = with_({ east: 300 }, '17:16:00'); NOW = at('17:17:00'); quiet(() => x.e.updateLdbTrains([late])); x.move('17:17:10');
+  check('22 min late on the board, not moving yet: listed once, the board\'s', count(x), [['ldbsv'], 0]);
+  x.step('0020', '0018', '17:36:13'); quiet(() => x.e.updateLdbTrains([late])); x.move('17:36:20');
+  check('...and once when it is moving', count(x), [['ldbsv'], 0]);
   const bad = u => { const d = JSON.parse(JSON.stringify(def)); d.timing.countUnseen = u; return defs.betweenClosuresProblems(d).length; };
   check('the setting is seconds per direction', [bad({ east: 312, west: 300 }), bad({ up: 300 }), bad({ east: 5 }), bad(300)], [0, 1, 1, 1]);
 }
