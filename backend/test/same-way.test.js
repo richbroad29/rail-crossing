@@ -50,10 +50,10 @@ for (const name of Object.keys(ENGINES)) {
   const two = [train('1A01', 'east', 600), train('1A02', 'east', 690)];     // closes 510 and 600, first up 630
   console.log('A. The second predicted down before the first is up');
   check('never: two closures, the second from the first\'s barrier-up, held behind it; its gated close untouched', show(periods(name, 'never', two, 0)),
-    [['1A01', 510, 510, 630, false, null], ['1A02', 600, 630, 720, true, 'queued']]);
+    [['1A01', 510, 510, 630, false, null], ['1A02', 600, 630, 750, true, 'queued']]);
   check('overlap: one closure', show(periods(name, 'overlap', two, 0)), [['1A01+1A02', 510, 510, 720, false, null]]);
   const three = [...two, train('1A03', 'east', 750)];                       // closes 660, second up 720
-  check('never: each of three waits for the one ahead of it', show(periods(name, 'never', three, 0)).map(x => [x[0], x[2], x[4]]), [['1A01', 510, false], ['1A02', 630, true], ['1A03', 720, true]]);
+  check('never: each of three waits for the one ahead of it', show(periods(name, 'never', three, 0)).map(x => [x[0], x[2], x[4]]), [['1A01', 510, false], ['1A02', 630, true], ['1A03', 750, true]]);
 
   console.log('B. The second\'s close confirmed inside the first\'s closure');
   check('its gated close has come: one closure, down', [show(periods(name, 'never', two, 605)).map(x => x[0]), periods(name, 'never', two, 605).down], [['1A01+1A02'], true]);
@@ -78,7 +78,7 @@ for (const name of Object.keys(ENGINES)) {
       e._closeTimeInfo = (t, now) => (t._close ? { at: new Date(s(t._close)), held: false } : real(t, now));
       e._openPred = t => new Date(t.bestTime.getTime() + 150e3 * (t._close === 700 ? 2 : 0) + 30e3);
       return e._computeClosures([mk('1H23', 600, 700), mk('2Y21', 690, 580)], new Date(s(0))); }).map(p => [p.trains.map(t => t.headcode).join('+'), off(p.predictedStart), off(p.end), p.closePending]);
-    check('2Y21 first at its own time; 1H23 behind it from its barrier-up', run('never'), [['2Y21', 580, 720, false], ['1H23', 720, 930, true]]);
+    check('2Y21 first at its own time; 1H23 behind it from its barrier-up', run('never'), [['2Y21', 580, 720, false], ['1H23', 720, 950, true]]);
   }
 
   console.log('H. A train with no closure of its own left');
@@ -91,6 +91,20 @@ for (const name of Object.keys(ENGINES)) {
     check('one closure, as under "overlap"', [run('never'), run('overlap')], [[['1H13+6O40', 600, 760]], [['1H13+6O40', 600, 760]]]);
   }
 
+  console.log('I. The second closure keeps its length');
+  { // 2Y10 closes 600, up 775; 1B04's own closure is 650-768. Held to 775 it must open after it closes: 118 s later, as its own would
+    // (Yapton 19 Dec 07:08:18 listed it 07:30:40-07:30:33). A third behind it waits for that barrier-up.
+    const mk = (hc, best, close, up) => { const t = train(hc, 'east', best); t._close = close; t._up = up; return t; };
+    const run = (share, ts, now = 0) => quiet(() => { const e = new ENGINES[name]('t', cfg(share));
+      e._closeTimeInfo = t => ({ at: new Date(s(t._close)), held: false }); e._openPred = t => new Date(s(t._up));
+      return e._computeClosures(ts, new Date(s(now))); }).map(p => [p.trains.map(t => t.headcode).join('+'), off(p.predictedStart), off(p.end)]);
+    const two = () => [mk('2Y10', 700, 600, 775), mk('1B04', 705, 650, 768)];
+    check('1B04: 775-893', run('never', two()), [['2Y10', 600, 775], ['1B04', 775, 893]]);
+    check('a third, own closure 800-900, behind both', run('never', [...two(), mk('1C06', 850, 800, 900)]), [['2Y10', 600, 775], ['1B04', 775, 893], ['1C06', 893, 993]]);
+    const west = train('1W01', 'west', 700); west._close = 580; west._up = 760;   // a closure already down: its open is left alone
+    check('sharing a closure that is down now: its barrier-up unmoved', run('never', [...two(), west], 590).map(p => p[2]), run('overlap', [...two(), west], 590).map(p => p[2]));
+  }
+
   console.log('E. BARRIERS DOWN');
   let seed = 11, n = 0, gained = 0, uncovered = 0, between = 0, split = 0, inverted = 0, disordered = 0; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
   for (let k = 0; k < 4000; k++) {
@@ -101,7 +115,7 @@ for (const name of Object.keys(ENGINES)) {
     n++; if (a.ps.length !== b.ps.length) split++;
     if (a.down && !b.down) gained++;
     if (b.down && !a.down) { between++; if (ts.some(t => periods(name, 'overlap', [t], now, o).down)) uncovered++; }
-    if (a.ps.some(p => p.closePendingReason === 'queued' && p.predictedStart > p.end)) inverted++;
+    if (a.ps.some(p => p.closePendingReason === 'queued' && p.predictedStart >= p.end)) inverted++;
     if (a.ps.some((p, i) => a.ps.slice(0, i).some(q => q.trains.length === 1 && p.trains.length === 1 && q.trains[0].direction === p.trains[0].direction && q.predictedStart > p.predictedStart))) disordered++;
   }
   check(`${n} random moments: never DOWN alone, never missing a train's own closure (the setting acted: ${split > 200}, ${between} between two trains); same-way closures in the order they close`, [gained, uncovered, split > 200, between > 0, disordered], [0, 0, true, true, 0]);

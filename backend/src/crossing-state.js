@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const logger = require('./logger');
 const { londonMinsToDate, serviceDayStamp } = require('./time-utils');
-const { sameWayProblem, sharesSameWay, joinsPrevious, orderByClose, holdBehindLeader, closeOf } = require('./same-way');
+const { sameWayProblem, sharesSameWay, joinsPrevious, orderByClose, holdBehindLeader, endBehind, closeOf } = require('./same-way');
 
 // Measured berth→berth transits (scripts/derive-transits.js). Purely empirical: no close
 // or open offsets are baked in, so recalibrating an offset or re-anchoring a class needs
@@ -2326,7 +2326,7 @@ class CrossingState {
       // closePending: the close that gates this period is a HELD lower bound, not a
       // prediction — the client renders it as held rather than counting it down.
       const closer = g.reduce((m, a) => (a.predClose < m.predClose ? a : m), g[0]);
-      const period = this._makePeriod(confStart, endInfo.at, groupTrains, predStart, driver.struck,
+      const period = this._makePeriod(confStart, endBehind(g, endInfo.at), groupTrains, predStart, driver.struck,
         { closePending: !!closer.closeHeld, holdingOpen: endInfo.holdingOpen,
           ...(closer.closeBehind ? { closeBehind: true, ...(closer.behindSlides ? { closeMin: true } : {}) } : {}),
           closePendingReason: closer.heldReason,

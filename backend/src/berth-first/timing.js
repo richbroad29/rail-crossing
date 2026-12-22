@@ -45,7 +45,7 @@ const logger = { logState() {}, logHeld() {}, log() {} };
 // A group's close: its own offset, no guard and no floor at the strike (Yapton ticket 07; _closeTimeInfo anchored()).
 const NO_FLOOR = Symbol('no floor');
 const { londonMinsToDate, serviceDayStamp } = require('../time-utils');
-const { sameWayProblem, sharesSameWay, joinsPrevious, orderByClose, holdBehindLeader, closeOf } = require('../same-way');
+const { sameWayProblem, sharesSameWay, joinsPrevious, orderByClose, holdBehindLeader, endBehind, closeOf } = require('../same-way');
 
 // Measured berth→berth transits (scripts/derive-transits.js). Purely empirical: no close
 // or open offsets are baked in, so recalibrating an offset or re-anchoring a class needs
@@ -2594,7 +2594,7 @@ class CrossingState {
       const startMin = !!starter && starter.confCloseMin;
       const closeMin = closer.closeBehind ? closer.behindSlides : !closer.closeHeld && !closer.struck && closer.closeMin;
       const openMin = !endInfo.holdingOpen && !!ender && ender.openMin && endInfo.at.getTime() === maxOpenPred.getTime();
-      const period = this._makePeriod(confStart, endInfo.at, groupTrains, predStart, driver.struck,
+      const period = this._makePeriod(confStart, endBehind(g, endInfo.at), groupTrains, predStart, driver.struck,
         { closePending: !!closer.closeHeld, holdingOpen: endInfo.holdingOpen,
           ...(startMin ? { startMin: true } : {}), ...(closeMin ? { closeMin: true } : {}), ...(openMin ? { openMin: true } : {}),
           ...(closer.closeBehind ? { closeBehind: true } : {}),
