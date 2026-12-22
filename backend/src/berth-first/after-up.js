@@ -9,6 +9,9 @@
 //                 Not after a train the other way that the sharing rule would have joined (within mergeOppositeMaxGapSecs):
 //                 that barrier-up never happens.
 //   shortestSecs  a closure's barrier-up is shown no sooner than this after its own barrier-down.
+// The closures were put together before any of this moved. So a train the other way that the sharing rule joins to a closure
+// this has moved or lengthened is put in it (it was listed inside it as a closure of its own), and the list is left in the
+// order the closures come: the page counts down to the first (replays 1-16 Nov 2026: not the soonest for 6.7 min a day).
 // Trains going the same way can't pass each other: one behind is never shown clearing the crossing before the one in front.
 // A train that has crossed keeps the time it crossed: nothing here moves a fact.
 //
@@ -27,6 +30,8 @@ function placeOf(timing, a, now, ttlMs) {
   if (i !== null) return i;
   return a.train.bfId != null ? -1 - Math.max(0, (a.train.bestTime.getTime() - now.getTime()) / 1000) / 1e5 : null;
 }
+
+const first = (g, k) => Math.min(...g.map(a => a[k].getTime())), startOf = o => first(o.g, 'predClose');
 
 function waitAfterUp(timing, groups, now, ttlMs) {
   const t0 = now.getTime(), waitMs = timing.timing.afterBarrierUp.waitSecs * 1000, shortestMs = timing.timing.afterBarrierUp.shortestSecs * 1000;
@@ -61,7 +66,10 @@ function waitAfterUp(timing, groups, now, ttlMs) {
       let at = own, by = null;
       for (const u of ups) {
         if (u.at > up) continue;                                       // up after this train has gone: not before its closure
-        if (!u.dirs.has(dir) && own - u.at <= shareMs) continue;       // it would have shared that closure
+        if (!u.dirs.has(dir) && own - u.at <= shareMs) {               // it shares that closure
+          if (u.o && u.o.g.some(b => b.closeHeld || b.behindUp) && own >= startOf(u.o) - shareMs) o.shares = u.o;
+          continue;
+        }
         if (u.at + waitMs > at) { at = u.at + waitMs; by = u; }
       }
       if (!by) continue;
@@ -84,8 +92,18 @@ function waitAfterUp(timing, groups, now, ttlMs) {
       if (a.movedBack && !(a.behindUp >= up)) { a.behindUp = up; a.behindUpSlides = false; }
       if (up < least && !(a.behindUp >= least)) { a.behindUp = least; a.behindUpSlides = (!!a.closeHeld && !a.closeBehind) || !!a.behindSlides; o.end = Math.max(o.end, least); }
     }
-    ups.push({ at: o.end, dirs: new Set(o.g.map(a => a.train.direction)), slides: o.slides, gone: false });
+    if (o.shares) {
+      let into = o.shares;
+      while (into.joined) into = into.joined;
+      into.g.push(...o.g);
+      into.end = Math.max(into.end, o.end);
+      o.joined = into;
+    }
+    ups.push({ at: o.end, dirs: new Set(o.g.map(a => a.train.direction)), slides: o.slides, gone: false, o });
   }
+  const joined = new Set(order.filter(o => o.joined).map(o => o.g)), kept = groups.filter(g => !joined.has(g));
+  kept.sort((x, y) => first(x, 'confClose') - first(y, 'confClose') || first(x, 'predClose') - first(y, 'predClose'));
+  groups.splice(0, groups.length, ...kept);
 }
 
 module.exports = { waitAfterUp, afterUpProblem: problem };

@@ -48,6 +48,7 @@ function wait(groups, { gone = [], share = 20, block = { waitSecs: 65, shortestS
     _periodEndInfo: end => ({ at: end, holdingOpen: false }), _chainIndex: t => (t._t.place != null ? t._t.place : null),
     _freshClearStep: t => (t._t.crossed ? { ts: at(t._t.crossed) } : null) };
   waitAfterUp(timing, gs, new RealDate(NOW), 6e5);
+  wait.list = gs.map(g => g.map(x => x.train.headcode).join('+'));          // the closures left, in the order the page is given them
   return Object.fromEntries(gs.flat().map(a => [a.train.headcode, { close: hms(a.predClose), up: a.behindUp ? hms(a.behindUp) : null, queued: !!a.closeHeld }]));
 }
 console.log('2. The wait after a barrier-up');
@@ -70,6 +71,16 @@ console.log('2. The wait after a barrier-up');
   r = wait([[{ hc: 'a', dir: 'east', close: '12:01:00', up: '12:02:40' }], [{ hc: 'b', dir: 'west', close: '12:03:10', up: '12:04:00' }], [{ hc: 'c', dir: 'east', close: '12:05:45', up: '12:09:00' }]]);
   const own = { a: '12:02:40', b: '12:04:00', c: '12:09:00' }, secs = t => at(t) / 1000, ends = Object.fromEntries(Object.keys(own).map(x => [x, r[x].up && r[x].up > own[x] ? r[x].up : own[x]]));
   check('three in a row: 65 s between them, 95 s each', [secs(r.b.close) - secs(ends.a), secs(r.c.close) - secs(ends.b), ['a', 'b', 'c'].every(x => secs(ends[x]) - secs(r[x].close) >= 95)], [65, 65, true]);
+  // a short closure lengthened to 95 s (to 12:02:35), and trains the other way whose own closures start inside it
+  wait([[{ hc: 'a', dir: 'west', close: '12:01:00', up: '12:01:40' }], [{ hc: 'b', dir: 'east', close: '12:01:50', up: '12:04:40' }]]);
+  check('a train the other way inside a closure this lengthened shares it: one closure', wait.list, ['a+b']);
+  wait([[{ hc: 'a', dir: 'west', close: '12:01:00', up: '12:03:00' }], [{ hc: 'b', dir: 'east', close: '12:02:50', up: '12:05:00' }]]);
+  check('...but closures it did not touch keep the grouping they came with', wait.list, ['a', 'b']);
+  wait([[{ hc: 'a', dir: 'west', close: '12:01:00', up: '12:01:40' }], [{ hc: 'b', dir: 'east', close: '12:01:50', up: '12:02:10' }], [{ hc: 'c', dir: 'west', close: '12:02:20', up: '12:05:30' }]]);
+  check('...and no train is lost when several share', wait.list.join('+').split('+').sort(), ['a', 'b', 'c']);
+  // the same way: 1C, listed first, is moved behind 1A's barrier-up, past 2B's closure
+  r = wait([[{ hc: '1C', dir: 'east', close: '12:01:30', up: '12:01:50', place: 1 }], [{ hc: '1A', dir: 'east', close: '12:00:30', up: '12:03:00', place: 3 }]]);
+  check('the closures are listed in the order they come', [wait.list, r['1A'].close < r['1C'].close], [['1A', '1C'], true]);
   check('a wait must be two numbers', [afterUpProblem(undefined), afterUpProblem({ waitSecs: 65, shortestSecs: 95 }), !!afterUpProblem({ waitSecs: -1, shortestSecs: 95 }), !!afterUpProblem(65)], [null, null, true, true]);
 }
 
