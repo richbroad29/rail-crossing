@@ -112,7 +112,6 @@ function holdBehindLeader(engine, groups, now, addReason) {
     else if (mine > h.up2) { h.up2 = mine; h.slides2 = mineSlides; }
     ahead.set(d, h);
   }
-  orderByClose(engine, groups);
 }
 
 // A closure's end, given the end its trains' own estimates make: no sooner than the moved-on barrier-up of any train in it.
