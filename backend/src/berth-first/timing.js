@@ -2589,12 +2589,13 @@ class CrossingState {
       // X") is served unchanged but MARKED, so the page slides it with the clock itself instead of being sent a new
       // time every second (measured at Yapton 11-24 Nov: pushes 1,378 -> 393 an hour, accuracy and warnings identical).
       // Display only: nothing here or in the page's state logic reads them.
+      const moved = endBehind(g, endInfo.at);
       const ender = g.find(a => a.openPred.getTime() === maxOpenPred.getTime());
       const starter = g.find(a => a.confClose.getTime() === confStart.getTime());
       const startMin = !!starter && starter.confCloseMin;
       const closeMin = closer.closeBehind ? closer.behindSlides : !closer.closeHeld && !closer.struck && closer.closeMin;
-      const openMin = !endInfo.holdingOpen && !!ender && ender.openMin && endInfo.at.getTime() === maxOpenPred.getTime();
-      const period = this._makePeriod(confStart, endBehind(g, endInfo.at), groupTrains, predStart, driver.struck,
+      const openMin = moved ? moved.slides : !endInfo.holdingOpen && !!ender && ender.openMin && endInfo.at.getTime() === maxOpenPred.getTime();
+      const period = this._makePeriod(confStart, moved ? moved.at : endInfo.at, groupTrains, predStart, driver.struck,
         { closePending: !!closer.closeHeld, holdingOpen: endInfo.holdingOpen,
           ...(startMin ? { startMin: true } : {}), ...(closeMin ? { closeMin: true } : {}), ...(openMin ? { openMin: true } : {}),
           ...(closer.closeBehind ? { closeBehind: true } : {}),

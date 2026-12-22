@@ -73,9 +73,10 @@ function orderByClose(engine, groups) {
 }
 
 // Under "never", after the grouping: a train is shown no sooner than the barrier-up of every same-way train ahead of it in
-// another closure, and its closure keeps its length: its barrier-up moves on by as much (left behind, a closure opened before
-// it closed: Yapton 19 Dec, 10 min a day in the first rows). Not in a closure a confirmed train is in: that one's end
-// decides when BARRIERS DOWN ends. The gated close, which drives BARRIERS DOWN, is left alone.
+// another closure. If its own barrier-up is no later than that, its closure moves on whole, keeping its length (left behind,
+// it opened before it closed: Yapton 19 Dec, 10 min a day in the first rows). Any other keeps its barrier-up: moved too, it
+// ran into the closure after it (41 -> 3,898 s a day over 3 days) with 60% more messages, and no truer. Not in a closure a
+// confirmed train is in: that one's end decides when BARRIERS DOWN ends. The gated close, which drives BARRIERS DOWN, is left alone.
 // Marked closeBehind: unlike every other held close ("now + X", moving on with the clock), this one is the barrier-up of
 // the train ahead, a fixed time unless that moves on with the clock itself (behindSlides: it is held, or a minimum). The
 // page then lists it at its time, and it is neither sent again nor worked out again every second (16 Dec, 35 min at
@@ -88,10 +89,17 @@ function holdBehindLeader(engine, groups, now, addReason) {
   for (const x of all) {
     const d = x.a.train.direction, h = ahead.get(d) || { up: -Infinity, g: -1, slides: false, up2: -Infinity, slides2: false };
     const [up, slides] = h.g === x.g ? [h.up2, h.slides2] : [h.up, h.slides];
-    const e = endInfo(engine, x.a, now), mineSlides = !!(e.holdingOpen || x.a.openMin);
+    const e = endInfo(engine, x.a, now);
+    let mineSlides = !!(e.holdingOpen || x.a.openMin);
     let mine = ms(e.at);
     if (x.close < up && !confirmed(x.a, now)) {
-      if (!fixed[x.g]) { mine += up - x.close; x.a.behindUp = mine; }   // the closure's end, no sooner than this (endBehind)
+      if (!fixed[x.g] && mine <= up) {
+        mine += up - x.close; mineSlides = slides;
+        for (const y of all) {                                          // no further than the next closure
+          if (y.g !== x.g && y.close > up && y.close < mine) { mine = y.close; mineSlides = !!(y.a.closeHeld || y.a.closeMin); }
+        }
+        x.a.behindUp = mine; x.a.behindUpSlides = mineSlides;           // the closure's end, no sooner than this (endBehind)
+      }
       x.a.heldAnyway = !!x.a.closeHeld;     // also held on its own account: that bound does move on with the clock
       x.a.closeBehind = true;
       x.a.behindSlides = slides;
@@ -108,9 +116,10 @@ function holdBehindLeader(engine, groups, now, addReason) {
 }
 
 // A closure's end, given the end its trains' own estimates make: no sooner than the moved-on barrier-up of any train in it.
+// null when that changes nothing; `slides`: it moves on with the clock (served openMin), as what set it does.
 function endBehind(group, end) {
-  const up = Math.max(...group.map(a => a.behindUp || -Infinity));
-  return up > ms(end) ? new Date(up) : end;
+  const a = group.reduce((m, x) => ((x.behindUp || 0) > ((m && m.behindUp) || 0) ? x : m), null);
+  return a && a.behindUp > ms(end) ? { at: new Date(a.behindUp), slides: !!a.behindUpSlides } : null;
 }
 
 module.exports = { SHARES, sameWayProblem, sharesSameWay, joinsPrevious, orderByClose, holdBehindLeader, endBehind, closeOf };

@@ -62,5 +62,9 @@ console.log('D. Held behind the train ahead');
     if (!/queued/.test(p.closePendingReason || '')) return;
     for (const q of all.slice(0, i)) if (q.barrier !== 'down' && [...dirOf(q)].every(d => dirOf(p).has(d)) && dirOf(q).size === 1 && dirOf(p).size === 1 && RealDate.parse(p.predictedStart) < RealDate.parse(q.end)) early++; });
   check(`held closures seen (${held}), each says why, none before the one ahead is up`, [held > 0, noWhy, early], [true, 0, 0]); }
+console.log('E. Every closure to come opens after it closes, and before the next one closes');
+{ let rev = 0, over = 0; for (const [t, api] of R.never) api.upcomingClosures.forEach((p, i, all) => { if (RealDate.parse(p.predictedStart) <= t) return;
+    if (p.predictedStart >= p.end) rev++; if (i && RealDate.parse(p.predictedStart) < RealDate.parse(all[i - 1].end)) over++; });
+  check('"never", over 35 min of seconds (ab28b6c: 508 s opened before they closed)', [rev, over], [0, 0]); }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -2326,8 +2326,10 @@ class CrossingState {
       // closePending: the close that gates this period is a HELD lower bound, not a
       // prediction — the client renders it as held rather than counting it down.
       const closer = g.reduce((m, a) => (a.predClose < m.predClose ? a : m), g[0]);
-      const period = this._makePeriod(confStart, endBehind(g, endInfo.at), groupTrains, predStart, driver.struck,
+      const moved = endBehind(g, endInfo.at);
+      const period = this._makePeriod(confStart, moved ? moved.at : endInfo.at, groupTrains, predStart, driver.struck,
         { closePending: !!closer.closeHeld, holdingOpen: endInfo.holdingOpen,
+          ...(moved && moved.slides ? { openMin: true } : {}),
           ...(closer.closeBehind ? { closeBehind: true, ...(closer.behindSlides ? { closeMin: true } : {}) } : {}),
           closePendingReason: closer.heldReason,
           closePendingSince: closer.train.headcode
@@ -2471,6 +2473,7 @@ class CrossingState {
       closePending: !!held.closePending,
       holdingOpen: !!held.holdingOpen,
       ...(held.closeMin ? { closeMin: true } : {}),
+      ...(held.openMin ? { openMin: true } : {}),
       ...(held.closeBehind ? { closeBehind: true } : {}),
       end: end.toISOString(),
       durationMins: Math.round((end - start) / 60000),
