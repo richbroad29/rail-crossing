@@ -162,7 +162,7 @@ function createApi(crossingStates, port = 3000, opts = {}) {
           res.end(JSON.stringify({ error: `Unknown crossing: ${id}` }));
           return;
         }
-        // The berth-first engine keeps no such list (its trains are on GET /crossing/:id, berthFirst.trains): not offered.
+        // Offered by the classic engine, and by berth-first where the page draws the berth chain (engine.js _offerLive).
         if (typeof state.getLiveTrains !== 'function') { notOffered(res, id, 'live train positions'); return; }
         res.writeHead(200);
         res.end(JSON.stringify({
@@ -188,7 +188,7 @@ function createApi(crossingStates, port = 3000, opts = {}) {
           res.end(JSON.stringify({ error: `Unknown crossing: ${id}` }));
           return;
         }
-        // The classic engine's trigger map; a berth-first crossing's triggers are its groups (definition), not offered here.
+        // As /live: a berth-first crossing whose page draws no chain has its triggers in its groups (definition), not offered here.
         if (typeof state.getTriggers !== 'function') { notOffered(res, id, 'triggers'); return; }
         res.writeHead(200);
         res.end(JSON.stringify(state.getTriggers()));

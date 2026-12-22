@@ -165,7 +165,10 @@ console.log('\nB1 — live-position map\n');
   const { BerthFirstEngine } = require('../src/berth-first/engine');
   const all = defs.loadCrossings();
   const y = new BerthFirstEngine('yapton', all.yapton, defs.loadRoutesFor(all).yapton);
-  const srv = createApi({ portslade: freshState(), yapton: y }, 0);
+  // ...and Portslade as shipped, berth-first too: its page draws the berth chain, so it offers both, from the same records.
+  const p = new BerthFirstEngine('portslade', all.portslade, defs.loadRoutesFor(all).portslade);
+  p.recordTdEvent({ headcode: '1N43', ts: new Date().toISOString(), area: 'LA', event: 'CA', from: '0010', to: '0008' });
+  const srv = createApi({ portslade: p, yapton: y }, 0);
   await new Promise(r => (srv.listening ? r() : srv.once('listening', r)));
   const get = p => new Promise((resolve, reject) => {
     http.get(`http://127.0.0.1:${srv.address().port}${p}`, res => {
@@ -173,13 +176,14 @@ console.log('\nB1 — live-position map\n');
     }).on('error', reject);
   });
   const errs = [], realErr = console.error; console.error = (...a) => errs.push(a.join(' '));
-  let live, trig, page, pl;
-  try { [live, trig, page, pl] = await Promise.all(['/crossing/yapton/live', '/crossing/yapton/triggers', '/crossing/yapton', '/crossing/portslade/triggers'].map(get)); }
+  let live, trig, page, pl, plLive;
+  try { [live, trig, page, pl, plLive] = await Promise.all(['/crossing/yapton/live', '/crossing/yapton/triggers', '/crossing/yapton', '/crossing/portslade/triggers', '/crossing/portslade/live'].map(get)); }
   finally { console.error = realErr; srv.close(); }
   check('/crossing/yapton/live: 404, not offered', JSON.stringify([live.code, live.body.error]), JSON.stringify([404, 'Not offered for this crossing: live train positions (yapton)']));
   check('/crossing/yapton/triggers: 404, not offered', JSON.stringify([trig.code, trig.body.error]), JSON.stringify([404, 'Not offered for this crossing: triggers (yapton)']));
   check('/crossing/yapton: 200, its page data (berth-first)', JSON.stringify([page.code, !!page.body.berthFirst]), JSON.stringify([200, true]));
-  check('Portslade (classic) still has its triggers', pl.code, 200);
+  check('Portslade (berth-first) has its triggers, both ways, close and open', JSON.stringify([pl.code, ['east', 'west'].map(d => [pl.body.close, pl.body.open].every(l => l.some(x => x.direction === d)))]), JSON.stringify([200, [true, true]]));
+  check('  ...and its live train positions', JSON.stringify([plLive.code, plLive.body.area, plLive.body.trains.map(t => [t.headcode, t.fromBerth, t.berth])]), JSON.stringify([200, 'LA', [['1N43', '0010', '0008']]]));
   check('no API error logged', errs.join(' | '), '');
 
   console.log();

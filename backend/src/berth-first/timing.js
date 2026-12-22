@@ -91,6 +91,8 @@ const TIMETABLE_DIRECTION_WINDOW_MS = 20 * 60 * 1000;
 
 // How long the departure board's last answer can be read as complete (_offBoard); it is polled every 30 s.
 const BOARD_FRESH_MS = 3 * 60 * 1000;
+// How many trains it holds at most, cancelled ones included (no number is asked for: ldb-poller.js; Portslade, 1-16 Nov 2026).
+const BOARD_ROWS = 10;
 // Fallback "first TD sighting → crossing" lead if config omits areaEntryLeadSecs.
 // Biased low so projections fire early rather than late (catch-every-closure).
 // These are deliberately ROUGH and intentionally too short: the first sighting is
@@ -1625,11 +1627,12 @@ class CrossingState {
   // departure board does not list. The board lists every train that will call, so this one runs through: timed as the
   // crossing's 'fast' class, not as its stopping group. Only while the board can say so: it has answered within
   // BOARD_FRESH_MS (a failed poll leaves the old list, without the trains that have come onto it since), it is not
-  // empty, and it reaches as far as this train's time (it holds a limited number of rows). Never at a crossing without a board.
+  // empty, and, when full (BOARD_ROWS), its last train is due after this one. Never at a crossing without a board.
   _offBoard(t) {
     if (!t || t.bfId == null || t.source !== 'cif' || t.trainType !== 'passenger' || !this.ldbTrains || !this.ldbTrains.length) return false;
     if (this.ldbAt == null || Date.now() - this.ldbAt > BOARD_FRESH_MS) return false;
-    return !t.bestTime || t.bestTime.getTime() <= this.ldbReachesMs;
+    const full = this.ldbTrains.length + (this.ldbCancelledCount || 0) >= BOARD_ROWS;
+    return !full || !t.bestTime || t.bestTime.getTime() <= this.ldbReachesMs;
   }
 
   // Is this train at its trigger berth or past it on the approach chain, by its last known place?

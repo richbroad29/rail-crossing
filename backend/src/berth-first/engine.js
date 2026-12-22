@@ -177,6 +177,7 @@ class BerthFirstEngine {
     // event, the hold tick, a barrier event), once per tick however many recomputes it held.
     this._listeners = new Set();
     this._notifyScheduled = false;
+    this._offerLive();
   }
 
   // fn() is called (on the next tick) after the closures may have changed. Returns a function that stops it.
@@ -234,7 +235,17 @@ class BerthFirstEngine {
   darwinRow(uid, ssd, tpl) { return (this.darwin && this.darwin.byKey.get(`${uid}|${ssd}|${tpl}`)) || null; }
   // The board poll's cancelled services (design §5.5): a train the berths have whose stop at the crossing's station
   // is cancelled runs through it. Replaced on every poll, as the board itself is.
-  updateLdbCancelled(services) { this.ldbCancelled = Array.isArray(services) ? services : []; }
+  // GET /crossing/:id/live and /triggers (api.js), for a crossing whose page draws the berth chain (presentation.chain:
+  // Portslade's feedback form and observer app). The copied timing keeps both; offered from the constructor, so that a
+  // crossing without the chain (Yapton) still answers "not offered".
+  _offerLive() {
+    if (!(this.config.presentation && this.config.presentation.chain)) return;
+    this.getLiveTrains = now => this.timing.getLiveTrains(now);
+    this._getLiveTtlMs = () => this.timing._getLiveTtlMs();
+    this.getTriggers = () => this.timing.getTriggers();
+  }
+
+  updateLdbCancelled(services) { this.ldbCancelled = Array.isArray(services) ? services : []; this.timing.ldbCancelledCount = this.ldbCancelled.length; }
   // Each entry is stamped with the London date it was parsed for (production parses, then loads, at once; an entry
   // that already carries one keeps it), so its minutes are read from that date even after midnight (timing.js
   // _scheduleTimeToDate, BERTH-FIRST 4).

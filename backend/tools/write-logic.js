@@ -52,7 +52,7 @@
  * trains are timed as that other group's of the same split and trigger. For a station whose stop is made in the berth
  * before the trigger: the signaller can bring the barrier down while the train still stands there, so its stop is not
  * waited for (Aldrington: the stopping group's trains take the non-stopping group's timing, and it slides while they stand).
- * --berths FILE --berths-ctx FILE: berth timings for berths the data file has none for, from a
+ * --berths FILE --berths-ctx FILE: berth timings for berths no train of the data file was seen in, from a
  * second data file of the same crossing: the same calculation, on days with no barrier record or with an area the first
  * file's logs lack. A berth timing is seconds between two berths, so it needs no barrier times.
  * Refuses (exit 1) settings that are not complete and locked, or that name what the data file doesn't have.
@@ -193,13 +193,21 @@ function openAtRaise(open, rise) {
   return { ...open, lag: Math.max(0, open.lag - rise.secs), toolLag: open.lag };
 }
 
-// Berth timings from a second data file (see the header, --berths), into a set already written: only for berths that set has
-// no timing for. Never what is measured against the barrier (`down`, `after`): that file may hold no barrier times.
-function fillBerths(tm, more) {
+// Every berth a train of the data file was logged entering.
+function berthsSeen(D) {
+  const seen = new Set();
+  for (const c of D.closures) for (const t of [c[3], c[4]]) if (t) for (let i = 5; i < t.length; i += 2) seen.add(D.berths[t[i]]);
+  return seen;
+}
+
+// Berth timings from a second data file (see the header, --berths), into a set already written: only for berths no train of
+// the first file was logged in (`seen`): one it saw but gives no timing for has a reason not to have one; and no further out than
+// that file reaches (`reachSecs`, its strikesKept): past it the second file's own window starts to cut its slower trains off. Never what is measured against the barrier (`down`, `after`): that file may hold no barrier times.
+function fillBerths(tm, more, seen, reachSecs = Infinity) {
   if (!tm || !more) return 0;
   let n = 0;
   for (const [b, [secs, stay, extra]] of Object.entries(more.berths)) {
-    if (b === tm.to || tm.berths[b]) continue;
+    if (b === tm.to || tm.berths[b] || seen.has(b) || secs > reachSecs) continue;
     tm.berths[b] = [secs, stay, ...(extra && extra.fact ? [{ fact: extra.fact, yes: extra.yes, no: extra.no }] : [])]; n++;
   }
   tm.from.more = { closures: more.from.closures, berths: n };
@@ -244,6 +252,7 @@ function buildBlock({ saved, D: full, CX, holidays, more = null }) {
     dirs: {}
   };
   if (more) block.written.berths = { from: more.D.generated.from, to: more.D.generated.to, closuresFrom: more.D.generated.closuresFrom, contentSha256: more.D.generated.contentSha256 || null };
+  const seen = more ? berthsSeen(full) : null, reach = ((full.generated || {}).strikesKept || {}).beforeStartSecs;
   // The same type's (or group's) timings on the second data file, or null.
   const moreFor = (k, type, mode, split, set) => {
     if (!more) return null;
@@ -273,7 +282,7 @@ function buildBlock({ saved, D: full, CX, holidays, more = null }) {
         const sp = n[sk], gs = n[gk];
         if (!sp || !gs) {
           const tm = timingsFor(D, { di, ti, mode, inGroup: null, skip, set: n, full: darwinFull });
-          fillBerths(tm, moreFor(k, type, mode, null, n));
+          fillBerths(tm, moreFor(k, type, mode, null, n), seen, reach);
           if (tm) (T.timings || (T.timings = {}))[name] = tm;
           continue;
         }
@@ -289,7 +298,7 @@ function buildBlock({ saved, D: full, CX, holidays, more = null }) {
           if (mode === 'close' ? !(glk.close && glk.lead) : !glk.open) problems.push(`${where} ${name}: group ${g} is not locked`);
           groups[g] = mode === 'close' ? { close: v.close, lead: v.lead, trains: sizes[g] || 0 } : { open: openAtRaise(v.open, rise), trains: sizes[g] || 0 };
           const tm = timingsFor(D, { di, ti, mode, inGroup: (c, ci) => of.get(ci) === g, skip, set: v, full: darwinFull });
-          fillBerths(tm, moreFor(k, type, mode, { sp, g }, v));
+          fillBerths(tm, moreFor(k, type, mode, { sp, g }, v), seen, reach);
           if (tm) groups[g].timings = tm;
         }
         if (mode === 'close') applyTimedAs(groups, gs, msg => problems.push(`${where} ${name}: ${msg}`));

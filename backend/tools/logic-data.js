@@ -138,7 +138,7 @@ function wayOf(pass, r) {
 // into that berth), minus the time it has already spent there. Opposite: the nearest train the other way expected to
 // cross within 15 min. Ahead: how many seconds behind the nearest same-direction train still to cross it is.
 // Returns one entry per closure (null where it had no train), aligned with the first train's kept strikes.
-function contextFor(firstRuns, pass, dirs, nClosures, fitUntilMs = Infinity) {
+function contextFor(firstRuns, pass, dirs, nClosures, fitUntilMs = Infinity, beforeMs = BEFORE_MS) {
   // Seconds to cross from a berth, and where another train is at a time, up to each run's clear step (wayOf). The
   // medians (toClearMs, which the app reads live) come from runs before fitUntilMs only (--fit-until), as the timings do.
   const pathOf = r => wayOf(pass, r).filter(([, t]) => t <= r.t);
@@ -162,7 +162,7 @@ function contextFor(firstRuns, pass, dirs, nClosures, fitUntilMs = Infinity) {
     const d = run.dir, other = dirs.find(x => x !== d), opp = [], ahead = [];
     const self = runs[d].find(x => x.id === run.entryId && x.t === run.t);
     for (const [, t] of wayOf(pass, run)) {
-      if (t < c.start - BEFORE_MS || t > c.end + AFTER_MS) continue;
+      if (t < c.start - beforeMs || t > c.end + AFTER_MS) continue;
       let best = null;
       if (other) for (let k = firstAfter(runs[other], t); k < runs[other].length && runs[other][k].t <= t + 30 * 60e3; k++) {
         const rem = remaining(other, runs[other][k], t); if (rem != null && rem <= 15 * 60e3 && (best == null || rem < best)) best = rem; }
@@ -264,6 +264,9 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, every
   const dates = datesBetween(from, to);
 
   // Real closures.
+  // --every-crossing counts back from the train's own crossing, not from a barrier-down minutes before it: twice as long, so
+  // the furthest berths' slower trains aren't cut off (which made them look nearer than the berth after them, 22 Dec 2026).
+  const beforeMs = everyCrossing ? 2 * BEFORE_MS : BEFORE_MS;
   let closures;
   if (everyCrossing) closures = [];   // made from the crossing trains, once tracked (below)
   else if (closuresFile) closures = closuresFromFile(closuresFile);
@@ -315,7 +318,7 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, every
     counts.byType[`${r.dir} ${type}`] = (counts.byType[`${r.dir} ${type}`] || 0) + 1;
     const way = wayOf(pass, r);
     const strikes = [], keys = [];
-    for (const [key, t] of way) if (t >= c.start - BEFORE_MS && t <= c.end + AFTER_MS) { strikes.push(bi(key), Math.round((t - c.start) / 1000)); if (t <= r.t) keys.push(key); }
+    for (const [key, t] of way) if (t >= c.start - beforeMs && t <= c.end + AFTER_MS) { strikes.push(bi(key), Math.round((t - c.start) / 1000)); if (t <= r.t) keys.push(key); }
     // Features a split could use, all known before the train reaches the crossing:
     //   [routeIdx (learned route its strikes match best, -1 none), booked dwell s at the station before the crossing,
     //    origin, destination (timing-point idx), power type, timing load (code idx), [calls within 30 min either side],
@@ -390,7 +393,7 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, every
     bankHolidays = ev.map(e => e.date).filter(d => d >= from && d <= to);
   }
   if (ctxFile) {
-    const cx = contextFor(firstRuns, pass, dirs, out.length, fitUntil ? parseLondonWallClock(`${shiftDateStamp(fitUntil, 1)}T00:00:00`).getTime() : Infinity);
+    const cx = contextFor(firstRuns, pass, dirs, out.length, fitUntil ? parseLondonWallClock(`${shiftDateStamp(fitUntil, 1)}T00:00:00`).getTime() : Infinity, beforeMs);
     fs.writeFileSync(ctxFile, JSON.stringify({ format: 1, crossing: id, note: 'per closure, aligned with its first train\'s strikes: [opposite-direction expected seconds to cross at each strike (-1 none within 15 min)], [seconds behind the nearest same-direction train still to cross, at each strike (-1 none)]; toClearMs: per direction, the median ms from entering each berth to the clear step (minus the time already spent in the berth = expected time to cross)', toClearMs: cx.toClearMs, closures: [...cx] }));
   }
 
@@ -412,7 +415,7 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, every
     generated: { at: new Date().toISOString(), by: 'tools/logic-data.js', from, to, closuresFrom: everyCrossing ? 'every crossing (no barrier times)' : closuresFile ? path.basename(closuresFile) : `barrier log ${barrier || (spec.barrier && spec.barrier.crossing)}`,
       timetable: cif ? path.basename(cifFile) : null, routes: path.basename(routesFile),
       routesLearned: routes.generated ? { at: routes.generated.at, commit: routes.generated.commit, window: routes.generated.window } : null, definition: defPath ? path.basename(defPath) : null,
-      strikesKept: { beforeStartSecs: BEFORE_MS / 1000, afterEndSecs: AFTER_MS / 1000 }, counts,
+      strikesKept: { beforeStartSecs: beforeMs / 1000, afterEndSecs: AFTER_MS / 1000 }, counts,
       // the timings are fitted on closures before this moment (epoch s: the London midnight after --fit-until); later
       // closures are kept for Darwin's board steps (src/groups/timings.js fitView)
       ...(fitUntil ? { fitUntil: Math.round(parseLondonWallClock(`${shiftDateStamp(fitUntil, 1)}T00:00:00`).getTime() / 1000) } : {}),
