@@ -36,6 +36,9 @@ shared/track.js                  Usage counts (GoatCounter events); event names 
 shared/finder.js                 FINDING CORE — search / nearest / recents / request links, shared by menu + homepage
 shared/menu.js, menu.css         The burger menu on crossing pages
 shared/home.js, home.css         The homepage: search, Nearby, map (MapLibre, loaded after the text)
+shared/map-style.js              The calm base map: homepage map + scripts/render-local-maps.mjs
+redirect-map.html                /map/ → the homepage map (noindex; the live train map came off the site 17 Dec 2026)
+map/                             The live train map's code, kept but left out of the site by _config.yml
 shared/directory.json            The crossing directory: every GB road crossing (generated)
 scripts/crossing-list.csv        MASTER crossing list (Network Rail + road/town/county); edited, never regenerated
 scripts/build-crossings.js       Generates every page/file marked generated, from definitions + the list
