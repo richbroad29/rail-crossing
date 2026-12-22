@@ -718,6 +718,7 @@ class CrossingState {
   // the leg must have its own or none: borrowing the other leg's is what put a barrier-up
   // before its own close.
   _freshClearStep(t, now) {
+    if (t && t.unseen) return null;   // not under way yet (engine.js _countsDown): another train of its number made any there is
     if (!t || !t.headcode) return null;
     const nowMs = now instanceof Date ? now.getTime() : (now || Date.now());
     // BERTH-FIRST: a tracked train's clear step is the one it made. Another train's with the same headcode is that
@@ -1709,6 +1710,7 @@ class CrossingState {
   // so the page showed BARRIERS DOWN for 2.5 min with no train. Checked here against the same
   // horizon, the answer no longer depends on what else happened to arrive.
   _everSighted(t, now = new Date()) {
+    if (t && t.unseen) return false;   // not under way yet (engine.js _countsDown): another train of its number made any there is
     if (!t.headcode) return false;
     if (this.tdSeenToday.has(t.headcode)) return true;
     const live = this.liveTrains.get(t.headcode);
@@ -1719,6 +1721,7 @@ class CrossingState {
   // only if its recorded direction equals the train's and it is within the TTL. With no
   // berth given, falls back to the legacy per-headcode key (crossings without a chain).
   _freshStrike(t, now, berth) {
+    if (t && t.unseen) return null;   // not under way yet (engine.js _countsDown): another train of its number made any there is
     if (!t.headcode) return null;
     // BERTH-FIRST: a tracked train's own strike first; another tracked train's, filed under the same headcode, only
     // if that train was lost before it crossed (_mayBorrow). 19 Nov 08:46: a stale 1H15 label stepping in behind the
@@ -1995,6 +1998,7 @@ class CrossingState {
   // the gate passes the strike TTL — the same window over which it would trust a strike
   // record, since trusting the absence of one is the same fact.
   _chainIndex(t, maxAgeMs, now) {
+    if (t && t.unseen) return null;   // not under way yet (engine.js _countsDown): another train of its number made any there is
     const cfg = this._tdFor(t.direction);
     const chain = cfg && cfg.approachChain;
     if (!Array.isArray(chain) || !t.headcode) return null;

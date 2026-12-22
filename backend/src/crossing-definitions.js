@@ -160,12 +160,14 @@ function definitionProblems(def) {
 
 // The measured times between closures (berth-first only): the wait after a barrier-up and the shortest closure
 // (timing.afterBarrierUp, berth-first/after-up.js), and how far ahead BARRIERS DOWN stays until the train is seen at its
-// trigger (timing.downGuardSecs). Absent: the engine's own rules. Never a default, never another crossing's.
+// trigger (timing.downGuardSecs). And until when a booked train not under way yet counts down (timing.countUnseen, engine.js). Absent: the engine's own rules. Never a default, never another crossing's.
 function betweenClosuresProblems(def) {
   const t = (def && def.timing) || {}, g = t.downGuardSecs, out = [afterUpProblem(t.afterBarrierUp)].filter(Boolean);
   if (g !== undefined && !(Number.isFinite(g) && g >= 0 && g <= 120)) out.push(`timing.downGuardSecs must be seconds, 0-120, is ${JSON.stringify(g)}`);
   if (t.afterBarrierUp && !Number.isFinite(t.mergeOppositeMaxGapSecs)) out.push('timing.afterBarrierUp needs timing.mergeOppositeMaxGapSecs (which trains share a closure)');
-  if ((g !== undefined || t.afterBarrierUp !== undefined) && !usesBerthFirst(def)) out.push('timing.afterBarrierUp and timing.downGuardSecs are read by the berth-first engine only');
+  const u = t.countUnseen, dirs = Object.keys((def && def.directions) || {});
+  if (u !== undefined && !(u && typeof u === 'object' && Object.keys(u).length && Object.entries(u).every(([d, s]) => dirs.includes(d) && Number.isFinite(s) && s >= 60 && s <= 1800))) out.push(`timing.countUnseen must be { <direction>: seconds, 60-1800 }, is ${JSON.stringify(u)}`);
+  if ((g !== undefined || t.afterBarrierUp !== undefined || u !== undefined) && !usesBerthFirst(def)) out.push('timing.afterBarrierUp, timing.downGuardSecs and timing.countUnseen are read by the berth-first engine only');
   return out;
 }
 
@@ -224,5 +226,5 @@ function liveBarrierProblems(def) {
 module.exports = {
   loadCrossings, definitionProblems, liveBarrierProblems, DEFAULT_DIR,
   ENGINES, SERVABLE_ENGINES, engineOf, shadowEngineOf, usesBerthFirst,
-  loadRoutes, loadRoutesFor, routesProblems, groupsProblems
+  loadRoutes, loadRoutesFor, routesProblems, groupsProblems, betweenClosuresProblems
 };

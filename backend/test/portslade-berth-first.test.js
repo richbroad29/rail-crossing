@@ -2,7 +2,7 @@
 // Portslade served by berth-first (22 Dec 2026): what its switch added, on the definition as shipped.
 //   1 the definition; 2 the wait after a barrier-up and the shortest closure (after-up.js); 3 a train the departure board does
 //   not list runs through, only while the board can say so; 4 BARRIERS DOWN only at the trigger; 5 the board poll's direction
-//   lookup; 6 the tool's second data file and `timedAs`; 7 Yapton uses none of it.
+//   lookup; 6 the tool's second data file and `timedAs`; 7 a booked train not under way yet; 8 Yapton uses none of it.
 // usage: node test/portslade-berth-first.test.js
 const fs = require('fs'), path = require('path');
 const RealDate = Date; let NOW = 0;
@@ -147,7 +147,31 @@ console.log('6. The tool: a second data file, and timedAs');
   applyTimedAs(mk(), { A: { timedAs: { group: 'C', berths: ['LA:0001'] } } }, m => bad.push(m)); applyTimedAs(mk(), { A: { timedAs: { group: 'B', berths: ['LA:0009'] } } }, m => bad.push(m));
   check('...another trigger, or a berth that group has no timing for, is refused', bad.length, 2);
 }
-console.log('7. Yapton');
+console.log('7. A booked train not under way yet');
+{
+  const with_ = (until, start = '17:10:00') => { const x = engine(start); if (until) x.e.timing.timing.countUnseen = until; else delete x.e.timing.timing.countUnseen; return x; };
+  const look = (x, t) => { x.move(t); const a = x.e.getApiState(6); return { listed: a.upcomingClosures.some(c => c.trains.some(y => y.headcode === '1N43')), expected: a.berthFirst.forecast.some(f => f.headcode === '1N43'), state: a.state }; };
+  let x = with_({ east: 300 });
+  check('13 min before it crosses: a closure with a countdown, and not also an "Expected around" row', look(x, '17:15:00'), { listed: true, expected: false, state: 'OPEN' });
+  check('...with the barrier-down of a train of its kind, before it crosses', (() => { const c = x.e.getApiState(6).upcomingClosures[0], g = (Date.parse(c.trains[0].bestTime) - Date.parse(c.start)) / 1000; return g > 30 && g < 300; })(), true);
+  check('4 min before, still not moving: "Expected around" again, no countdown', look(x, '17:24:30'), { listed: false, expected: true, state: 'OPEN' });
+  x = with_({ east: 60 }); const states = [];
+  for (let m = 15; m <= 40; m++) states.push(look(x, `17:${m}:00`).state);
+  check('it never brings BARRIERS DOWN, whatever the clock says', states.includes('CLOSED'), false);
+  x = with_({ east: 60 }); x.e.timing.liveTrains.set('1N43', { berth: '0006', lastSeen: at('16:20:00') });
+  const after = []; for (let m = 15; m <= 40; m++) after.push(look(x, `17:${m}:00`));
+  check('...nor when an earlier train ran with its number (last seen in 0006, an hour before)', [after[0].listed, after.some(l => l.state === 'CLOSED')], [true, false]);
+  x = with_(null);
+  check('a crossing without the setting: "Expected around" only', look(x, '17:15:00'), { listed: false, expected: true, state: 'OPEN' });
+  x = with_({ east: 300 }); x.step('0020', '0018', '17:16:00'); x.move('17:16:10');
+  check('once it is moving it is listed once, timed from the berths', x.e.getApiState(6).upcomingClosures.flatMap(c => c.trains).filter(t => t.headcode === '1N43').map(t => /^Live \(berth/.test(t.etaText)), [true]);
+  const m = { headcode: '1N43', direction: 'east', bestTime: new RealDate(at('17:28:24')) }, now = new RealDate(at('17:15:00'));
+  check('its number is under way this way at about its time (the other day\'s entry): not listed twice', [[at('17:30:00'), 'east'], [at('18:30:00'), 'east'], [at('17:30:00'), 'west']].map(([t, d]) =>
+    x.e._countsDown({ ...m }, { state: 'forecast' }, [{ headcode: '1N43', direction: d, bestTime: new RealDate(t) }], now)), [false, true, true]);
+  const bad = u => { const d = JSON.parse(JSON.stringify(def)); d.timing.countUnseen = u; return defs.betweenClosuresProblems(d).length; };
+  check('the setting is seconds per direction', [bad({ east: 312, west: 300 }), bad({ up: 300 }), bad({ east: 5 }), bad(300)], [0, 1, 1, 1]);
+}
+console.log('8. Yapton');
 {
   const y = read('yapton.json');
   check('uses none of it: no wait, no guard, no board, no timedAs', [y.timing.afterBarrierUp, y.timing.downGuardSecs, y.ldb, /timedAs/.test(JSON.stringify(y.groups))], [undefined, undefined, undefined, false].map(v => v === undefined ? null : v));

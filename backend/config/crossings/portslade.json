@@ -312,7 +312,12 @@
     },
     "_comment_afterBarrierUp": "How soon the barrier comes down again (src/berth-first/after-up.js): not within waitSecs of the last barrier-up, and then for at least shortestSecs. Both measured on NR's barrier times, 1-6, 9, 10 Nov 2026. Rich agreed 22 Dec 2026.",
     "downGuardSecs": 30,
-    "_comment_downGuardSecs": "BARRIERS DOWN waits for the train to be seen at its trigger; until then its barrier-down is shown at least this far ahead. Chosen on the same days."
+    "_comment_downGuardSecs": "BARRIERS DOWN waits for the train to be seen at its trigger; until then its barrier-down is shown at least this far ahead. Chosen on the same days.",
+    "countUnseen": {
+      "east": 450,
+      "west": 300
+    },
+    "_comment_countUnseen": "A booked train not moving yet (standing at Brighton) counts down from the departure board or timetable until this many seconds before it crosses, then goes back to \"Expected around\" (src/berth-first/engine.js _countsDown). 98% of trains are moving by then: east 451 s, west 297 s, 1,375 trains, 2-8 Dec 2026, from the signalling log. Rich agreed 22 Dec 2026."
   },
   "live": {
     "ttlSecs": 240
@@ -564,7 +569,7 @@
     "_comment": "Written by tools/write-logic.js from the logic tool's saved settings and data file — never edit by hand (rerun it). Read by src/groups/logic.js (checks) and src/berth-first/groups.js (each train's group, at every berth).",
     "format": 2,
     "written": {
-      "at": "2026-12-22T19:52:17.555Z",
+      "at": "2026-12-22T21:35:49.131Z",
       "by": "tools/write-logic.js",
       "settings": {
         "crossing": "portslade",

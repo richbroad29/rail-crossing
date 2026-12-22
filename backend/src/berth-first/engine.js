@@ -49,6 +49,7 @@ const { forecastTimes } = require('./forecast');
 const CROSSED_KEEP_MS = 10 * 60e3;     // a train is kept this long after its clear step (barrier-up lags are < 1 min)
 const STALL_DEFAULT_SECS = 300;        // a berth with too few trains for a measured stall threshold
 const HELD_MAX_MS = 10 * 60e3;         // a train past its trigger berth longer than this (and 3x the threshold) is a left-over label
+const SAME_TRAIN_MS = 30 * 60e3;       // _countsDown: two entries of one number this close are one train
 const DEADLINE_BUFFER_MS = 2 * 60e3;   // allowance past the latest a forecast train should have appeared
 const BEST_TIME_FLOOR_MS = 30e3;       // as the classic timing: never a crossing time in the past
 const RUN_IDLE_MS = 30 * 60e3;         // a train out of view this long (or gone from the tracker) has ended its run (run records)
@@ -820,7 +821,6 @@ class BerthFirstEngine {
     const done = B && B.trusted && B.state === 'up' ? new Set(this.view.filter(v => v.state === 'crossed').map(v => v.id)) : null;
     const kept = merged.filter(m => m.bfId != null && !(done && done.has(m.bfId)));
     this._applyRunThrough(kept);
-    this.forecast = merged.filter(m => m.bfId == null).map(m => this._forecastRow(m, now)).filter(Boolean);
     const have = new Set(kept.map(m => m.bfId));
     const berthRow = (v, best) => ({
       origin: '', destination: '', operator: '', direction: v.dir, bestTime: best, scheduledTime: null,
@@ -847,7 +847,15 @@ class BerthFirstEngine {
         kept.push(row);
       }
     }
-    return kept;
+    // The trains the berths don't have under way: forecast rows, or listed with a countdown of their own (_countsDown).
+    const due = [];
+    this.forecast = [];
+    for (const m of merged) {
+      if (m.bfId != null) continue;
+      const f = this._forecastRow(m, now);
+      if (f && this._countsDown(m, f, kept, now)) due.push(m); else if (f) this.forecast.push(f);
+    }
+    return due.length ? kept.concat(due) : kept;
   }
 
   // The stations the timing's class rule reads (below) that this path shows the train running through.
@@ -897,6 +905,22 @@ class BerthFirstEngine {
       if (t && Number.isFinite(refMs) && Math.abs(t.getTime() - refMs) <= 30 * 60e3) return true;
     }
     return false;
+  }
+
+  // timing.countUnseen { <direction>: seconds } (Portslade, 22 Dec 2026, Rich agreed): a booked train that is not under way on
+  // the berths yet (standing at its first platform, or further out than they reach) is listed as a closure, on its board or
+  // timetable time, until that many seconds before it crosses: by then it would be moving, so its time can't be right, and it
+  // goes back to the forecast rows ("Expected around"). A crossing without the setting lists only trains under way.
+  // It has no place, strike or clear step of its own (timing.js reads `unseen`), so it never brings BARRIERS DOWN. Not listed
+  // when a train of its number is already under way this way at about its time: that is this train, on the other day's entry.
+  _countsDown(m, f, kept, now) {
+    const until = this.timing.timing.countUnseen && this.timing.timing.countUnseen[m.direction];
+    if (until == null || f.state !== 'forecast') return false;
+    const at = new Date(m.bestTime).getTime();
+    if (at - now.getTime() < until * 1000) return false;
+    if (kept.some(k => k.headcode && k.headcode === m.headcode && k.direction === m.direction && Math.abs(new Date(k.bestTime).getTime() - at) < SAME_TRAIN_MS)) return false;
+    Object.defineProperty(m, 'unseen', { value: true, enumerable: false });
+    return true;
   }
 
   // A forecast row: for a train not on the berths, when it should bring the barrier down and cross, and whether it is
