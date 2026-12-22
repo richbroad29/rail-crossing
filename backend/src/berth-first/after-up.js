@@ -11,7 +11,7 @@
 //   shortestSecs  a closure's barrier-up is shown no sooner than this after its own barrier-down.
 // The closures were put together before any of this moved. So a train the other way that the sharing rule joins to a closure
 // this has moved or lengthened is put in it (it was listed inside it as a closure of its own), and the list is left in the
-// order the closures come: the page counts down to the first (replays 1-16 Nov 2026: not the soonest for 6.7 min a day).
+// order of the barrier-down the page shows: it counts down to the first (replays 1-16 Nov 2026: not the soonest for 6.7 min a day).
 // Trains going the same way can't pass each other: one behind is never shown clearing the crossing before the one in front.
 // A train that has crossed keeps the time it crossed: nothing here moves a fact.
 //
@@ -102,7 +102,7 @@ function waitAfterUp(timing, groups, now, ttlMs) {
     ups.push({ at: o.end, dirs: new Set(o.g.map(a => a.train.direction)), slides: o.slides, gone: false, o });
   }
   const joined = new Set(order.filter(o => o.joined).map(o => o.g)), kept = groups.filter(g => !joined.has(g));
-  kept.sort((x, y) => first(x, 'confClose') - first(y, 'confClose') || first(x, 'predClose') - first(y, 'predClose'));
+  kept.sort((x, y) => first(x, 'predClose') - first(y, 'predClose') || first(x, 'confClose') - first(y, 'confClose'));
   groups.splice(0, groups.length, ...kept);
 }
 

@@ -41,7 +41,7 @@ console.log('1. The definition');
 // The timing engine's few methods after-up.js reads, with trains given as { hc, dir, close, up, place, crossed } (times 'HH:MM:SS').
 function wait(groups, { gone = [], share = 20, block = { waitSecs: 65, shortestSecs: 95 }, now = '12:00:00' } = {}) {
   NOW = at(now);
-  const mk = t => ({ train: { headcode: t.hc, direction: t.dir, bestTime: new RealDate(at(t.up)), bfId: t.hc, _t: t }, predClose: new RealDate(at(t.close)), confClose: new RealDate(at(t.close)), openPred: new RealDate(at(t.up)) });
+  const mk = t => ({ train: { headcode: t.hc, direction: t.dir, bestTime: new RealDate(at(t.up)), bfId: t.hc, _t: t }, predClose: new RealDate(at(t.close)), confClose: new RealDate(at(t.sure || t.close)), openPred: new RealDate(at(t.up)) });
   const gs = groups.map(g => g.map(mk));
   const timing = { timing: { afterBarrierUp: block, mergeOppositeMaxGapSecs: share }, slots: ['east', 'west'],
     clearStepSeen: new Map(gone.map(g => [g.hc, { headcode: g.hc, direction: g.dir, ts: at(g.cleared) }])), _getOpenLagSecs: d => (d === 'east' ? 40 : 18),
@@ -81,6 +81,8 @@ console.log('2. The wait after a barrier-up');
   // the same way: 1C, listed first, is moved behind 1A's barrier-up, past 2B's closure
   r = wait([[{ hc: '1C', dir: 'east', close: '12:01:30', up: '12:01:50', place: 1 }], [{ hc: '1A', dir: 'east', close: '12:00:30', up: '12:03:00', place: 3 }]]);
   check('the closures are listed in the order they come', [wait.list, r['1A'].close < r['1C'].close], [['1A', '1C'], true]);
+  wait([[{ hc: 'a', dir: 'west', close: '12:03:30', up: '12:05:20' }], [{ hc: 'b', dir: 'east', close: '12:00:50', sure: '12:06:00', up: '12:09:00' }]]);
+  check('...by the time the page shows, not the later one BARRIERS DOWN waits for', wait.list[0], 'b');
   check('a wait must be two numbers', [afterUpProblem(undefined), afterUpProblem({ waitSecs: 65, shortestSecs: 95 }), !!afterUpProblem({ waitSecs: -1, shortestSecs: 95 }), !!afterUpProblem(65)], [null, null, true, true]);
 }
 
