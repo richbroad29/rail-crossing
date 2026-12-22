@@ -1581,11 +1581,18 @@ class CrossingState {
     // physical fact, and the estimate cannot overrule it.
     // Otherwise max() with the anchor rule's own answer, so this can only ever defer the close.
     // The BARRIERS DOWN gate is untouched: this moves the countdown, never the CLOSED state.
+    // When the train ahead lets the barrier up (ms), or 0 = no floor: it is not known, or it is known only as a raw
+    // timetable entry and the berths cannot time it. Its booked time is not used: the berths have it, so that would be
+    // a guess (it can be another run, hours away), and it used to throw (live-crossings ticket 14).
+    const openOf = (ahead) => {
+      const blocker = this._trainByHeadcode(ahead.headcode);
+      const open = blocker ? this._openPred(blocker, now) : null;
+      return open ? open.getTime() : 0;
+    };
     const withQueuedEstimate = (info, ahead) => {
       const q = this._queuedEstimate(t, now);
       if (!q || q.close < now.getTime()) return null;
-      const blocker = ahead ? this._trainByHeadcode(ahead.headcode) : null;
-      const floor = blocker ? this._openPred(blocker, now).getTime() : 0;
+      const floor = ahead ? openOf(ahead) : 0;
       if (floor > q.close) return null;
       if (info.held) return info.at.getTime() >= q.close ? null : { at: new Date(q.close), held: false };
       return { at: new Date(Math.max(q.close, info.at.getTime())), held: false };
@@ -1640,8 +1647,7 @@ class CrossingState {
       // Still short of the protecting berth: the barrier cannot come DOWN for this train
       // before it has come UP for the one in front, so floor there too. Not circular — it
       // reads the blocker's open, not the grouping — and max() can only ever defer.
-      const blocker = this._trainByHeadcode(ahead.headcode);
-      const floor = blocker ? this._openPred(blocker, now).getTime() : 0;
+      const floor = openOf(ahead);
       return { at: new Date(Math.max(info.at.getTime(), now.getTime(), floor)), held: true,
                heldReason: heldReasons(info, 'queued') };
     };
@@ -2124,6 +2130,7 @@ class CrossingState {
     }
 
     // RUNG 3 — timetable fallback, anchored per source. Only reached with no live berth.
+    if (!t.bestTime) return null;   // a raw timetable entry (_trainByHeadcode): no time of its own, see openOf
     return new Date(t.bestTime.getTime() + this._getOpenAfterSecs(t.direction, t.source) * 1000);
   }
 
