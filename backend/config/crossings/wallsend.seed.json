@@ -57,8 +57,9 @@
     "_comment_station": "PVNSYAW = Pevensey & Westham (CORPUS). The station every train is timed at next to the crossing; it is on the side whose `before` list names it.",
     "between": [
       "PVNSYAW",
-      "CODNBCH"
+      "BEXHILL"
     ],
+    "_comment_between": "The pair the out-and-back trains are timed at (3S93, 3S94: no time at Cooden Beach). The parser takes a train that crosses twice in one timetable entry only between exactly these two points; a train crossing once is read between its own nearest points, whatever they are.",
     "fraction": 0.2,
     "_comment_fraction": "GUESS: where the crossing lies between the two timing points, from the map; used only to pick the timetable entry nearest the clear step.",
     "before": {

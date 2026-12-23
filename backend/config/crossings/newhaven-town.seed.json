@@ -45,11 +45,21 @@
   "schedule": {
     "station": "NEWHVNT",
     "_comment_station": "NEWHVNT = Newhaven Town (CORPUS). The station every train is timed at next to the crossing; it is on the side whose `before` list names it.",
-    "between": [
-      "STHRHMJ",
-      "NEWHVNT"
-    ],
-    "fraction": 0.97,
+    "between": {
+      "down": [
+        "SESA17",
+        "NEWHVNT"
+      ],
+      "up": [
+        "NEWHVNT",
+        "STHRHMJ"
+      ]
+    },
+    "_comment_between": "The points the out-and-back trains are timed at each way (3S94, 8Y91, 3W90). The parser takes a train that crosses twice in one timetable entry only between exactly these; a train crossing once is read between its own nearest points, whatever they are.",
+    "fraction": {
+      "down": 0.97,
+      "up": 0.03
+    },
     "_comment_fraction": "GUESS: where the crossing lies between the two timing points, from the map; used only to pick the timetable entry nearest the clear step.",
     "before": {
       "down": [

@@ -241,7 +241,12 @@ function composeDefinition({ id, seed, routes, groups, holds, sources = {} }) {
   for (const d of slots) {
     const b = before[d] || [];
     station[d] = b[b.length - 1];
-    if (between.length === 2 && Number.isFinite(sched.fraction)) {
+    // One pair for both ways, or { <direction>: [from, to] } with a fraction each, where trains that pass twice in one timetable
+    // entry are timed at other points each way (Newhaven Town). tools/check-timetable.js says which trains a pair loses.
+    if (!Array.isArray(between)) {
+      const p = between[d], f = (sched.fraction || {})[d];
+      if (need(Array.isArray(p) && p.length === 2 && Number.isFinite(f), `seed: schedule.between.${d} must be [from, to] with schedule.fraction.${d}`)) interp[d] = { from: p[0], to: p[1], fraction: f };
+    } else if (between.length === 2 && Number.isFinite(sched.fraction)) {
       const fwd = b.includes(between[0]);
       interp[d] = fwd ? { from: between[0], to: between[1], fraction: sched.fraction } : { from: between[1], to: between[0], fraction: round1(1 - sched.fraction) };
     }

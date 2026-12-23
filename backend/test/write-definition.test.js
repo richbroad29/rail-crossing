@@ -90,6 +90,11 @@ console.log('A. Yapton: seed + routes + groups + holds');
   check('up chain ends at the clear step\'s berth', def.td.up.approachChain.slice(-3), ['BH76', 'BH74', 'BH72']);
   check('timetable: station + points before + the seed\'s GUESS fraction each way', [def.schedule.tiploc_station, def.schedule.interpolation.down],
     [{ up: 'BRHM', down: 'FORD' }, { from: 'FORD', to: 'BRHM', fraction: 0.5 }]);
+  const two = clone(SEED); two.schedule.between = { up: ['FORD', 'BARNHAM'], down: ['BARNHAM', 'YAPTONX'] }; two.schedule.fraction = { up: 0.4, down: 0.7 };
+  const pair = s => { const r = composeDefinition({ id: 'yapton', seed: s, routes: ROUTES, groups: clone(GROUPS), holds: HOLDS }); return r.problems.length ? r.problems : ['up', 'down'].map(d => r.def.schedule.interpolation[d]); };
+  check('timing points of its own each way', pair(two), [{ from: 'FORD', to: 'BARNHAM', fraction: 0.4 }, { from: 'BARNHAM', to: 'YAPTONX', fraction: 0.7 }]);
+  delete two.schedule.fraction.down;
+  check('  ...a fraction missing: refused', pair(two), ['seed: schedule.between.down must be [from, to] with schedule.fraction.down']);
   check('live barrier + Rich\'s holds', def.liveBarrier, { area: 'BM', crossing: 'YN', holdForNextSecs: { beforeUp: 60, overdue: 90 } });
   const HB = { ...HOLDS, afterBarrierUp: { waitSecs: 53, shortestSecs: 97 }, countUnseen: { up: 440 } }, tb = composeDefinition({ id: 'yapton', seed: SEED, routes: ROUTES, groups: clone(GROUPS), holds: HB }).def.timing;
   check('the measured waits from the holds, and none where they have none', [tb.afterBarrierUp, tb.countUnseen, 'downGuardSecs' in tb, 'afterBarrierUp' in def.timing], [{ waitSecs: 53, shortestSecs: 97 }, { up: 440 }, false, false]);
