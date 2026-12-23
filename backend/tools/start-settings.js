@@ -22,9 +22,10 @@
  *             worse on a Sunday). A split stays only if every group has MIN_GROUP closures and, fitted on every other
  *             week and scored on the weeks between, it wins by GAIN points, wins again the other way round, and is no
  *             worse on Sundays; groups within TWIN seconds of each other from one berth are one.
- *             A measured fact (speed, a gap) makes at most MAX_CUTS groups: finer is noise, with no reason on the ground
- *             (Wallsend's empty trains, 23 Dec 2026: five, a second of speed apart). 4, not 3: at Yapton 3 loses a
- *             real one (55.3 -> 54.8 on unseen weeks); at Polegate, Pevensey and Wallsend 3, 4 and no cap score the same. (A point for EVERY group added was tried at Yapton: worse on unseen days, 55.4 -> 54.9.)
+ *             A measured fact (speed, a gap) makes at most MAX_CUTS groups, and the gain per closure is SURE or more times its
+ *             standard error (23 Dec 2026, fitted to 21 Oct, scored 22 Oct-19 Nov: 3 cuts lost a real split at Yapton,
+ *             55.2 -> 54.8; SURE 3 lost one at Pevensey, 89.3 -> 88.8).
+ *             (A point for EVERY group added was tried at Yapton: worse on unseen days, 55.4 -> 54.9.)
  *   delay     the middle of the delays within 1 point of the best score, on closures whose barrier had been up for
  *             CLEAR_SECS or more (sooner, the last closure decides when it can come down, not the train)
  *   lead      the usual seconds from barrier down to the train crossing, on the same closures
@@ -47,7 +48,7 @@ const FACTS = {
     toBookedDep: 'how long before its booked departure it arrives', prevBerthTime: 'how fast it is running', sinceUp: 'how long the barrier has been up', opposite: 'a train coming the other way', ahead: 'a train just in front' },
   open: { stand: 'how long it is booked to stand at the station', line: 'the line it comes in on', platform: 'its platform', calls: 'whether it stops at a station on the way' },
 };
-const MIN_GROUP = 40, MIN_ROUTE = 8, MIN_TYPE = 8, GAIN = 1, SUNDAY_SLACK = 0.5, CLEAR_SECS = 100, MAX_DEPTH = 2, MAX_AHEAD = 900, TIE = 0.5, TWIN = 5, MAX_CUTS = 4;
+const MIN_GROUP = 40, MIN_ROUTE = 8, MIN_TYPE = 8, GAIN = 1, SUNDAY_SLACK = 0.5, CLEAR_SECS = 100, MAX_DEPTH = 2, MAX_AHEAD = 900, TIE = 0.5, TWIN = 5, MAX_CUTS = 4, SURE = 2;
 const TOTAL = Object.values(WEIGHT).reduce((a, b) => a + b, 0);
 const WEEK = 7 * 86400;
 
@@ -139,7 +140,7 @@ function crossScore(groups, mode, clear, fold, at) {
   const partsOf = l => { if (!fitted.has(l)) { const fit = l.filter(i => i.judge === fold); fitted.set(l, byRoute(fit.length >= MIN_TYPE ? fit : l, mode, clear, [])); } return fitted.get(l); };
   const setFor = (it, l) => { const ps = partsOf(l), p = ps.find(z => it.x.has(z.set.b)) || ps[ps.length - 1]; return p && p.set; };
   for (const g of groups) for (const it of g.items) if (it.judge !== fold) list.push({ it, es: errors(it, setFor(it, g.items), g.pre && setFor(it, g.pre), at) });
-  return { all: points(list, mode), sunday: points(list.filter(z => isSunday(z.it.start)), mode) };
+  return { all: points(list, mode), sunday: points(list.filter(z => isSunday(z.it.start)), mode), by: new Map(list.map(z => [z.it.i, hits(z.es, mode)])) };
 }
 function factsFor(items, mode) {
   const l = []; for (const id of Object.keys(FACTS[mode])) if (id !== 'calls') l.push(F.factById(id));
@@ -147,6 +148,11 @@ function factsFor(items, mode) {
 }
 const reasonOf = (id, mode) => FACTS[mode][id.startsWith('calls:') ? 'calls' : id];
 // The best split of these trains by one fact, or null: every condition in the header must hold.
+// How far a split's gain is beyond luck: the mean change per closure over its standard error, closure against closure.
+function beyondLuck(after, before) {
+  const d = after.flatMap((z, k) => [...z.by].map(([i, p]) => p - (before[k].by.get(i) || 0))), m = d.reduce((x, y) => x + y, 0) / d.length;
+  const sd = Math.sqrt(d.reduce((x, y) => x + (y - m) ** 2, 0) / d.length); return sd ? m / (sd / Math.sqrt(d.length)) : 0;
+}
 function split(items, pre, mode, clear, at, used, log) {
   if (items.length < 2 * MIN_GROUP) return null;
   const b = at;
@@ -158,8 +164,8 @@ function split(items, pre, mode, clear, at, used, log) {
     if (gf.bins && gf.groups.length > MAX_CUTS) { log.push(`${fact.id}: cut into ${gf.groups.length}, more than ${MAX_CUTS}`); continue; }
     if (gf.groups.some(g => g.items.length < MIN_GROUP)) { log.push(`${fact.id}: a group under ${MIN_GROUP}`); continue; }
     const was = pre || (fact.dynamic ? items : null), s = [0, 1].map(k => crossScore(gf.groups.map(g => ({ items: g.items, pre: was })), mode, clear, !!k, at)), gain = s.map((z, k) => z.all - whole[k].all), sun = s.map((z, k) => (z.sunday == null || whole[k].sunday == null ? 0 : z.sunday - whole[k].sunday));
-    const mean = (gain[0] + gain[1]) / 2, sunday = (sun[0] + sun[1]) / 2, ok = mean >= GAIN && gain[0] > 0 && gain[1] > 0 && sunday >= -SUNDAY_SLACK;
-    log.push(`${fact.id}: ${gf.groups.length} groups, ${mean >= 0 ? '+' : ''}${mean.toFixed(1)} (Sundays ${sunday >= 0 ? '+' : ''}${sunday.toFixed(1)})${ok ? '' : ' no'}`);
+    const mean = (gain[0] + gain[1]) / 2, sunday = (sun[0] + sun[1]) / 2, sure = beyondLuck(s, whole), ok = mean >= GAIN && gain[0] > 0 && gain[1] > 0 && sunday >= -SUNDAY_SLACK && sure >= SURE;
+    log.push(`${fact.id}: ${gf.groups.length} groups, ${mean >= 0 ? '+' : ''}${mean.toFixed(1)} (Sundays ${sunday >= 0 ? '+' : ''}${sunday.toFixed(1)}, ${sure.toFixed(1)} x luck)${ok ? '' : ' no'}`);
     if (ok && (!best || mean > best.mean)) best = { fact, gf, mean, sunday, pre: was };
   }
   return best;
