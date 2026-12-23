@@ -86,7 +86,7 @@
     "ttlSecs": 240
   },
   "presentation": {
-    "listed": false,
+    "listed": true,
     "appName": "Polegate Crossing",
     "appShortName": "Crossing",
     "stationName": "Polegate",
