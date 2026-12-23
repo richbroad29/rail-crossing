@@ -125,6 +125,16 @@ console.log('C. Refused, every reason, never a default');
   check('routes that never reach the clear step: refused', r5.problems.some(p => /does not reach the clear step/.test(p)), true);
 }
 
+// ---- C2. a crossing at the end of its own station's platform (23 Dec 2026)
+{
+  const seed = clone(SEED), rt = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'crossings', 'yapton.routes.json'), 'utf8'));
+  seed.schedule.station = 'FORD';
+  const r = composeDefinition({ id: 'yapton', seed, routes: rt, groups: clone(GROUPS), holds: HOLDS });
+  check('schedule.station: the one station, both ways', [r.problems, r.def && r.def.schedule.tiploc_station], [[], 'FORD']);
+  seed.schedule.station = 'NOWHERE';
+  check('a station on neither side: refused', composeDefinition({ id: 'yapton', seed, routes: rt, groups: clone(GROUPS), holds: HOLDS }).problems.some(p => /neither schedule.before/.test(p)), true);
+}
+
 // ---- D. --compare
 console.log('D. Differences');
 check('changed leaves only; comments and written stamps aside',

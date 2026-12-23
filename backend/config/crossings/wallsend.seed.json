@@ -1,0 +1,105 @@
+{
+  "_comment": "Wallsend's DESK FACTS (crossing-launch Stage 1), read by tools/learn-routes.js until it has a definition, and by tools/write-definition.js. Not loaded by the backend (a dotted file name is not a definition). The crossing is just east of Pevensey Bay station (50.81774, 0.34377; station 0.34291), where few trains call, and 1.3 km east of Pevensey & Westham (0.32481), where most do.",
+  "facts": {
+    "name": "Wallsend Level Crossing",
+    "road": "Wallsend Road",
+    "crossingNumber": 1977,
+    "crossingType": "MCB-OD",
+    "_provenance": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 1977, Wallsend Road."
+  },
+  "area": "X7",
+  "_comment_directions": "down = eastbound, leaves Pevensey & Westham about 1.3 km before the crossing. up = westbound, crosses, then calls at Pevensey & Westham.",
+  "directions": {
+    "down": {
+      "clear": {
+        "from": "1423",
+        "to": "1427",
+        "_provenance": "barrier train check 15-20 Dec 2026 (crossing-directory-refresh); to be measured with --find-clear"
+      },
+      "line": "down",
+      "boardTime": "departure",
+      "placesBeyond": [
+        "Normans Bay",
+        "Cooden Beach",
+        "Bexhill",
+        "Hastings",
+        "Ore",
+        "Ashford International"
+      ]
+    },
+    "up": {
+      "clear": {
+        "from": "1422",
+        "to": "1418",
+        "_provenance": "barrier train check 15-20 Dec 2026 (crossing-directory-refresh); to be measured with --find-clear"
+      },
+      "line": "up",
+      "boardTime": "arrival",
+      "placesBeyond": [
+        "Pevensey & Westham",
+        "Hampden Park",
+        "Eastbourne",
+        "Polegate",
+        "Lewes",
+        "Haywards Heath",
+        "Three Bridges",
+        "Gatwick Airport",
+        "London Victoria",
+        "London Bridge",
+        "Brighton",
+        "Hove"
+      ]
+    }
+  },
+  "_comment_placesBeyond": "Checked against every passenger train over the crossing in the 17 Dec 2026 timetable: no place is reached both ways, except those left out.",
+  "schedule": {
+    "station": "PVNSYAW",
+    "_comment_station": "PVNSYAW = Pevensey & Westham (CORPUS). The station every train is timed at next to the crossing; it is on the side whose `before` list names it.",
+    "between": [
+      "PVNSYAW",
+      "CODNBCH"
+    ],
+    "fraction": 0.2,
+    "_comment_fraction": "GUESS: where the crossing lies between the two timing points, from the map; used only to pick the timetable entry nearest the clear step.",
+    "before": {
+      "down": [
+        "EBOURNE",
+        "HMPDNPK",
+        "WILDJN",
+        "PVNSYAW",
+        "PVNSYBY"
+      ],
+      "up": [
+        "BEXHILL",
+        "CODNBCH",
+        "NRMNSBY"
+      ]
+    }
+  },
+  "barrier": {
+    "area": "X7",
+    "crossing": "WAL"
+  },
+  "push": true,
+  "live": {
+    "ttlSecs": 240
+  },
+  "presentation": {
+    "listed": false,
+    "appName": "Wallsend Crossing",
+    "appShortName": "Crossing",
+    "stationName": "Wallsend",
+    "directions": {
+      "down": {
+        "arrow": "→",
+        "marker": "▶",
+        "colour": "#38BDF8"
+      },
+      "up": {
+        "arrow": "←",
+        "marker": "◀",
+        "colour": "#FB923C"
+      }
+    }
+  }
+}

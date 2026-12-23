@@ -1,0 +1,102 @@
+{
+  "_comment": "Polegate's DESK FACTS (crossing-launch Stage 1), read by tools/learn-routes.js until it has a definition, and by tools/write-definition.js. Not loaded by the backend (a dotted file name is not a definition). The crossing is at the west end of Polegate station (50.82118, 0.24408; station 0.24514).",
+  "facts": {
+    "name": "Polegate Level Crossing",
+    "road": "High Street",
+    "crossingNumber": 2080,
+    "crossingType": "MCB-OD",
+    "_provenance": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 2080, High Street."
+  },
+  "area": "X7",
+  "_comment_directions": "down = eastbound, Lewes -> Polegate (towards Eastbourne, Hastings): crosses, then calls at Polegate. up = westbound, leaves Polegate and crosses at once.",
+  "directions": {
+    "down": {
+      "clear": {
+        "from": "1371",
+        "to": "1377",
+        "_provenance": "barrier train check 15-20 Dec 2026 (crossing-directory-refresh); to be measured with --find-clear"
+      },
+      "line": "down",
+      "boardTime": "arrival",
+      "placesBeyond": [
+        "Eastbourne",
+        "Hampden Park",
+        "Bexhill",
+        "Hastings",
+        "Ore",
+        "Ashford International"
+      ]
+    },
+    "up": {
+      "clear": {
+        "from": "1370",
+        "to": "1366",
+        "_provenance": "barrier train check 15-20 Dec 2026 (crossing-directory-refresh); to be measured with --find-clear"
+      },
+      "line": "up",
+      "boardTime": "departure",
+      "placesBeyond": [
+        "Berwick",
+        "Lewes",
+        "Haywards Heath",
+        "Three Bridges",
+        "Gatwick Airport",
+        "London Victoria",
+        "London Bridge",
+        "Brighton",
+        "Hove"
+      ]
+    }
+  },
+  "_comment_placesBeyond": "Checked against every passenger train over the crossing in the 17 Dec 2026 timetable: no place is reached both ways, except those left out.",
+  "schedule": {
+    "station": "POLGATE",
+    "_comment_station": "POLGATE = Polegate (CORPUS). The station every train is timed at next to the crossing; it is on the side whose `before` list names it.",
+    "between": [
+      "STHRHMJ",
+      "POLGATE"
+    ],
+    "fraction": 0.9,
+    "_comment_fraction": "GUESS: where the crossing lies between the two timing points, from the map; used only to pick the timetable entry nearest the clear step.",
+    "before": {
+      "down": [
+        "LEWES",
+        "STHRHMJ",
+        "GLYNDE",
+        "BERWICK"
+      ],
+      "up": [
+        "EBOURNE",
+        "HMPDNPK",
+        "WILDJN",
+        "POLGATE"
+      ]
+    }
+  },
+  "barrier": {
+    "area": "X7",
+    "crossing": "POL"
+  },
+  "push": true,
+  "live": {
+    "ttlSecs": 240
+  },
+  "presentation": {
+    "listed": false,
+    "appName": "Polegate Crossing",
+    "appShortName": "Crossing",
+    "stationName": "Polegate",
+    "directions": {
+      "down": {
+        "arrow": "→",
+        "marker": "▶",
+        "colour": "#38BDF8"
+      },
+      "up": {
+        "arrow": "←",
+        "marker": "◀",
+        "colour": "#FB923C"
+      }
+    }
+  }
+}

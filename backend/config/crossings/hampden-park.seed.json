@@ -1,0 +1,86 @@
+{
+  "_comment": "Hampden Park's DESK FACTS (crossing-launch Stage 1), read by tools/learn-routes.js until it has a definition, and by tools/write-definition.js. Not loaded by the backend (a dotted file name is not a definition). The crossing is at the north end of Hampden Park station (50.79737, 0.27910; station 50.79641).",
+  "facts": {
+    "name": "Hampden Park Level Crossing",
+    "road": "Brassey Avenue / Mountfield Road",
+    "crossingNumber": 2081,
+    "crossingType": "MCB-CCTV",
+    "_provenance": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 2081, Brassey Avenue / Mountfield Road."
+  },
+  "area": "X7",
+  "_comment_directions": "down = southbound, Willingdon Junction -> Hampden Park (towards Eastbourne): crosses, then calls at Hampden Park. up = northbound, leaves Hampden Park and crosses at once. Trains between Lewes and Hastings run into Eastbourne and out again, so they cross twice (2,195 of 5,352 timetable entries): London, Brighton, Hastings and Ore are reached both ways and are on neither list.",
+  "directions": {
+    "down": {
+      "clear": {
+        "from": "1385",
+        "to": "1387",
+        "_provenance": "barrier train check 15-20 Dec 2026 (crossing-directory-refresh); to be measured with --find-clear"
+      },
+      "line": "down",
+      "boardTime": "arrival",
+      "placesBeyond": [
+        "Eastbourne"
+      ]
+    },
+    "up": {
+      "clear": {
+        "from": "1378",
+        "to": "1376",
+        "_provenance": "barrier train check 15-20 Dec 2026 (crossing-directory-refresh); to be measured with --find-clear"
+      },
+      "line": "up",
+      "boardTime": "departure",
+      "placesBeyond": [
+        "Ashford International"
+      ]
+    }
+  },
+  "_comment_placesBeyond": "Checked against every passenger train over the crossing in the 17 Dec 2026 timetable: no place is reached both ways, except those left out.",
+  "schedule": {
+    "station": "HMPDNPK",
+    "_comment_station": "HMPDNPK = Hampden Park (CORPUS). The station every train is timed at next to the crossing; it is on the side whose `before` list names it.",
+    "between": [
+      "WILDJN",
+      "HMPDNPK"
+    ],
+    "fraction": 0.9,
+    "_comment_fraction": "GUESS: where the crossing lies between the two timing points, from the map; used only to pick the timetable entry nearest the clear step.",
+    "before": {
+      "down": [
+        "PVNSYAW",
+        "POLGATE",
+        "WILDJN"
+      ],
+      "up": [
+        "EBOURNE",
+        "HMPDNPK"
+      ]
+    }
+  },
+  "barrier": {
+    "area": "X7",
+    "crossing": "HPK"
+  },
+  "push": true,
+  "live": {
+    "ttlSecs": 240
+  },
+  "presentation": {
+    "listed": false,
+    "appName": "Hampden Park Crossing",
+    "appShortName": "Crossing",
+    "stationName": "Hampden Park",
+    "directions": {
+      "down": {
+        "arrow": "↓",
+        "marker": "▼",
+        "colour": "#38BDF8"
+      },
+      "up": {
+        "arrow": "↑",
+        "marker": "▲",
+        "colour": "#FB923C"
+      }
+    }
+  }
+}

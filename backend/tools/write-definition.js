@@ -203,7 +203,10 @@ function composeDefinition({ id, seed, routes, groups, holds, sources = {} }) {
       interp[d] = fwd ? { from: between[0], to: between[1], fraction: sched.fraction } : { from: between[1], to: between[0], fraction: round1(1 - sched.fraction) };
     }
   }
-  def.schedule = { tiploc_station: station, tiplocsBefore: before };
+  // A crossing at the end of its own station's platform (seed schedule.station) has that one station both ways: trains one
+  // way leave it just before the road, the other way call at it just after.
+  if (sched.station) need(slots.some(d => (before[d] || []).includes(sched.station)), `seed: schedule.station ${sched.station} is in neither schedule.before list (put it on the side it stands)`);
+  def.schedule = { tiploc_station: sched.station || station, tiplocsBefore: before };
   if (slots.every(d => interp[d])) def.schedule.interpolation = interp;
   else notes.push('seed: no schedule.between + fraction: no timetable interpolation written');
 

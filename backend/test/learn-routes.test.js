@@ -373,6 +373,49 @@ fs.writeFileSync(path.join(dirs.sclassDir, 'cclass-AA-2026-11-21.jsonl.gz'), zli
     check('summer: booked 08:40 London is 07:40 UTC (BST)', s && s.lateSecs, 60);
   }
 
+  console.log('\n-- an area\'s plain copy of its neighbour\'s last berth (23 Dec 2026)');
+  {
+    const { countSameSteps, chooseSameBerths } = require('../tools/lib/route-tracker'), T = Date.parse('2026-11-24T06:00:00Z');
+    // As at Hastings: AA steps P1>P2 while BB shows the train in COPY; AA clears P2 as BB shows it in Q1, then BB clears COPY.
+    const day = (outLate) => Array.from({ length: 8 }, (_, i) => { const t = T + i * 600e3, d = `1U0${i}`; return [
+      { area: 'AA', kind: 'step', from: 'P1', to: 'P2', descr: d, t }, { area: 'BB', kind: 'interpose', to: 'COPY', descr: d, t },
+      { area: 'AA', kind: 'cancel', from: 'P2', descr: d, t: t + 85e3 }, { area: 'BB', kind: 'interpose', to: 'Q1', descr: d, t: t + 85e3 }, { area: 'BB', kind: 'cancel', from: 'COPY', descr: d, t: t + 85e3 + outLate },
+      { area: 'BB', kind: 'step', from: 'Q1', to: 'Q2', descr: d, t: t + 170e3 }]; }).flat();
+    const pairs = ev => chooseSameBerths(countSameSteps(ev)).map(x => x.berths.join('='));
+    check('entered and left together: one berth', pairs(day(1000)), ['AA:P2=BB:COPY']);
+    check('left 40 s apart: two berths (a label put up in advance)', pairs(day(40e3)), []);
+    // Followed through, whether BB clears COPY in the same second or the next: one train, from where AA first sees it.
+    for (const late of [0, 1000]) {
+      const runs = [], tr = new RouteTracker({ clears: [{ dir: 'up', area: 'BB', from: 'Q1', to: 'Q2' }], sameBerths: [['BB:COPY', 'AA:P2']], onRun: r => runs.push(r.entry.path.map(p => p[0]).join(' ')) });
+      tr.processDay(day(late).sort((x, y) => x.t - y.t)); check(`cleared ${late / 1000} s apart: every train followed from the other area`, [...new Set(runs)], ['AA:P1 BB:COPY BB:Q1 BB:Q2']);
+    }
+  }
+
+  console.log('\n-- a crossing at the end of its own station: every pass over the road (23 Dec 2026)');
+  {
+    // NTH | road | STN | END: a train from NTH runs into END and comes back out to EAST, over the road twice.
+    const S = (uid, hc, locs) => ({ JsonScheduleV1: { CIF_train_uid: uid, CIF_stp_indicator: 'P', schedule_start_date: '2026-07-01', schedule_end_date: '2026-12-31', schedule_days_runs: '1111111', transaction_type: 'Create',
+      schedule_segment: { signalling_id: hc, CIF_train_category: 'OO', schedule_location: locs } } });
+    const lines = [{ JsonTimetableV1: { Metadata: { type: 'full', sequence: 1 } } },
+      S('A00001', '1U05', [{ tiploc_code: 'NTH', departure: '0800' }, { tiploc_code: 'STN', arrival: '0805', departure: '0806' }, { tiploc_code: 'END', arrival: '0810', departure: '0820' }, { tiploc_code: 'STN', arrival: '0824', departure: '0825' }, { tiploc_code: 'EAST', arrival: '0835' }]),
+      S('B00002', '2U06', [{ tiploc_code: 'STN', departure: '0900' }, { tiploc_code: 'NTH', arrival: '0905' }]),
+      S('C00003', '2U07', [{ tiploc_code: 'END', departure: '1000' }, { tiploc_code: 'STN', arrival: '1004' }])];
+    const f = path.join(tmp, 'cif-twice.json.gz'); fs.writeFileSync(f, zlib.gzipSync(lines.map(l => JSON.stringify(l)).join('\n') + '\n'));
+    const cif = await loadCif(f, { point: { station: 'STN' }, before: { in: ['NTH', 'EAST'], out: ['END', 'STN'] } });
+    check('in and out again: two passes, each with its own direction and time (arrival going in, departure coming out)', (cif.byHeadcode.get('1U05') || []).map(s => [s.dir, s.xMins]), [['in', 485], ['out', 505]]);
+    const at = (hc, dir, t) => { const l = link(cif, { descr: hc, dir, t: Date.parse(t) }); return l && [l.sched.dir, l.lateSecs]; };
+    check('each crossing links to its own pass', [at('1U05', 'in', '2026-11-20T08:05:30Z'), at('1U05', 'out', '2026-11-20T08:26:00Z')], [['in', 30], ['out', 60]]);
+    check('starting at the station and going over the road is a pass', (cif.byHeadcode.get('2U06') || []).map(s => s.dir), ['out']);
+    check('ending at the station without reaching the road is not', cif.byHeadcode.get('2U07'), undefined);
+  }
+
+  console.log('\n-- where a definition says the crossing is (23 Dec 2026)');
+  {
+    const { loadSpec } = require('../tools/learn-routes'), at = id => loadSpec(id, path.join(__dirname, '..', 'config', 'crossings')).point;
+    check('one station per direction: between the two timing points, as its seed says', at('yapton'), { between: ['BRHM', 'FORD'], fraction: 0.5 });
+    check('its own station: that station', at('portslade'), { station: 'PSLDAWH' });
+  }
+
   console.log('\nRun-through: an earlier berth that already shows it (design §5.5)');
   {
     // Planted: route F > S > A > K (K holds the station, threshold 100 s). 40 booked stoppers stop (150 s in K) and

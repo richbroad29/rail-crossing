@@ -208,6 +208,10 @@ class RouteTracker {
         if (this.canon(`${cb.area}:${cb.from}`) === this.canon(`${cc.area}:${cc.to}`)) continue;
         used.add(a); used.add(b);
         cc.pairedWith = cb;
+        // The other area clearing its own name for that same berth in the same second is the same clear, not another: run
+        // on its own it took the train away before the hand-over moved it (A3 CB P042 + X7 CB BJAP, 1F09 24 Nov 06:25:36).
+        const from = this.canon(`${cb.area}:${cb.from}`);
+        for (let c = 0; c < group.length; c++) if (!used.has(c) && group[c].kind === 'cancel' && group[c].descr === cb.descr && this.canon(`${group[c].area}:${group[c].from}`) === from) used.add(c);
         break;
       }
     }
@@ -357,12 +361,43 @@ class RouteTracker {
 // are one berth (a whole vote in the same second, half a vote a second apart: neighbouring areas'
 // reports differ by a second now and then, LA A031→A007 05:37:43 with BM's at :42). Accumulate across
 // days in `votes`, then choose.
+//
+// An area can also keep a plain COPY of its neighbour's last berth, which no step ever enters or leaves: the train's
+// description appears there in the second it steps into the neighbour's berth, and is cleared when it leaves that berth
+// (A3 P018>P042 with X7 CC BJAP, then A3 CB P042 + X7 CC 1440 with X7 CB BJAP; 1U03 24 Nov 2026 05:59:14 and 06:00:39).
+// Unjoined, every train from Hastings started in X7:BJAP, 17 min from Pevensey, though A3 sees it 13 min earlier. A train
+// that enters both within a second and leaves both within two is one vote that they are one berth.
+const COPY_IN_MS = 1000, COPY_OUT_MS = 2000;
+function countCopies(events, vote) {
+  const inTo = new Map();      // descr -> the berths it has just entered: [{ key, area, t, kind }]
+  const byDescr = new Map();   // descr -> pairs entered together and not yet both left: [{ copy, real, outCopy, outReal }]
+  const joinUp = (copy, real, descr) => { const p = { copy, real, outCopy: null, outReal: null }; if (!byDescr.has(descr)) byDescr.set(descr, []); byDescr.get(descr).push(p); };
+  const left = (descr, key, t) => {
+    const l = byDescr.get(descr); if (!l) return;
+    for (let i = l.length - 1; i >= 0; i--) {
+      const p = l[i]; if (p.copy === key) p.outCopy = t; else if (p.real === key) p.outReal = t; else continue;
+      if (p.outCopy === null || p.outReal === null) continue;
+      if (Math.abs(p.outCopy - p.outReal) <= COPY_OUT_MS) { vote(p.copy, p.real, 1); vote(p.real, p.copy, 1); }
+      l.splice(i, 1);
+    }
+    if (!l.length) byDescr.delete(descr);
+  };
+  for (const e of events) {
+    if (e.kind === 'cancel') { left(e.descr, `${e.area}:${e.from}`, e.t); continue; }
+    if (e.kind === 'step') left(e.descr, `${e.area}:${e.from}`, e.t);
+    const key = `${e.area}:${e.to}`, others = (inTo.get(e.descr) || []).filter(x => e.t - x.t <= COPY_IN_MS);
+    for (const o of others) if (o.area !== e.area && o.kind !== e.kind) joinUp(e.kind === 'interpose' ? key : o.key, e.kind === 'interpose' ? o.key : key, e.descr);
+    others.push({ key, area: e.area, t: e.t, kind: e.kind }); inTo.set(e.descr, others);
+  }
+}
+
 function countSameSteps(events, votes = new Map()) {
   const steps = events.filter(e => e.kind === 'step');
   const vote = (a, b, w) => {
     if (!votes.has(a)) votes.set(a, new Map());
     votes.get(a).set(b, (votes.get(a).get(b) || 0) + w);
   };
+  countCopies(events, vote);
   let j0 = 0;
   for (let i = 0; i < steps.length; i++) {
     const x = steps[i];

@@ -30,7 +30,21 @@ const { classOf } = require('../../src/groups/facts');
 /**
  * point: { station: TIPLOC } or { between: [A, B], fraction } — where the crossing is
  * before: { <dir>: [TIPLOC...] } — timing points a train in that direction passes BEFORE the crossing
+ *
+ * Where `before` counts the station itself on one side (it is at the end of the crossing's own platform: Polegate,
+ * Hampden Park), a train crosses at every change of side, so one that comes back over the road the other way (into
+ * Eastbourne and out again) gives one entry per pass. Where it doesn't (Portslade), the first call at the station is it.
  */
+function passes(locs, station, before) {
+  const sideOf = t => Object.keys(before).find(d => before[d].includes(t)) || null;
+  const marks = locs.map(l => ({ l, side: sideOf(l.tiploc) })).filter(m => m.side), out = [];
+  for (let i = 1; i < marks.length; i++) {
+    const a = marks[i - 1], b = marks[i]; if (a.side === b.side) continue;
+    out.push({ dir: a.side, xMins: a.l.tiploc === station ? a.l.mins : b.l.tiploc === station ? (b.l.arr ?? b.l.mins) : (a.l.mins + b.l.mins) / 2 });
+  }
+  return out;
+}
+
 async function loadCif(file, { point, before }) {
   const tiplocs = point.station ? [point.station] : point.between;
   const keep = new Map();      // uid → [schedule]
@@ -66,6 +80,11 @@ async function loadCif(file, { point, before }) {
     const sched = { ...base, headcode: seg.signalling_id, category: seg.CIF_train_category, power: seg.CIF_power_type || null,
       load: seg.CIF_timing_load || null, locs };
     // Direction and booked crossing minute.
+    const add_ = x => { if (!keep.has(x.uid)) keep.set(x.uid, []); keep.get(x.uid).push(x); };
+    if (point.station && Object.values(before).some(set => set.includes(point.station))) {
+      for (const p of passes(locs, point.station, before)) add_({ ...sched, xMins: p.xMins, dir: p.dir });
+      continue;
+    }
     let xMins = null, dir = null;
     if (point.station) {
       const i = locs.findIndex(l => l.tiploc === point.station);
@@ -84,8 +103,7 @@ async function loadCif(file, { point, before }) {
       for (const [d, set] of Object.entries(before)) if (set.includes(locs[first].tiploc)) dir = d;
     }
     sched.xMins = xMins; sched.dir = dir;
-    if (!keep.has(sched.uid)) keep.set(sched.uid, []);
-    keep.get(sched.uid).push(sched);
+    add_(sched);
   }
   const byHeadcode = new Map();
   for (const list of keep.values()) for (const s of list) {

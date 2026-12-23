@@ -26,7 +26,41 @@
         }
       }
     },
-    "X7": { "name": "TBROC East Sussex MCS",        "logRaw": "all", "crossings": {} },
+    "X7": {
+      "name": "TBROC East Sussex MCS",
+      "logRaw": "all",
+      "_crossings_note": "Bound by the train check (crossing-directory-refresh barrier-train-check.js) on 15-20 Dec 2026: every closure holds a train, both ways. raised / lowered chosen from the order of the bits in every closure of 17 Dec: raised goes off first, lowered comes on 20-27 s later, goes off 7-8 s before raised comes back (as Yapton's). The codes are ours, not Network Rail's. Newhaven Town (byte 4F) is not here yet: its raised bit (1) drops out for 1-2 s all day.",
+      "crossings": {
+        "POL": {
+          "name": "Polegate", "type": "MCB-OD",
+          "bits": {
+            "raised":  { "byte": "25", "bit": 0 },
+            "lowered": { "byte": "25", "bit": 7 }
+          }
+        },
+        "PEV": {
+          "name": "Pevensey", "type": "MCB-OD",
+          "bits": {
+            "raised":  { "byte": "28", "bit": 0 },
+            "lowered": { "byte": "28", "bit": 7 }
+          }
+        },
+        "WAL": {
+          "name": "Wallsend", "type": "MCB-OD",
+          "bits": {
+            "raised":  { "byte": "2B", "bit": 0 },
+            "lowered": { "byte": "2B", "bit": 7 }
+          }
+        },
+        "HPK": {
+          "name": "Hampden Park", "type": "MCB-CCTV",
+          "bits": {
+            "raised":  { "byte": "1E", "bit": 1 },
+            "lowered": { "byte": "1E", "bit": 0 }
+          }
+        }
+      }
+    },
     "RT": { "name": "Marston Vale MCS",             "logRaw": "all", "crossings": {} },
     "EN": { "name": "Cambridge IECC (Ely-Norwich)", "logRaw": "all", "crossings": {} },
     "EH": { "name": "Eastleigh",                    "logRaw": "all", "crossings": {} },

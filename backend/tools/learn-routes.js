@@ -165,6 +165,15 @@ function parseArgs(argv) {
 }
 
 // ---------------------------------------------------------------- the crossing
+// Where a definition says the crossing is, for the timetable: at its own station, or (one station per direction: Yapton)
+// between the two timing points either side. Read as a station, that pair matched no train at all (22 Dec 2026).
+function pointOf(sched) {
+  if (typeof sched.tiploc_station === 'string') return { station: sched.tiploc_station };
+  const i = Object.entries(sched.interpolation || {}).filter(([k]) => !k.startsWith('_')).map(([, v]) => v)[0];
+  if (!i) throw new Error('schedule: one station per direction needs an interpolation (the timing points either side)');
+  return { between: [i.from, i.to], fraction: i.fraction };
+}
+
 function loadSpec(id, configDir) {
   const defFile = path.join(configDir, `${id}.json`);
   const seedFile = path.join(configDir, `${id}.seed.json`);
@@ -176,7 +185,7 @@ function loadSpec(id, configDir) {
       id, source: `config/crossings/${id}.json`, area, dirs,
       clears: dirs.map(d => ({ dir: d, area: def.td[d].clear.area || area, from: def.td[d].clear.from, to: def.td[d].clear.to,
         provenance: `definition td.${d}.clear` })),
-      point: { station: def.schedule.tiploc_station },
+      point: pointOf(def.schedule),
       before: def.schedule.tiplocsBefore,
       barrier: def.sclass && def.sclass.crossing ? { crossing: def.sclass.crossing } : null
     };
