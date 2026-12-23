@@ -77,9 +77,9 @@ const runFor = async (full, days) => {
       if (l.includes('JsonTimetableV1')) { if (!header) header = l; continue; }
       if (!l.startsWith('{"JsonScheduleV1"')) continue;
       const s = JSON.parse(l).JsonScheduleV1;
+      if (!touch.has(s.CIF_train_uid)) continue;   // `touch` is complete before the first update is taken; only these are written
       const k = keyOf(s);
       if (s.transaction_type === 'Delete') { if (store.delete(k)) n++; continue; }
-      if (re.test(l)) touch.add(s.CIF_train_uid);
       store.set(k, l); n++;
     }
     return n;
@@ -106,6 +106,7 @@ const runFor = async (full, days) => {
   const pending = days.slice().sort();
   for (const u of updates) {
     while (pending.length && pending[0] < u.date) await writeDay(pending.shift());
+    if (!pending.length) break;                    // the last day asked for is written
     const n = await take(u.f); log.push(`applied ${u.f} (${n})`);
   }
   while (pending.length) await writeDay(pending.shift());
