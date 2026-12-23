@@ -317,7 +317,7 @@
 {"n":1976,"name":"Southbourne","road":"Stein Road","town":"Southbourne","la":"Chichester","cc":"West Sussex","country":"England","county":"West Sussex","lat":50.8483,"lon":-0.90826,"pg":"southbourne"},
 {"n":1977,"name":"Wallsend","road":"Wallsend Road","town":"Pevensey","la":"Wealden","cc":"East Sussex","country":"England","county":"East Sussex","lat":50.81773,"lon":0.34377,"alt":["A259"],"pg":"wallsend"},
 {"n":2079,"name":"Berwick","road":"Station Road","town":"Selmeston","la":"Wealden","cc":"East Sussex","country":"England","county":"East Sussex","lat":50.84027,"lon":0.16611,"pg":"berwick"},
-{"n":2080,"name":"Polegate","road":"High Street","town":"Polegate","la":"Wealden","cc":"East Sussex","country":"England","county":"East Sussex","lat":50.82118,"lon":0.24408,"pg":"polegate"},
+{"n":2080,"name":"Polegate Level Crossing","road":"High Street","town":"Polegate","la":"Wealden","cc":"East Sussex","country":"England","county":"East Sussex","lat":50.82118,"lon":0.24408,"id":"polegate"},
 {"n":2081,"name":"Hampden Park","road":"Brassey Avenue / Mountfield Road","town":"Eastbourne","la":"Eastbourne","cc":"East Sussex","country":"England","county":"East Sussex","lat":50.79737,"lon":0.2791,"pg":"hampden-park"},
 {"n":2082,"name":"Reigate","road":"Reigate Hill / London Road","town":"Reigate","la":"Reigate and Banstead","cc":"Surrey","country":"England","county":"Surrey","lat":51.24213,"lon":-0.20525,"alt":["A217"]},
 {"n":2083,"name":"Newhaven Town","road":"Drove Road","town":"Newhaven","la":"Lewes","cc":"East Sussex","country":"England","county":"East Sussex","lat":50.79557,"lon":0.05502,"alt":["A259"],"pg":"newhaven-town"},

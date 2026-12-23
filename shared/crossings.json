@@ -1,4 +1,40 @@
 {
+  "polegate": {
+    "_generated": "From backend/config/crossings/polegate.json by scripts/build-crossings.js. Do not edit; edit the definition and rebuild.",
+    "name": "Polegate Level Crossing",
+    "road": "High Street",
+    "station": null,
+    "closeBefore": {
+      "down": 2.5,
+      "up": 1.5
+    },
+    "openAfter": {
+      "down": 0.8,
+      "up": 0.4
+    },
+    "directions": {
+      "down": {
+        "arrow": "→",
+        "marker": "▶",
+        "colour": "#38BDF8",
+        "boardTime": "arrival"
+      },
+      "up": {
+        "arrow": "←",
+        "marker": "◀",
+        "colour": "#FB923C",
+        "boardTime": "departure"
+      }
+    },
+    "feedbackUrl": "https://script.google.com/macros/s/AKfycbysyTa8ic8nSz2_-_wBKnrzss2DsNAnlIrFKYa9H_We1QrxRVXl1iKh6MvWSNdE7XjbAw/exec",
+    "push": true,
+    "confidenceWindows": {
+      "schedule_secs": 120,
+      "ldb_near_secs": 90,
+      "td_approach_secs": 60,
+      "td_protecting_secs": 30
+    }
+  },
   "portslade": {
     "_generated": "From backend/config/crossings/portslade.json by scripts/build-crossings.js. Do not edit; edit the definition and rebuild.",
     "name": "Portslade Level Crossing",
