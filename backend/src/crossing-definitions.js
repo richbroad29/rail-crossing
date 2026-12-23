@@ -17,6 +17,7 @@ const { isValidArea } = require('./td-paths');
 const { compileLogic } = require('./groups/logic');
 const { sameWayProblem } = require('./same-way');
 const { afterUpProblem } = require('./berth-first/after-up');
+const { stillToComeProblems } = require('./berth-first/still-to-come');
 
 const DEFAULT_DIR = path.join(__dirname, '..', 'config', 'crossings');
 const ID_RE = /^[a-z0-9][a-z0-9-]*$/;
@@ -230,14 +231,17 @@ function groupsProblems(def, routes) {
 
 // A definition's liveBarrier block (its real barrier, where the feed reports it): none = no problems. Its two holds decide
 // which trains share the closure the barrier is down for (berth-first/engine.js) and are measured for each crossing
-// (crossing-launch skill; Yapton 6 Dec): never a default, never another crossing's, so a block without them is refused.
+// (crossing-launch skill; Yapton 6 Dec): never a default, never another crossing's, so a block without them is refused. Its
+// numbers for the closures still to come (berth-first/still-to-come.js) may be absent: that rule is then off.
 function liveBarrierProblems(def) {
   const b = def && def.liveBarrier;
   if (!b) return [];
   const h = b.holdForNextSecs;
   if (!h || typeof h !== 'object') return ['liveBarrier.holdForNextSecs { beforeUp, overdue } is missing: measured per crossing (crossing-launch skill)'];
+  const chains = {};
+  for (const d of Object.keys(def.directions || {})) chains[d] = ((def.td && def.td[d]) || {}).approachChain || [];
   return ['beforeUp', 'overdue'].filter(k => !(Number.isFinite(h[k]) && h[k] >= 0 && h[k] <= 600))
-    .map(k => `liveBarrier.holdForNextSecs.${k} must be seconds, 0-600, is ${JSON.stringify(h[k])}`);
+    .map(k => `liveBarrier.holdForNextSecs.${k} must be seconds, 0-600, is ${JSON.stringify(h[k])}`).concat(stillToComeProblems(b, chains));
 }
 
 module.exports = {

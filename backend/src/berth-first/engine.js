@@ -41,6 +41,7 @@ const { parseLondonWallClock, londonDateStamp } = require('../time-utils');
 const { FeedHealth, OUTAGE_MESSAGE } = require('./feed-health');
 const { stationFor } = require('../schedule-parser');
 const { LiveBarrier } = require('./live-barrier');
+const { StillToCome } = require('./still-to-come');
 const { compileLogic } = require('../groups/logic');
 const { TrainGroups, project, minsToMs } = require('./groups');
 const { goesElsewhere, RunHistory } = require('./unlinked');
@@ -139,6 +140,10 @@ class BerthFirstEngine {
       this.holdBeforeUpMs = h.beforeUp * 1e3;
       this.holdOverdueMs = h.overdue * 1e3;
     }
+    // The times the page is given for the closures still to come, while the real barrier is up (still-to-come.js); null where
+    // the crossing's liveBarrier block has neither of its numbers.
+    const lb = config.liveBarrier || {};
+    this.stillToCome = lb.whenTimePasses || lb.shortestAheadSecs ? new StillToCome(lb) : null;
     this.real = null;                 // the closure the real barrier is down for: { start, ids, end, trains, holdingOpen }
     // Unlinked trains, steps 2 and 3 (unlinked.js, ticket 26 part 4): the history of this crossing's runs (loadRunHistory,
     // at startup, from the run log), the runs open now (one per train and direction), and where each ended run goes
@@ -274,6 +279,7 @@ class BerthFirstEngine {
     if (this.ownsTdArea(evt.area)) this.health.heard(evt.area, Date.parse(evt.ts), Date.now());
     const taken = this._takeEvent(evt);
     if (this.barrier) this._crossedUnderUp(evt);
+    if (this.stillToCome) this._noteStep(evt);
     return taken;
   }
 
@@ -328,6 +334,16 @@ class BerthFirstEngine {
     if (this.barrier.upBitHeldAt(now, CROSSED_UP_HELD_MS)) this._barrierDistrust('crossed while up', now);
   }
 
+  // A train's step in the crossing's own signalling area, for the time given once the one shown has run out (still-to-come.js).
+  _noteStep(evt) {
+    if (evt.event !== 'CA' || !evt.to || evt.area !== (this.config.td && this.config.td.area)) return;
+    const ls = this.tracker.lastStep;
+    if (!ls || !ls.entry || ls.entry.key !== this.tracker.canon(`${evt.area}:${evt.to}`)) return;
+    const now = Date.now();
+    this.stillToCome.step(ls.entry.id, evt.to, now, this.barrier.trusted && this.barrier.state === 'up');
+    this.stillToCome.prune(now);
+  }
+
   // Rule 7: a gap in the feed of the barrier's area since the signal was last proven (its messages are sent only on a
   // change, so any made in the gap are lost for good).
   _barrierFeedCheck(now) {
@@ -366,7 +382,7 @@ class BerthFirstEngine {
       out.push(this._realPeriod(this.real, now));
     }
     for (const p of rest) out.push({ ...p, barrier: 'awaiting' });
-    return out;
+    return this.stillToCome ? this.stillToCome.apply(out, now, B.state === 'up') : out;
   }
 
   // Which of the estimates' closures the real one is: the one due within LINK_MS when it came down (rule 2), or, once

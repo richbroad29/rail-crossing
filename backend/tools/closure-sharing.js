@@ -297,6 +297,8 @@ function holdsFile(o, pick, decided, liveBarrier, previous = null) {
     ...(liveBarrier ? { holdForNextSecs: { beforeUp: pick.beforeUp, overdue: pick.overdue } } : {}),
     mergeOppositeMaxGapSecs: pick.opposite,
     sameDirectionShare: pick.same,
+    // not this tool's to choose, so kept as they are: the numbers for the closures still to come (src/berth-first/still-to-come.js)
+    ...Object.fromEntries(['whenTimePasses', '_comment_whenTimePasses', 'shortestAheadSecs', '_comment_shortestAheadSecs'].filter(k => previous && previous[k] !== undefined).map(k => [k, previous[k]])),
     ...(previous ? { _previous: { holdForNextSecs: previous.holdForNextSecs, mergeOppositeMaxGapSecs: previous.mergeOppositeMaxGapSecs, sameDirectionShare: previous.sameDirectionShare, _provenance: previous._provenance } } : {}) };
   return h;
 }

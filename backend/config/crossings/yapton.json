@@ -219,9 +219,8 @@
         "safetyNetSecs": 123
       }
     },
-    "sameDirectionShare": "never",
-    "_comment_sameDirectionShare": "Two trains going the same way: \"never\" one closure on predicted times, or \"overlap\" = one whenever the two predictions overlap (src/same-way.js). tools/closure-sharing.js: 14635 same-direction pairs over 163 days, never 0.34 wrong a day, overlap 1.81. Rich, 21 Dec 2026 (live-crossings ticket 07).",
     "mergeOppositeMaxGapSecs": 0,
+    "sameDirectionShare": "never",
     "_comment_mergeOppositeMaxGapSecs": "tools/closure-sharing.js 2026-12-13: 41481 pairs over 163 days, gap = planned barrier-up to planned barrier-down. x scanned every second from 0 s; chosen = the lowest within 5% of the fewest wrong. Opposite: 26846 pairs, kept share under half from 0-15 s, best 3 s, chosen 0 s, picked 0. Same direction: 14635 pairs, kept 55 (the engine: only when they overlap). beforeUp: best 3 s, chosen 0 s, picked 0. overdue: 9776 pairs, best 125 s, chosen 114 s, picked 114. Decided: Rich, 13 Dec 2026 (one x per setting; overdue per pair of types tested 9-12% better every day against the others, shown to Rich separately). Measured on ticket 07's definition B (logic tool settings v135, data 23 Jun-8 Dec, S-Class barrier)."
   },
   "_comment_facts": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 1939, Yapton Lane, MCB-CCTV.",
@@ -232,7 +231,23 @@
       "beforeUp": 0,
       "overdue": 114
     },
-    "_comment_holdForNextSecs": "tools/closure-sharing.js 2026-12-13: 41481 pairs over 163 days, gap = planned barrier-up to planned barrier-down. x scanned every second from 0 s; chosen = the lowest within 5% of the fewest wrong. Opposite: 26846 pairs, kept share under half from 0-15 s, best 3 s, chosen 0 s, picked 0. Same direction: 14635 pairs, kept 55 (the engine: only when they overlap). beforeUp: best 3 s, chosen 0 s, picked 0. overdue: 9776 pairs, best 125 s, chosen 114 s, picked 114. Decided: Rich, 13 Dec 2026 (one x per setting; overdue per pair of types tested 9-12% better every day against the others, shown to Rich separately). Measured on ticket 07's definition B (logic tool settings v135, data 23 Jun-8 Dec, S-Class barrier)."
+    "_comment_holdForNextSecs": "tools/closure-sharing.js 2026-12-13: 41481 pairs over 163 days, gap = planned barrier-up to planned barrier-down. x scanned every second from 0 s; chosen = the lowest within 5% of the fewest wrong. Opposite: 26846 pairs, kept share under half from 0-15 s, best 3 s, chosen 0 s, picked 0. Same direction: 14635 pairs, kept 55 (the engine: only when they overlap). beforeUp: best 3 s, chosen 0 s, picked 0. overdue: 9776 pairs, best 125 s, chosen 114 s, picked 114. Decided: Rich, 13 Dec 2026 (one x per setting; overdue per pair of types tested 9-12% better every day against the others, shown to Rich separately). Measured on ticket 07's definition B (logic tool settings v135, data 23 Jun-8 Dec, S-Class barrier).",
+    "whenTimePasses": {
+      "addSecs": 25,
+      "afterStepSecs": {
+        "up": {
+          "BH74": 15,
+          "BH72": 14
+        },
+        "down": {
+          "BH73": 24,
+          "BH71": 38
+        }
+      }
+    },
+    "_comment_whenTimePasses": "The barrier-down time shown has run out with the barrier still up (src/berth-first/still-to-come.js): once, that time + addSecs, then the usual wait after each later step. Measured 23 Jun-19 Nov 2026 against the real barrier: 14,426 times the time ran out; wait still to come, middle 32 s, 1 in 10 under 6 s, 1 in 10 over 95 s; the train's place or every known fact got less than 1 s nearer on average. 25 s not 32: chosen partly to stay inside the 30 s late limit (Rich told, 23 Dec). afterStepSecs = the middle wait after a step made once the time had run out, both halves of those days alike. Gain, 20 Nov-2 Dec (13 days, on recorded pages): barrier down within limits at the event 44 -> 66% of closures. Rich agreed 23 Dec 2026.",
+    "shortestAheadSecs": 85,
+    "_comment_shortestAheadSecs": "A closure still to come is never shown shorter than this until one of its trains is past its trigger (src/berth-first/still-to-come.js). 4.7% of real closures are shorter, 23 Jun-19 Nov 2026. Applied after the trigger too, it made 15 barrier-up times wrong and 2 right in the last minute, so it stops there. Gain, 20 Nov-2 Dec: 47 barrier-up times put right, 1 made wrong; closures shown opening before they close 2,711 -> 0 s. Rich agreed 23 Dec 2026."
   },
   "push": true,
   "live": {
@@ -267,7 +282,7 @@
     "_comment": "Written by tools/write-logic.js from the logic tool's saved settings and data file — never edit by hand (rerun it). Read by src/groups/logic.js (checks) and src/berth-first/groups.js (each train's group, at every berth).",
     "format": 2,
     "written": {
-      "at": "2026-12-15T21:09:18.546Z",
+      "at": "2026-12-23T10:33:27.766Z",
       "by": "tools/write-logic.js",
       "settings": {
         "crossing": "yapton",

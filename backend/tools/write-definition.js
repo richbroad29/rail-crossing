@@ -263,6 +263,12 @@ function composeDefinition({ id, seed, routes, groups, holds, sources = {} }) {
     if (S.barrier.downBit === false) def.liveBarrier.downBit = false;
     def.liveBarrier.holdForNextSecs = { beforeUp: H.holdForNextSecs.beforeUp, overdue: H.holdForNextSecs.overdue };
     if (H._provenance) def.liveBarrier._comment_holdForNextSecs = H._provenance;
+    // The closures still to come (src/berth-first/still-to-come.js): measured per crossing once it has its own record; off until then.
+    for (const [k, off] of [['whenTimePasses', 'the page says "Overdue" once a barrier-down time runs out'], ['shortestAheadSecs', 'a closure still to come may be shown shorter than any real one']]) {
+      if (H[k] === undefined) { notes.push(`holds: no ${k}: ${off}`); continue; }
+      def.liveBarrier[k] = H[k];
+      if (H[`_comment_${k}`]) def.liveBarrier[`_comment_${k}`] = H[`_comment_${k}`];
+    }
   }
   if (S.push !== undefined) def.push = S.push;
   if (S.live) def.live = S.live;

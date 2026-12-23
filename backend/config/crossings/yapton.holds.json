@@ -8,6 +8,22 @@
   "mergeOppositeMaxGapSecs": 0,
   "sameDirectionShare": "never",
   "_comment_sameDirectionShare": "Same-direction pairs of the same count (tools/closure-sharing.js): never 0.34 wrong a day, overlap 1.81. Rich, 21 Dec 2026 (live-crossings ticket 07).",
+  "whenTimePasses": {
+    "addSecs": 25,
+    "afterStepSecs": {
+      "up": {
+        "BH74": 15,
+        "BH72": 14
+      },
+      "down": {
+        "BH73": 24,
+        "BH71": 38
+      }
+    }
+  },
+  "_comment_whenTimePasses": "The barrier-down time shown has run out with the barrier still up (src/berth-first/still-to-come.js): once, that time + addSecs, then the usual wait after each later step. Measured 23 Jun-19 Nov 2026 against the real barrier: 14,426 times the time ran out; wait still to come, middle 32 s, 1 in 10 under 6 s, 1 in 10 over 95 s; the train's place or every known fact got less than 1 s nearer on average. 25 s not 32: chosen partly to stay inside the 30 s late limit (Rich told, 23 Dec). afterStepSecs = the middle wait after a step made once the time had run out, both halves of those days alike. Gain, 20 Nov-2 Dec (13 days, on recorded pages): barrier down within limits at the event 44 -> 66% of closures. Rich agreed 23 Dec 2026.",
+  "shortestAheadSecs": 85,
+  "_comment_shortestAheadSecs": "A closure still to come is never shown shorter than this until one of its trains is past its trigger (src/berth-first/still-to-come.js). 4.7% of real closures are shorter, 23 Jun-19 Nov 2026. Applied after the trigger too, it made 15 barrier-up times wrong and 2 right in the last minute, so it stops there. Gain, 20 Nov-2 Dec: 47 barrier-up times put right, 1 made wrong; closures shown opening before they close 2,711 -> 0 s. Rich agreed 23 Dec 2026.",
   "_previous": {
     "holdForNextSecs": {
       "beforeUp": 60,
