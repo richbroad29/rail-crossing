@@ -195,7 +195,15 @@
         return EST(enc9999(opp < 0 ? -1 : (tau != null && opp - tau < 0 ? -1 : opp - (tau || 0))));
       }, enc9999) },
     { id: 'ahead', cls: 1, kind: 'num', cont: true, dynamic: true, closeOnly: true, needs: 'context', value: x => (x.cx ? (x.cx[1] < 0 ? 9999 : x.cx[1]) : null),
-      live: (L, A) => atAOr(L, A, 'ahead', () => (!L.others || L.others.ahead == null ? UNKNOWN : EST(enc9999(L.others.ahead))), enc9999) },
+      // Before A: the train in front now, unless it will have crossed by the time this one strikes A (on record it is then
+      // no train ahead). Until 23 Dec 2026 any train in front counted, however far: Polegate's trains 12-20 min out were put
+      // among those close behind another and shown coming down about 5 min late (22 Nov - 2 Dec, 822 readings).
+      live: (L, A) => atAOr(L, A, 'ahead', () => {
+        if (!L.others || L.others.ahead == null) return UNKNOWN;
+        const { ahead, mine } = L.others, tau = tauOf(L);
+        const toA = tau == null ? null : Math.max(0, tau - (L.now - L.curMs) / 1000);
+        return EST(enc9999(ahead >= 0 && mine != null && toA != null && mine - ahead <= toA ? -1 : ahead));
+      }, enc9999) },
     // Seconds from the barrier last going up to the strike into A (-1: the barrier was down then). Before A: the
     // barrier's last up is a fact once it has gone up; while it is down, its up is estimated (the closure's start plus
     // the usual closure length, and not before now); the strike into A is estimated from where the train is.
