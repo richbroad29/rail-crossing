@@ -21,7 +21,10 @@
  *             Never the train number, the hour or the day (Portslade, 22 Dec 2026: groups by number were 5.4 points
  *             worse on a Sunday). A split stays only if every group has MIN_GROUP closures and, fitted on every other
  *             week and scored on the weeks between, it wins by GAIN points, wins again the other way round, and is no
- *             worse on Sundays; groups within TWIN seconds of each other from one berth are one (a point for EVERY group added was tried at Yapton: worse on unseen days, 55.4 -> 54.9)
+ *             worse on Sundays; groups within TWIN seconds of each other from one berth are one.
+ *             A measured fact (speed, a gap) makes at most MAX_CUTS groups: finer is noise, with no reason on the ground
+ *             (Wallsend's empty trains, 23 Dec 2026: five, a second of speed apart). 4, not 3: at Yapton 3 loses a
+ *             real one (55.3 -> 54.8 on unseen weeks); at Polegate, Pevensey and Wallsend 3, 4 and no cap score the same. (A point for EVERY group added was tried at Yapton: worse on unseen days, 55.4 -> 54.9.)
  *   delay     the middle of the delays within 1 point of the best score, on closures whose barrier had been up for
  *             CLEAR_SECS or more (sooner, the last closure decides when it can come down, not the train)
  *   lead      the usual seconds from barrier down to the train crossing, on the same closures
@@ -44,7 +47,7 @@ const FACTS = {
     toBookedDep: 'how long before its booked departure it arrives', prevBerthTime: 'how fast it is running', sinceUp: 'how long the barrier has been up', opposite: 'a train coming the other way', ahead: 'a train just in front' },
   open: { stand: 'how long it is booked to stand at the station', line: 'the line it comes in on', platform: 'its platform', calls: 'whether it stops at a station on the way' },
 };
-const MIN_GROUP = 40, MIN_ROUTE = 8, MIN_TYPE = 8, GAIN = 1, SUNDAY_SLACK = 0.5, CLEAR_SECS = 100, MAX_DEPTH = 2, MAX_AHEAD = 900, TIE = 0.5, TWIN = 5;
+const MIN_GROUP = 40, MIN_ROUTE = 8, MIN_TYPE = 8, GAIN = 1, SUNDAY_SLACK = 0.5, CLEAR_SECS = 100, MAX_DEPTH = 2, MAX_AHEAD = 900, TIE = 0.5, TWIN = 5, MAX_CUTS = 4;
 const TOTAL = Object.values(WEIGHT).reduce((a, b) => a + b, 0);
 const WEEK = 7 * 86400;
 
@@ -152,6 +155,7 @@ function split(items, pre, mode, clear, at, used, log) {
   for (const fact of factsFor(items, mode)) {
     if (used.has(fact.id)) continue;
     const gf = R.groupFact(items, fact, { b, N: R.noiseOf(xs), mode }); if (!gf || gf.groups.length < 2) continue;
+    if (gf.bins && gf.groups.length > MAX_CUTS) { log.push(`${fact.id}: cut into ${gf.groups.length}, more than ${MAX_CUTS}`); continue; }
     if (gf.groups.some(g => g.items.length < MIN_GROUP)) { log.push(`${fact.id}: a group under ${MIN_GROUP}`); continue; }
     const was = pre || (fact.dynamic ? items : null), s = [0, 1].map(k => crossScore(gf.groups.map(g => ({ items: g.items, pre: was })), mode, clear, !!k, at)), gain = s.map((z, k) => z.all - whole[k].all), sun = s.map((z, k) => (z.sunday == null || whole[k].sunday == null ? 0 : z.sunday - whole[k].sunday));
     const mean = (gain[0] + gain[1]) / 2, sunday = (sun[0] + sun[1]) / 2, ok = mean >= GAIN && gain[0] > 0 && gain[1] > 0 && sunday >= -SUNDAY_SLACK;
