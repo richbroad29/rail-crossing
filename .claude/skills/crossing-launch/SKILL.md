@@ -11,8 +11,9 @@ description: The process for adding a new level crossing to railcrossing.uk — 
 > commands for everything Rich does not decide: the definition is written by `tools/write-definition.js`, the
 > replay check is `tools/replay-check.js`. Gates 2 and 3 restated (Rich, 11 Dec). The "Now / Berth-first" markers
 > are gone: a new crossing is predicted by the berth-first engine. **2026-12-22 (Rich): Stages 5 and 6 are set with the
-> `crossing-improve` skill**, not by Rich in the logic tool; he agrees one proposal. Add a dated line here whenever a stage changes,
-> and say why.
+> `crossing-improve` skill**, not by Rich in the logic tool; he agrees one proposal. **2026-12-23 (Rich): gate 13**, the page lists the first trains of the
+> morning all night: Portslade and Yapton both said "no more closures" for hours with trains due from about 5 am, and no other gate could
+> see it. Add a dated line here whenever a stage changes, and say why.
 
 **The goal (Rich, 4 Dec 2026, updated 22 Dec):** launching a crossing needs from Rich only his "agreed" to one proposal
 (its groups, triggers, leads, lags and which trains share a closure) and the go words. Everything else is a command, or a
@@ -242,6 +243,11 @@ whenever a group, trigger or lag changes. Where that file says stop, stop and ta
 3. Read the report, then bring it to Rich in his format: the launch checks first, then each section in his order,
    with clock-time examples checked against the records; `look.js result` records it. Any **STOP** comes to Rich with the reason, before the go
    words.
+4. **The nights** (gate 13), a weekday, a Saturday and a Sunday of those days, plus a holiday if there is one (~3-5 min a night, up to 3 at
+   once): `node .claude/skills/crossing-launch/scripts/overnight-check.js <id> --backend <backend-v2 checkout>/backend --days <the nights>
+   --logs ~/rc-data/pack --tt <dir>/tt --page <main checkout>/shared --out <dir>/nights`, with step 2's `--def` and `--hist`.
+   Every berth-first crossing gets the fix from the shared code: the next day's trains are listed up to 10:00, so there is nothing to set.
+   The check is for a crossing whose own timetable still leaves it blank, because its first train of some morning is later than that. A STOP says what to do.
 - **A change at a live crossing** (new settings, a code change): the same command with `--vs-def <the
   live definition>` replays both on the same days; every measure is paired by real closure with a 95% range.
 
@@ -261,6 +267,7 @@ whenever a group, trigger or lag changes. Where that file says stop, stop and ta
 | 10 | Replayable inputs | Every input the crossing uses is logged and drives the replay | By construction (`replay-day.js` reads only the logs) |
 | 11 | Coverage | 25-minute aim met on every route, or explained | `learn-routes.js` (Stage 3) |
 | 12 | Closing soon lead | The full 90 s warning share, shown beside Yapton's | `replay-check.js` (shown, no bar) |
+| 13 | Overnight list | Something listed at every look, every 10 min from midnight to 06:00 UTC: 0 blank, on a weekday, a Saturday and a Sunday | `overnight-check.js` (step 4) |
 
 Gates 2 and 3 replaced two spread bars copied from Portslade (close sd < 45 s, open sd < 20 s), which Yapton passed
 trimmed and failed raw (Rich, 11 Dec). The reference is an MCB-CCTV crossing: an automatic crossing should close
@@ -397,6 +404,8 @@ the gates before it are the replay check (Stage 8), the capacity check (step 2) 
 ## Stage 11 — Watch — code
 
 - `crossing-audit` on days 1, 7 and 30; findings into `crossing-audit/KNOWN-ISSUES.md` tagged with the id.
+- **The first morning, gate 13 on the live page:** on the server `node tools/page-record.js` (next point) writes `stream-<date>.jsonl`; copy it
+  to the Mac, then `node .claude/skills/crossing-launch/scripts/overnight-check.js <id> --record stream-<date>.jsonl`. Again on the first Sunday.
 - **Capacity a day on:** Stage 9 step 2's after-launch reading, its row in `SCALE.md` item 8's table.
 - **What the page was told** comes from the server's own record (live-crossings ticket 03, live 17 Dec 2026): the daily
   app log's `cat:"page"` lines (state on change, a snapshot every 15 min, every change the page was sent). On the
