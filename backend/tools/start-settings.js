@@ -84,14 +84,18 @@ function errors(it, set, pre, at) {
 const hits = (es, mode) => es.reduce((p, e, i) => { const [early, late] = WINDOWS[mode][KS[i]]; return p + (e != null && e >= -early && e <= late ? WEIGHT[KS[i]] : 0); }, 0);
 const points = (list, mode) => (list.length ? 100 * list.reduce((a, z) => a + hits(z.es, mode), 0) / (TOTAL * list.length) : null);
 const isDynamic = conds => conds.some(c => (F.factById(c.fact) || {}).dynamic);
-// The best delay: the middle of those within 1 point of the best. Returns { offset, points }.
+// The best delay: of those within 1 point of the best, barrier down: the nearest to the usual real time (no lean at the event
+// itself), barrier up: the middle. Until 23 Dec 2026 down took the middle too, and the limits allow twice as much late as early
+// (30 s v 15 s), so a crossing with little variation was shown coming down late every time (Polegate: 13 s, half of closures
+// 9-15 s, and the page's 90 s of "Closing soon" whole before only 17% of them, against 54-62% at Yapton). Returns { offset, points }.
 function bestDelay(saids, mode) {
   const cols = KS.map((k, i) => saids.map(s => s[i]).filter(v => v != null).sort((a, b) => a - b)), flat = cols.flat().sort((a, b) => a - b); if (!flat.length) return null;
   const lo = Math.floor(q(flat, 0.02)) - 40, hi = Math.min(lo + 3000, Math.ceil(q(flat, 0.98)) + 40), at = []; let top = -1;
   const below = (s, v) => { let a = 0, b = s.length; while (a < b) { const m = (a + b) >> 1; if (s[m] < v) a = m + 1; else b = m; } return a; };   // how many are < v
   for (let v = lo; v <= hi; v++) { let p = 0; KS.forEach((k, i) => { const [early, late] = WINDOWS[mode][k]; p += WEIGHT[k] * (below(cols[i], v + early + 1e-6) - below(cols[i], v - late)); }); p = 100 * p / (TOTAL * saids.length); at.push([v, p]); if (p > top) top = p; }
   const ok = at.filter(z => z[1] >= top - 1);
-  return { offset: Math.round((ok[0][0] + ok[ok.length - 1][0]) / 2), points: top };
+  const from = ok[0][0], to = ok[ok.length - 1][0], usual = mode === 'close' ? med(cols[KS.indexOf(0)]) : null;
+  return { offset: Math.round(usual == null ? (from + to) / 2 : Math.min(to, Math.max(from, usual))), points: top };
 }
 const clean = it => it.c[7] == null || it.c[7] >= CLEAR_SECS;
 

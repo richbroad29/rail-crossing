@@ -41,6 +41,10 @@ check('days outside --from/--to are not read', start(D, null, { from: '2026-07-0
   check('usual times from the trains themselves', [...timesTo([1, 2, 3, 4, 5].map(n => ({ x: new Map([[0, 100 + n], [1, 10]]) })), 1)], [[0, 93], [1, 0]]);
 }
 check('best delay: the middle of the delays that do equally well', bestDelay(Array.from({ length: 50 }, () => [100, 100, 100, 100, 100, 100, 100]), 'open').offset, 100);
+check('...barrier down: the one nearest the usual real time, not the middle (the limits allow more late than early)',
+  bestDelay(Array.from({ length: 50 }, () => [100, 100, 100, 100, 100, 100, 100]), 'close').offset, 100);
+check('...but never outside the delays that do equally well: 26 strikes at 100 s, 24 at 130 s, only 115-130 s suits both',
+  (() => { const b = bestDelay([...Array(26).fill([100, 100, 100, 100, 100, 100, 100]), ...Array(24).fill([130, 130, 130, 130, 130, 130, 130])], 'close'); return [b.offset, b.points]; })(), [115, 100]);
 { const a = judge(D, null, settings, { from: '2026-09-28', to: '2026-10-25' }), worse = JSON.parse(JSON.stringify(settings)); for (const g of Object.values(worse.logic.up.stopping.groups)) g.close.offset += 60;
   const b = judge(D, null, worse, { from: '2026-09-28', to: '2026-10-25' }), p = j => j.pick('close', () => true).score; check(`--judge: settings a minute out score lower (${p(a).toFixed(1)} > ${p(b).toFixed(1)})`, p(a) > p(b) + 20, true); }
 { // One closure in three comes 60 s after the last barrier-up, and the page has it 45 s early: a wait mends those. The barrier takes 8 s to rise.
