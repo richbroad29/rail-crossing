@@ -44,7 +44,7 @@ const path = require('path');
 const logger = { logState() {}, logHeld() {}, log() {} };
 // A group's close: its own offset, no guard and no floor at the strike (Yapton ticket 07; _closeTimeInfo anchored()).
 const NO_FLOOR = Symbol('no floor');
-const { londonMinsToDate, serviceDayStamp } = require('../time-utils');
+const { londonMinsToDate, serviceDayStamp, shiftDateStamp, SERVICE_DAY_START_HOUR } = require('../time-utils');
 const { sameWayProblem, sharesSameWay, joinsPrevious, orderByClose, holdBehindLeader, endBehind, closeOf } = require('../same-way');
 const { waitAfterUp } = require('./after-up');
 
@@ -254,6 +254,7 @@ class CrossingState {
     // — used to upgrade Q-freight predictions from "may not run" to confirmed.
     this.tdSeenToday = new Map();
     this.tdSeenDay = null; // railway day (time-utils serviceDayStamp) for which tdSeenToday applies
+    this.tdSeenEndMs = null; // the moment that railway day ends (03:00 London the next morning)
 
     // headcode → { ts(ms), direction } of the train's most recent CROSSING CLEAR
     // step (config td.<dir>.clear). Drives TD-triggered open: a period's end is
@@ -414,16 +415,47 @@ class CrossingState {
     // evening, still stepping after midnight, mark their own headcode's run the next evening
     // as already seen (and in summer a 01:00 turnover, by accident of BST).
     const day = serviceDayStamp(ts);
-    if (this.tdSeenDay !== day) {
-      this.tdSeenToday.clear();
-      this.tdSeenDay = day;
-    }
+    if (this.tdSeenDay !== day) this._startSeenDay(day);
     // Keep the FIRST sighting of the day — used as proof of running.
     if (!this.tdSeenToday.has(headcode)) {
       this.tdSeenToday.set(headcode, ts);
       // Recompute so any CIF entry with this headcode picks up tdSeen=true.
       this._markDirty();
     }
+  }
+
+  _startSeenDay(day) {
+    this.tdSeenToday.clear();
+    this.tdSeenDay = day;
+    this.tdSeenEndMs = this._railwayDayEnd(day);
+  }
+
+  // When the railway day `day` ends (ms): 03:00 London the next morning.
+  _railwayDayEnd(day) {
+    const end = londonMinsToDate(SERVICE_DAY_START_HOUR * 60, shiftDateStamp(day, 1));
+    return end ? end.getTime() : null;
+  }
+
+  // BERTH-FIRST (23 Dec 2026): is a train booked at `bookedMs` one of a later railway day than now's? Then nothing the berths have
+  // shown so far under its number (a place, a sighting, a strike, a clear step) is its own: that was today's run of the number.
+  // Tomorrow's first trains are listed all day, and while today's 1H13 stood in 0016 tomorrow's read its place and was timed for
+  // today (13 Nov, 08:07). A train the berths ARE linked to is asked by its link instead, not by this.
+  _ofLaterDay(bookedMs, now) {
+    const t = now.getTime(), d = this._today;
+    if (!d || t < d.from || t >= d.end) this._today = { from: t, end: this._railwayDayEnd(serviceDayStamp(now)) || Infinity };
+    return bookedMs >= this._today.end;
+  }
+
+  // BERTH-FIRST (22 Dec 2026): the first sighting of `headcode` on the railway day the map holds, for a train booked at
+  // `booked` (a Date, or its text), or undefined. It counts only for a train booked on that railway day or before it: the map is emptied
+  // by the first berth event after 03:00, so until one comes (04:30:55 on 22 Dec) it still holds yesterday's trains, and
+  // all evening it holds today's while tomorrow's early trains are listed too. The same headcode runs every day, so each
+  // would read as "seen ~24 h ago, long gone" and be dropped from the list (Yapton 22 Dec: 8 of 294 trains listed from
+  // 04:02 to 04:30:57). Without a booked time the map is read as it is.
+  _seenToday(headcode, booked) {
+    if (!headcode) return undefined;
+    if (booked && this.tdSeenEndMs != null && new Date(booked).getTime() >= this.tdSeenEndMs) return undefined;
+    return this.tdSeenToday.get(headcode);
   }
 
   // Rebuild today's first-sighting map from the day's TD log at startup.
@@ -452,7 +484,7 @@ class CrossingState {
         if (dir) this._noteCrossingMade(e.headcode, dir, ts.getTime());
       }
       const day = serviceDayStamp(ts);                 // the railway day, as recordTdSighting
-      if (this.tdSeenDay !== day) { this.tdSeenToday.clear(); this.tdSeenDay = day; }
+      if (this.tdSeenDay !== day) this._startSeenDay(day);
       if (this.tdSeenToday.has(e.headcode)) continue;
       this.tdSeenToday.set(e.headcode, ts);
       n++;
@@ -899,7 +931,7 @@ class CrossingState {
   // Cache every train a source reported this cycle, and expire stale entries.
   _rememberTrains(merged, nowMs) {
     for (const t of merged) {
-      if (!t.headcode) continue;
+      if (!t.headcode || t.laterDay) continue;   // tomorrow's run must not stand in for today's
       const prev = this.knownTrains.get(t.headcode);
       const train = { ...t };
       if (prev && prev.train) {
@@ -1162,7 +1194,9 @@ class CrossingState {
       //                        about the return. Leg-scoped: `tdSighting`.
       //   DOES it exist     -> a train seen anywhere today is running today, whichever leg
       //                        is being considered. Not leg-scoped: `sightedToday`.
-      const tdSighting = (t.headcode && !t.legIndex) ? this.tdSeenToday.get(t.headcode) : null;
+      const later = !bfx && this._ofLaterDay(estTime.getTime(), now);
+      const seenAt = later ? undefined : this._seenToday(t.headcode, estTime);
+      const tdSighting = (seenAt && !t.legIndex) ? seenAt : null;
 
       // Where do we think this train reaches the road?
       //
@@ -1176,13 +1210,13 @@ class CrossingState {
       // first-sighting→crossing is a median 2,329s eastbound against a 330s deadline, so
       // 95% of trains would breach it. Only reached now when we have no berth for the
       // train, which is precisely when we genuinely don't know where it is.
-      const projected = this._projectCrossing(t, now);
+      const projected = later ? null : this._projectCrossing(t, now);
       // "TD has seen this train today" — an existence check, so it reads the map directly
       // rather than through the leg-scoped sighting above. A live berth position counts too:
       // that is a position on our own approach chain, which is strictly stronger evidence
       // than a sighting anywhere in the area. Identical to `!!tdSighting` for every
       // single-traversal train, since a berth step also writes the first-sighting map.
-      const sightedToday = (!!t.headcode && this.tdSeenToday.has(t.headcode)) || !!projected;
+      const sightedToday = !!seenAt || !!projected;
       const leadMs = this._getAreaEntryLeadMs(t.direction);
       const projectedFromSighting = projected ? projected.ts
         : (tdSighting ? tdSighting.getTime() + leadMs : null);
@@ -1204,7 +1238,7 @@ class CrossingState {
       // Bounded by construction: openLagSecs is 40s east / 18s west, and the clear step
       // itself expires on CLEAR_STEP_TTL_MS, so this can only ever hold a train for its own
       // measured barrier-up lag.
-      const barrierUpAt = this._barrierUpAt(t, now);
+      const barrierUpAt = later ? null : this._barrierUpAt(t, now);
       const barrierStillDown = barrierUpAt !== null && now.getTime() < barrierUpAt;
       // BERTH-FIRST (Yapton ticket 25, part 4): a timetable entry the berths have not seen, on a crossing with groups, is
       // kept until ITS OWN time (Darwin's board, else the measured crossing point: engine.js), not its booked one: a late
@@ -1340,6 +1374,9 @@ class CrossingState {
       // BERTH-FIRST (Yapton ticket 25): the timetable entry itself, for a forecast's group and times (engine.js
       // _forecastRow). Not enumerable: no copy, log or API output of the row changes.
       Object.defineProperty(row, 'entry', { value: t, enumerable: false });
+      // No place or steps of its own. `unseen` is engine.js _countsDown's mark too, for today's trains not under way yet; those may
+      // still be timed by a place under their number (it is theirs, not yet linked), so _projectBerth goes by `laterDay`.
+      if (later) for (const k of ['unseen', 'laterDay']) Object.defineProperty(row, k, { value: true, enumerable: false });
       merged.push(row);
     }
 
@@ -1522,7 +1559,7 @@ class CrossingState {
       const p = id != null ? this.bf.project(id, berth, now.getTime()) : null;
       if (p) return p;
     }
-    if (!t.headcode) return null;
+    if (!t.headcode || t.laterDay) return null;   // laterDay (_mergeTrains): any place under its number is today's train's
     const live = this.liveTrains.get(t.headcode);
     if (!live || !live.berth || !live.lastSeen) return null;
     if (now.getTime() - live.lastSeen > this._getLiveTtlMs()) return null;
@@ -1712,7 +1749,7 @@ class CrossingState {
   _everSighted(t, now = new Date()) {
     if (t && t.unseen) return false;   // not under way yet (engine.js _countsDown): another train of its number made any there is
     if (!t.headcode) return false;
-    if (this.tdSeenToday.has(t.headcode)) return true;
+    if (this._seenToday(t.headcode, t.scheduledTime || t.bestTime)) return true;
     const live = this.liveTrains.get(t.headcode);
     return !!live && now.getTime() - live.lastSeen <= this._liveHorizonMs();
   }
@@ -3022,7 +3059,7 @@ class CrossingState {
 
     // No projection available (no live position, or no transit sample for this class):
     // a TD-sighted train that has not cleared still holds the period, on the same bound.
-    if (this.tdSeenToday.has(train.headcode)) {
+    if (this._seenToday(train.headcode, train.scheduledTime || train.bestTime)) {
       const floorMs = now.getTime() + (lagSecs != null ? lagSecs * 1000 : 0);
       if (end.getTime() < floorMs) return { at: new Date(floorMs), holdingOpen: true };
     }

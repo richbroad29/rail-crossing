@@ -1,0 +1,304 @@
+{
+"_": "Real records, 13 Nov 2026 (Friday). 1H13 as booked that day (G88046) and the next (G26388, Saturday's), cut from the timetable the crossing had loaded; and every step 1H13 made in area LA from 07:40 to crossing Portslade.",
+"entries": [
+{
+"uid": "G88046",
+"headcode": "1H13",
+"category": "XX",
+"operator": "SN",
+"trainType": "passenger",
+"direction": "east",
+"estimatedCrossingMins": 497.95,
+"source": "cif",
+"legIndex": 0,
+"legCount": 1,
+"callsAtStation": true,
+"callsAtApproach": false,
+"runsAsRequired": false,
+"daysPattern": "0111100",
+"origin": "LTLHMPT",
+"destination": "VICTRIC",
+"tt": {
+"stationMins": 497,
+"dwellSecs": 60,
+"line": "SHRHMBS",
+"platform": null,
+"origin": "LTLHMPT",
+"dest": "VICTRIC",
+"calls": [
+"ANGMRNG",
+"GORNGBS",
+"DRNGTOS",
+"WWRTHNG",
+"WORTHNG",
+"LNCG",
+"SHRHMBS",
+"HOVE",
+"PRSP",
+"HASOCKS",
+"BURGESH",
+"HYWRDSH"
+],
+"crossMins": 497.95,
+"lastCall": {
+"tiploc": "PSLDAWH",
+"mins": 497
+},
+"before": {
+"tiploc": "PSLDAWH",
+"mins": 497
+},
+"after": {
+"tiploc": "HOVE",
+"mins": 500.5
+}
+},
+"serviceDate": "2026-11-13"
+},
+{
+"uid": "G26388",
+"headcode": "1H13",
+"category": "XX",
+"operator": "SN",
+"trainType": "passenger",
+"direction": "east",
+"estimatedCrossingMins": 498.3,
+"source": "cif",
+"legIndex": 0,
+"legCount": 1,
+"callsAtStation": true,
+"callsAtApproach": false,
+"runsAsRequired": false,
+"daysPattern": "0000010",
+"origin": "ANGMRNG",
+"destination": "VICTRIC",
+"tt": {
+"stationMins": 496.5,
+"dwellSecs": 30,
+"line": "SHRHMBS",
+"platform": null,
+"origin": "ANGMRNG",
+"dest": "VICTRIC",
+"calls": [
+"ANGMRNG",
+"GORNGBS",
+"DRNGTOS",
+"WWRTHNG",
+"WORTHNG",
+"LNCG",
+"SHRHMBS",
+"HOVE",
+"PRSP",
+"HASOCKS",
+"BURGESH",
+"HYWRDSH"
+],
+"crossMins": 498.3,
+"lastCall": {
+"tiploc": "PSLDAWH",
+"mins": 496.5
+},
+"before": {
+"tiploc": "PSLDAWH",
+"mins": 496.5
+},
+"after": {
+"tiploc": "HOVE",
+"mins": 501
+}
+},
+"serviceDate": "2026-11-14"
+}
+],
+"steps": [
+[
+"07:40:25",
+"LA",
+"CA",
+"FL30",
+"A036"
+],
+[
+"07:42:27",
+"LA",
+"CA",
+"A036",
+"A034"
+],
+[
+"07:43:13",
+"LA",
+"CA",
+"A034",
+"A032"
+],
+[
+"07:44:15",
+"LA",
+"CA",
+"A032",
+"A030"
+],
+[
+"07:46:08",
+"LA",
+"CA",
+"A030",
+"0042"
+],
+[
+"07:47:19",
+"LA",
+"CA",
+"0042",
+"0040"
+],
+[
+"07:48:39",
+"LA",
+"CA",
+"0040",
+"0038"
+],
+[
+"07:51:28",
+"LA",
+"CA",
+"0038",
+"0036"
+],
+[
+"07:53:17",
+"LA",
+"CA",
+"0036",
+"0034"
+],
+[
+"07:54:34",
+"LA",
+"CA",
+"0034",
+"0032"
+],
+[
+"07:57:25",
+"LA",
+"CA",
+"0032",
+"0030"
+],
+[
+"07:59:30",
+"LA",
+"CA",
+"0030",
+"0028"
+],
+[
+"08:01:31",
+"LA",
+"CA",
+"0028",
+"0026"
+],
+[
+"08:02:23",
+"LA",
+"CA",
+"0026",
+"0203"
+],
+[
+"08:02:23",
+"LA",
+"CA",
+"0203",
+"0024"
+],
+[
+"08:04:23",
+"LA",
+"CA",
+"0024",
+"0020"
+],
+[
+"08:05:44",
+"LA",
+"CA",
+"0020",
+"0018"
+],
+[
+"08:06:59",
+"LA",
+"CA",
+"0018",
+"0016"
+],
+[
+"08:10:40",
+"LA",
+"CA",
+"0016",
+"0014"
+],
+[
+"08:12:04",
+"LA",
+"CA",
+"0014",
+"0012"
+],
+[
+"08:12:53",
+"LA",
+"CA",
+"0012",
+"0010"
+],
+[
+"08:15:26",
+"LA",
+"CA",
+"0010",
+"0008"
+],
+[
+"08:17:04",
+"LA",
+"CA",
+"0008",
+"0006"
+],
+[
+"08:18:41",
+"LA",
+"CA",
+"0006",
+"0004"
+],
+[
+"08:20:16",
+"LA",
+"CA",
+"0004",
+"0002"
+],
+[
+"08:22:25",
+"LA",
+"CA",
+"0002",
+"T686"
+],
+[
+"08:23:56",
+"LA",
+"CA",
+"T686",
+"T684"
+]
+]
+}

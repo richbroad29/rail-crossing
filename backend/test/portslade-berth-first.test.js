@@ -46,7 +46,7 @@ function wait(groups, { gone = [], share = 20, block = { waitSecs: 65, shortestS
   const timing = { timing: { afterBarrierUp: block, mergeOppositeMaxGapSecs: share }, slots: ['east', 'west'],
     clearStepSeen: new Map(gone.map(g => [g.hc, { headcode: g.hc, direction: g.dir, ts: at(g.cleared) }])), _getOpenLagSecs: d => (d === 'east' ? 40 : 18),
     _periodEndInfo: end => ({ at: end, holdingOpen: false }), _chainIndex: t => (t._t.place != null ? t._t.place : null), _oneLineIndex: () => line,
-    _freshClearStep: t => (t._t.crossed ? { ts: at(t._t.crossed) } : null) };
+    _freshClearStep: t => (t._t.crossed ? timing.clearStepSeen.get(t._t.hc) || { ts: at(t._t.crossed) } : null) };
   waitAfterUp(timing, gs, new RealDate(NOW), 6e5);
   wait.list = gs.map(g => g.map(x => x.train.headcode).join('+'));          // the closures left, in the order the page is given them
   return Object.fromEntries(gs.flat().map(a => [a.train.headcode, { close: hms(a.predClose), up: a.behindUp ? hms(a.behindUp) : null, queued: !!a.closeHeld }]));
@@ -63,6 +63,10 @@ console.log('2. The wait after a barrier-up');
   check('moved to 12:04:05, it lasts at least 95 s', [r['2B'].close, r['2B'].up], ['12:04:05', '12:05:40']);
   r = wait([[{ hc: '2B', dir: 'west', close: '12:00:10', up: '12:03:00' }]], { gone: [{ hc: '1A', dir: 'east', cleared: '11:59:00' }] });
   check('the train before has crossed and left the list: its barrier-up (11:59:00 + 40 s) still counts', r['2B'].close, '12:00:45');
+  r = wait([[{ hc: '2B', dir: 'west', close: '12:00:10', up: '12:03:00' }], [{ hc: '1A', dir: 'east', close: '17:01:00', up: '17:03:00' }]], { gone: [{ hc: '1A', dir: 'east', cleared: '11:59:00' }] });
+  check('  ...also with another run of its number listed (tomorrow\'s, or a later one today)', r['2B'].close, '12:00:45');
+  r = wait([[{ hc: '1A', dir: 'east', close: '11:57:00', up: '11:59:40', crossed: '11:59:00', place: 9 }], [{ hc: '1C', dir: 'east', close: '12:00:10', up: '12:03:00', place: 1 }]], { gone: [{ hc: '1A', dir: 'east', cleared: '11:59:00' }] });
+  check('  ...and one that has crossed but is still listed is not counted as gone', [r['1C'].close, r['1C'].queued], ['12:00:45', true]);
   r = wait([[{ hc: '1A', dir: 'east', close: '12:01:00', up: '12:03:00', place: 3 }], [{ hc: '1C', dir: 'east', close: '12:02:30', up: '12:02:50', place: 1 }]]);
   check('same way: the one behind clears after the one in front, waits for it, and is marked queued', [r['1C'].close, r['1C'].queued, r['1C'].up >= '12:05:40'], ['12:04:05', true, true]);
   // Hampden Park, 24 Nov 2026 05:15: 5F96 (Hastings line) crosses at 05:27, 1F05 (Polegate line, further along the chain) at 05:33
@@ -199,6 +203,31 @@ console.log('8. Yapton');
 {
   const y = read('yapton.json');
   check('uses none of it: no wait, no guard, no board, no timedAs', [y.timing.afterBarrierUp, y.timing.downGuardSecs, y.ldb, /timedAs/.test(JSON.stringify(y.groups))], [undefined, undefined, undefined, false].map(v => v === undefined ? null : v));
+}
+console.log('9. Tomorrow\'s run of a number is not today\'s (1H13, 13 Nov 2026, real records)');
+{
+  // From 08:06:59 to 08:10:40 today's 1H13 stood in 0016. Tomorrow's entry of the number read its place and its sighting, was timed
+  // for today, and stood on the page in its stead.
+  const { entries, steps } = read('../../test/fixtures/berth-first/same-number-2026-11-13.json'), on = s => RealDate.parse(`2026-11-13T${s}Z`);
+  NOW = on('07:35:00');
+  const e = quiet(() => new BerthFirstEngine('portslade', JSON.parse(JSON.stringify(def)), routes)); quiet(() => { e.restoreFromLog([]); e.updateScheduleTrains(entries); });
+  const wrong = new Set(), listed = []; let rows = [];
+  e.timing.bf.select = (f => (m, now) => { rows = m.map(x => ({ uid: x.uid, best: +x.bestTime, booked: +x.scheduledTime, seen: x.tdSeen })); return f(m, now); })(e.timing.bf.select);
+  for (let t = on('07:35:00'), i = 0; t <= on('08:24:30'); t += 10e3) {
+    while (i < steps.length && on(steps[i][0]) <= t) { const [h, area, event, from, to] = steps[i++]; NOW = on(h); quiet(() => e.recordTdEvent({ headcode: '1H13', ts: new RealDate(NOW).toISOString(), area, event, from, to })); }
+    NOW = t; quiet(() => { for (const a of routes.areas) e.recordTdHeartbeat({ area: a, ts: new RealDate(t).toISOString() }); e._recompute(); });
+    for (const r of rows) if (r.uid === 'G26388' && (Math.abs(r.best - r.booked) > 60e3 || r.seen)) wrong.add(hms(t));
+    const api = e.getApiState(20), soon = x => Date.parse(x) - t < 2 * 3600e3;
+    listed.push(api.berthFirst.forecast.filter(f => f.headcode === '1H13' && f.expectedCrossing && soon(f.expectedCrossing)).length + api.upcomingClosures.flatMap(c => c.trains).filter(x => x.headcode === '1H13' && soon(x.bestTime)).length);
+  }
+  check('the entry booked for the 14th keeps its own time and is never "seen"', [...wrong].slice(0, 3), []);
+  // ...but a train booked today that the berths have not been linked to yet is still timed by the place under its number (7 Dec, 2Y29: without it the page flickered)
+  NOW = on('08:07:10'); quiet(() => e.recordTdEvent({ headcode: '1H13', ts: new RealDate(NOW).toISOString(), area: 'LA', event: 'CA', from: '0018', to: '0016' }));
+  const placed = mark => { const t = { headcode: '1H13', direction: 'east', trainType: 'passenger', callsAtStation: true, callsAtApproach: false, bestTime: new RealDate(on('08:18:00')) };
+    for (const k of mark) Object.defineProperty(t, k, { value: true }); return !!e.timing._projectBerth(t, 'XING', new RealDate(NOW)); };
+  check('a place under its number times today\'s train, not tomorrow\'s', [placed(['unseen']), placed(['unseen', 'laterDay'])], [true, false]);
+  check('the page has 1H13 at most once', Math.max(...listed), 1);
+  check('today\'s is on it from the start until it has crossed', [listed[0], listed[listed.length - 1]], [1, 0]);
 }
 console.log();
 if (fail) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }

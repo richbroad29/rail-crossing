@@ -149,7 +149,9 @@ const portsladeCfg = crossingsConfig.portslade.schedule;
     sched('X33333', '1S63', SINGLE)
   ]);
   const base = await parseScheduleFile(fullFile, crossingsConfig);
-  const trains = base.portslade;
+  // The day's own entries: these made-up trains run every day, so the parse also keeps the next day's before 10:00, dated.
+  const own = list => list.filter(t => !t.serviceDate);
+  const trains = own(base.portslade);
   const legs = trains.filter(t => t.uid === 'Q11111');
 
   check('out-and-back yields two predictions', legs.length, 2);
@@ -182,7 +184,7 @@ const portsladeCfg = crossingsConfig.portslade.schedule;
     // An O overlay for the same uid that now crosses only ONCE must leave no orphan leg.
     const updFile = writeJsonl('mt-overlay', [sched('Q11111', '3S93', SINGLE, 'O')]);
     const { trains: after } = await applyUpdateExtract(updFile, crossingsConfig, base);
-    const q = after.portslade.filter(t => t.uid === 'Q11111');
+    const q = own(after.portslade).filter(t => t.uid === 'Q11111');
     check('overlay replaces the whole group', q.length, 1);
     check('  ...leaving the overlay\'s own single traversal', q[0].direction, 'east');
     check('  ...with no stale west leg', q.some(t => t.direction === 'west'), false);
@@ -199,10 +201,10 @@ const portsladeCfg = crossingsConfig.portslade.schedule;
     const { trains: after, stats: ustats } = await applyUpdateExtract(updFile, crossingsConfig, base);
     check('cancelling the uid removes BOTH legs',
       after.portslade.filter(t => t.uid === 'Q11111').length, 0);
-    check('  ...and names both in the cancellation log',
-      ustats.cancelledIds.filter(c => c.uid === 'Q11111').length, 2);
+    check('  ...and names both in the cancellation log, and the next day\'s 07:07 leg',
+      ustats.cancelledIds.filter(c => c.uid === 'Q11111').length, 3);
     check('base is untouched by the apply',
-      base.portslade.filter(t => t.uid === 'Q11111').length, 2);
+      own(base.portslade).filter(t => t.uid === 'Q11111').length, 2);
   }
 
   // --- crossing-state: a later leg must not inherit the first sighting -------------

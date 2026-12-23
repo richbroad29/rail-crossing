@@ -52,9 +52,11 @@ function waitAfterUp(timing, groups, now, ttlMs) {
   }
 
   // The barrier-ups a closure has to wait for: first those of trains gone from the list, then each closure's as it is settled.
-  const listed = new Set(all.map(a => a.train.headcode)), ups = [];
+  // Still listed: by the clear step itself, not by number. Another run of its number can be on the list (tomorrow's first
+  // trains, or a later run today), and that one has made no crossing (7 Dec 2026: tomorrow's run hid today's barrier-up).
+  const listed = new Set(all.map(a => timing._freshClearStep(a.train, now)).filter(Boolean)), ups = [];
   for (const s of timing.clearStepSeen.values()) {
-    if (s.ts <= t0 && !listed.has(s.headcode)) ups.push({ at: s.ts + (timing._getOpenLagSecs(s.direction, 'passenger') || 0) * 1000, dirs: new Set([s.direction]), slides: false, gone: true });
+    if (s.ts <= t0 && !listed.has(s)) ups.push({ at: s.ts + (timing._getOpenLagSecs(s.direction, 'passenger') || 0) * 1000, dirs: new Set([s.direction]), slides: false, gone: true });
   }
   const order = groups.map(g => {
     const end = timing._periodEndInfo(new Date(Math.max(...g.map(a => a.openPred.getTime()))), g.map(a => a.train), now);
