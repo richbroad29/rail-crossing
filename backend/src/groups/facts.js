@@ -197,11 +197,12 @@
     { id: 'ahead', cls: 1, kind: 'num', cont: true, dynamic: true, closeOnly: true, needs: 'context', value: x => (x.cx ? (x.cx[1] < 0 ? 9999 : x.cx[1]) : null),
       // Before A: the train in front now, unless it will have crossed by the time this one strikes A (on record it is then
       // no train ahead). Until 23 Dec 2026 any train in front counted, however far: Polegate's trains 12-20 min out were put
-      // among those close behind another and shown coming down about 5 min late (22 Nov - 2 Dec, 822 readings).
+      // among those close behind another and shown coming down about 5 min late (22 Nov - 2 Dec, 822 readings). Only where the
+      // crossing's definition has the fix (engineFixes aheadGone); elsewhere any train in front still counts.
       live: (L, A) => atAOr(L, A, 'ahead', () => {
         if (!L.others || L.others.ahead == null) return UNKNOWN;
         const { ahead, mine } = L.others, tau = tauOf(L);
-        const toA = tau == null ? null : Math.max(0, tau - (L.now - L.curMs) / 1000);
+        const toA = tau == null || !L.others.aheadGone ? null : Math.max(0, tau - (L.now - L.curMs) / 1000);
         return EST(enc9999(ahead >= 0 && mine != null && toA != null && mine - ahead <= toA ? -1 : ahead));
       }, enc9999) },
     // Seconds from the barrier last going up to the strike into A (-1: the barrier was down then). Before A: the

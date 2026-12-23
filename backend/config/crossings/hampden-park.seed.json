@@ -8,6 +8,11 @@
     "_provenance": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 2081, Brassey Avenue / Mountfield Road."
   },
   "area": "X7",
+  "engineFixes": [
+    "aheadGone",
+    "bookedMade",
+    "earlyReturn"
+  ],
   "_comment_directions": "down = southbound, Willingdon Junction -> Hampden Park (towards Eastbourne): crosses, then calls at Hampden Park. up = northbound, leaves Hampden Park and crosses at once. Trains between Lewes and Hastings run into Eastbourne and out again, so they cross twice (2,195 of 5,352 timetable entries): London, Brighton, Hastings and Ore are reached both ways and are on neither list.",
   "directions": {
     "down": {

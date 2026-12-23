@@ -8,6 +8,11 @@
     "_provenance": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 2085, Eastbourne Road."
   },
   "area": "X7",
+  "engineFixes": [
+    "aheadGone",
+    "bookedMade",
+    "earlyReturn"
+  ],
   "_comment_directions": "down = eastbound, Willingdon Junction -> Pevensey & Westham (towards Hastings): crosses, then calls. up = westbound, leaves Pevensey & Westham and crosses at once.",
   "directions": {
     "down": {

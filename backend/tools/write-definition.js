@@ -277,6 +277,8 @@ function composeDefinition({ id, seed, routes, groups, holds, sources = {} }) {
     notes.push('presentation.confidenceWindows: the shared defaults (config/page-defaults.json)');
   }
   def.groups = groups;
+  // Fixes of the shared engine this crossing has (crossing-definitions.js ENGINE_FIXES): the seed names them; none = off.
+  if (S.engineFixes) def.engineFixes = S.engineFixes.slice(); else notes.push('seed: no engineFixes: the engine runs without the fixes crossings opt into (crossing-definitions.js ENGINE_FIXES)');
   return { def, problems, notes };
 }
 

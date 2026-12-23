@@ -258,7 +258,7 @@
     "_comment": "Written by tools/write-logic.js from the logic tool's saved settings and data file — never edit by hand (rerun it). Read by src/groups/logic.js (checks) and src/berth-first/groups.js (each train's group, at every berth).",
     "format": 2,
     "written": {
-      "at": "2026-12-23T13:42:00.141Z",
+      "at": "2026-12-23T13:50:06.051Z",
       "by": "tools/write-logic.js",
       "settings": {
         "crossing": {
@@ -5453,5 +5453,10 @@
         }
       }
     }
-  }
+  },
+  "engineFixes": [
+    "aheadGone",
+    "bookedMade",
+    "earlyReturn"
+  ]
 }

@@ -8,6 +8,11 @@
     "_provenance": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 2080, High Street."
   },
   "area": "X7",
+  "engineFixes": [
+    "aheadGone",
+    "bookedMade",
+    "earlyReturn"
+  ],
   "_comment_directions": "down = eastbound, Lewes -> Polegate (towards Eastbourne, Hastings): crosses, then calls at Polegate. up = westbound, leaves Polegate and crosses at once.",
   "directions": {
     "down": {

@@ -45,8 +45,10 @@ class TrainGroups {
    * @param logic   src/groups/logic.js compileLogic(...).logic
    * @param routes  the crossing's compiled routes (berth-first/routes.js)
    * @param routesFile  the parsed routes file (its routes, for the route fact)
+   * @param opts    { aheadGone }: the definition's engineFixes the facts read
    */
-  constructor(logic, routes, routesFile) {
+  constructor(logic, routes, routesFile, opts = {}) {
+    this.aheadGone = opts.aheadGone === true;
     this.logic = logic;
     this.routes = routes;
     this.cache = new Map();   // tracked train id -> { key, until, result, snaps: { down, up } }
@@ -200,7 +202,7 @@ class TrainGroups {
       else if (mine != null && r < mine && (gap == null || mine - r < gap)) gap = mine - r;
     }
     if (!D) return null;
-    return { opposite: opp == null ? -1 : Math.round(opp / 1000), ahead: gap == null ? -1 : Math.round(gap / 1000), mine: mine == null ? null : Math.round(mine / 1000) };
+    return { opposite: opp == null ? -1 : Math.round(opp / 1000), ahead: gap == null ? -1 : Math.round(gap / 1000), mine: mine == null ? null : Math.round(mine / 1000), aheadGone: this.aheadGone };
   }
 
   // The learned route the train's berths so far match best (ties: the first listed); a fact once it has crossed.

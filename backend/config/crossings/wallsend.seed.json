@@ -8,6 +8,11 @@
     "_provenance": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 1977, Wallsend Road."
   },
   "area": "X7",
+  "engineFixes": [
+    "aheadGone",
+    "bookedMade",
+    "earlyReturn"
+  ],
   "_comment_directions": "down = eastbound, leaves Pevensey & Westham about 1.3 km before the crossing. up = westbound, crosses, then calls at Pevensey & Westham.",
   "directions": {
     "down": {

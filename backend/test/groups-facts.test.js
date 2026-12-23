@@ -69,9 +69,11 @@ check('the train the other way: crossing before A reads as none (9999); the trai
   [live('opposite', base({ others: { opposite: 60, ahead: -1 } })), live('opposite', base({ others: { opposite: 300, ahead: 40 } })), live('ahead', base({ others: { opposite: 300, ahead: 40 } }))],
   [{ v: 9999, known: 'estimate' }, { v: 200, known: 'estimate' }, { v: 40, known: 'estimate' }]);
 check('the train in front: none if it will have crossed before this one strikes A (100 s from now), else its gap as now',
-  [live('ahead', base({ others: { opposite: -1, ahead: 480, mine: 560 } })), live('ahead', base({ others: { opposite: -1, ahead: 300, mine: 560 } })), live('ahead', base({ others: { opposite: -1, ahead: -1, mine: 560 } })),
-    live('ahead', base({ now: T0 + 40e3, others: { opposite: -1, ahead: 300, mine: 350 } })), live('ahead', base({ others: { opposite: -1, ahead: 480, mine: 560 }, est: { tau: {} } }))].map(r => r.v),
+  [live('ahead', base({ others: { opposite: -1, ahead: 480, mine: 560, aheadGone: true } })), live('ahead', base({ others: { opposite: -1, ahead: 300, mine: 560, aheadGone: true } })), live('ahead', base({ others: { opposite: -1, ahead: -1, mine: 560, aheadGone: true } })),
+    live('ahead', base({ now: T0 + 40e3, others: { opposite: -1, ahead: 300, mine: 350, aheadGone: true } })), live('ahead', base({ others: { opposite: -1, ahead: 480, mine: 560, aheadGone: true }, est: { tau: {} } }))].map(r => r.v),
   [9999, 300, 9999, 9999, 480]);
+check('...only where the crossing has that fix: elsewhere the train in front counts however far off it is',
+  [live('ahead', base({ others: { opposite: -1, ahead: 480, mine: 560 } })), live('ahead', base({ others: { opposite: -1, ahead: 480, mine: 560, aheadGone: false } }))].map(r => r.v), [480, 480]);
 check('timetable facts are facts from the start',
   [live('stand', base({ tt })), live('line', base({ tt })), live('platform', base({ tt })), live('origin', base({ tt })), live('calls:CHCHSTR', base({ tt })), live('calls:BRHM', base({ tt })), live('service', base({}))].map(r => `${r.v}/${r.known}`),
   ['60/fact', 'FSHBORN/fact', '2/fact', 'PORTSMH/fact', '1/fact', '0/fact', '1N/fact']);

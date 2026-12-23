@@ -110,6 +110,7 @@ class BerthFirstEngine {
       }
     });
     this.timing = new ClosureTiming(id, config);
+    this.fixes = new Set(config.engineFixes || []);   // crossing-definitions.js ENGINE_FIXES: off where the definition doesn't name them
     // The crossing's groups (definition `groups`, written from the logic tool; ticket 11): each train's barrier-down and
     // barrier-up group, read at every berth step, gives the timing its trigger, offset, lead and lag. The definition
     // loader has already refused a crossing whose groups fail the checks; null for a crossing without groups.
@@ -118,7 +119,7 @@ class BerthFirstEngine {
     if (config.groups) {
       const { logic, problems } = compileLogic(config, this.routesFile);
       if (!logic) throw new Error(`crossing ${id}: groups refused: ${problems.join('; ')}`);
-      this.groups = new TrainGroups(logic, this.routes, this.routesFile);
+      this.groups = new TrainGroups(logic, this.routes, this.routesFile, { aheadGone: this.fixes.has('aheadGone') });
       this.timing.groupTriggers = logic.triggers;
     }
     // The real barrier, where the feed reports it (definition liveBarrier: { area, crossing, holdForNextSecs }); null
@@ -682,7 +683,7 @@ class BerthFirstEngine {
     this.view = this._classify(now);
     this.viewById = new Map(this.view.map(v => [v.id, v]));
     const timed = this.view.filter(v => v.state === 'approaching' || v.state === 'crossed');
-    this.links = linkEntries(timed, this.timing.ldbTrains, this.timing.scheduleTrains, { had: this.linkedKeys, returns: this._returnLegs(timed, now) });
+    this.links = linkEntries(timed, this.timing.ldbTrains, this.timing.scheduleTrains, { had: this.linkedKeys, returns: this.fixes.has('earlyReturn') ? this._returnLegs(timed, now) : null });
     // Remember every entry each train is linked to (a crossed train keeps only these); forget trains no longer in view.
     const inView = new Set(this.view.map(v => v.id));
     for (const id of [...this.linkedKeys.keys()]) if (!inView.has(id)) this.linkedKeys.delete(id);
@@ -701,7 +702,7 @@ class BerthFirstEngine {
       // only if its own past runs from this berth, else its type's share, say it more likely than not crosses (steps 2-3);
       // else it is only POSSIBLE (step 4): TB's main line carries every train for Brighton, few of which come to Portslade.
       if (v.state === 'approaching' && !this.routes.isCertain(v.dir, v.berth)) {
-        const d = this._bookedAllMade(v, now) ? null : this._decideUnlinked(v, now);
+        const d = this.fixes.has('bookedMade') && this._bookedAllMade(v, now) ? null : this._decideUnlinked(v, now);
         if (d && d.timed) v.timedBy = d.by; else v.state = 'possible';
       }
     }

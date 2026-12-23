@@ -20,6 +20,7 @@ const { BerthFirstEngine } = quiet(() => require('../src/berth-first/engine'));
 const { framesFromLines } = require('../tools/lib/replay-feed');
 const FIX = path.join(__dirname, 'fixtures', 'berth-first'), read = f => fs.readFileSync(path.join(FIX, f), 'utf8');
 const def = JSON.parse(read('wallsend-def-2026-12-23.json')), routes = require('../config/crossings/wallsend.routes.json');
+def.engineFixes = ['aheadGone', 'bookedMade', 'earlyReturn'];
 const lines = f => read(f).split('\n').filter(Boolean).slice(1).map(l => JSON.parse(l));
 
 let pass = 0, fail = 0;
@@ -34,11 +35,11 @@ let current = null;
 td.on('berth', ev => { if (current) quiet(() => current.recordTdEvent(ev)); });
 
 // A day from the cut's first message to `to`, the page read every 5 s. o: { day, to, hc, cut } (the fixtures' names), look(ms, engine, page).
-async function replay(o, look, editTimetable) {
+async function replay(o, look, editTimetable, fixes) {
   NOW = RealDate.parse(`${o.day}T04:02:00Z`);
   const parsed = await quietA(() => parseScheduleFile(path.join(FIX, `cif-${o.cut}-${o.day}.json`), { wallsend: def }));
   if (editTimetable) editTimetable(parsed.wallsend);
-  const e = quiet(() => new BerthFirstEngine('wallsend', JSON.parse(JSON.stringify(def)), routes));
+  const e = quiet(() => new BerthFirstEngine('wallsend', { ...JSON.parse(JSON.stringify(def)), engineFixes: fixes }, routes));
   quiet(() => e.restoreFromLog([]));
   quiet(() => e.updateScheduleTrains(parsed.wallsend, timetableDays(parsed).wallsend));
   e.loadRunHistory(lines(`runs-${o.cut}-${o.hc}.jsonl`));
@@ -59,35 +60,41 @@ const hms = t => new RealDate(t).toISOString().slice(11, 19);
 
 // 3S93's morning: { spans: [[from, to]] with the 24th's 3S93 down on the page (the 25th's is listed all day), states: the
 // engine's for it after 10:07 }
-async function morning(editTimetable) {
+async function morning(editTimetable, fixes) {
   const spans = [], states = new Set();
   await replay({ day: '2026-11-24', to: '10:17:10', hc: '3S93', cut: 'booked-made' }, (t, e, page) => {
     if (hms(t) >= '10:07:30') for (const v of e.view.filter(x => x.label === '3S93' && x.dir === 'down')) states.add(v.state);
     const on = page.some(c => c.predictedStart < '2026-11-25' && c.trains.some(x => x.headcode === '3S93' && x.direction === 'down'));
     const s = spans[spans.length - 1];
     if (on && s && s.open) s.to = t; else if (on) spans.push({ from: t, to: t, open: true }); else if (s) s.open = false;
-  }, editTimetable);
+  }, editTimetable, fixes);
   return { spans: spans.map(s => [hms(s.from), hms(s.to)]), states: [...states].sort() };
 }
 // 3S94's evening: how many closures the page has for it going back over the crossing, from its first berth that way to its crossing
-async function evening(editTimetable) {
+async function evening(editTimetable, fixes) {
   const n = new Set();
   await replay({ day: '2026-11-27', to: '21:14:00', hc: '3S94', cut: 'return-leg' }, (t, e, page) => {
     if (e.view.some(v => v.label === '3S94' && v.dir === 'up' && v.state === 'approaching')) n.add(page.filter(c => c.predictedStart < '2026-11-28' && c.trains.some(x => x.headcode === '3S94' && x.direction === 'up')).length);
-  }, editTimetable);
+  }, editTimetable, fixes);
   return [...n].sort();
 }
 
 (async () => {
-  const r = await morning();
+  const ALL = def.engineFixes, r = await morning(null, ALL);
   check('counted down to its booked crossing, and gone from the page for good after it (09:17)', [r.spans.length > 0, r.spans.every(s => s[1] < '09:18:00')], [true, true]);
   check('in Eastbourne again from 10:07, both booked crossings made: only possible', r.states, ['possible']);
   // The same morning with a second booked down crossing at 10:40: it is that one's train, and stays on the page.
-  const s = await morning(list => { const a = list.find(x => x.headcode === '3S93' && x.direction === 'down'); list.push({ ...a, uid: 'G99999', estimatedCrossingMins: 640 }); });
+  const s = await morning(list => { const a = list.find(x => x.headcode === '3S93' && x.direction === 'down'); list.push({ ...a, uid: 'G99999', estimatedCrossingMins: 640 }); }, ALL);
   check('with another booked crossing still to make, it is listed', [s.states, s.spans[s.spans.length - 1][1]], [['approaching'], '10:17:10']);
-  check('3S94 back 39 min before its booked time: one closure for it, never two', await evening(), [1]);
+  check('3S94 back 39 min before its booked time: one closure for it, never two', await evening(null, ALL), [1]);
   check('...but a run that has not gone out yet has no way back to match: another uid for the way out, so both are listed',
-    (await evening(list => { list.find(x => x.headcode === '3S94' && x.direction === 'down').uid = 'G99999'; })).includes(2), true);
+    (await evening(list => { list.find(x => x.headcode === '3S94' && x.direction === 'down').uid = 'G99999'; }, ALL)).includes(2), true);
+  // Rich, 23 Dec 2026: one crossing's fix never changes another. Each acts only where the definition names it (engineFixes).
+  const [off, one] = [await morning(null, undefined), await evening(null, ['bookedMade'])];
+  check('a crossing without the fixes keeps the engine as it was: 3S93 timed for a third crossing, 3S94 listed twice', [off.states, one], [['approaching'], [2]]);
+  const { loadCrossings, definitionProblems } = require('../src/crossing-definitions'), live = loadCrossings();
+  check('Yapton and Portslade have none of them; Polegate has all three', ['yapton', 'portslade', 'polegate'].map(id => (live[id].engineFixes || []).length), [0, 0, 3]);
+  check('a fix that does not exist is refused', definitionProblems({ ...live.polegate, engineFixes: ['aheadGone', 'nosuch'] }).filter(p => /engineFixes/.test(p)).length, 1);
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

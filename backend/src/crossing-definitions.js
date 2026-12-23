@@ -155,8 +155,23 @@ function definitionProblems(def) {
       if (!isComment(k) && !isSlot(k)) problems.push(`${where}.${k} is not a direction slot (${slots.join(', ')})`);
     }
   }
-  problems.push(...engineProblems(def), ...betweenClosuresProblems(def));
+  problems.push(...engineProblems(def), ...engineFixesProblems(def), ...betweenClosuresProblems(def));
   return problems;
+}
+
+// --- Fixes of the shared engine that move predictions, each on only where the definition names it (`engineFixes`, from the seed) ---
+// Rich, 23 Dec 2026: "launching one crossing never changes another". So a fix found at one crossing is off everywhere else until he
+// agrees it for that crossing, on evidence measured there; a new crossing takes them all. Absent = off, as before the fix.
+const ENGINE_FIXES = {
+  aheadGone: 'a train in front counts only if it will still be there when this one reaches the point the groups read (groups/facts.js; Polegate)',
+  bookedMade: 'a train that has made every crossing it is booked for one way is only possible when seen on that approach again (engine.js _bookedAllMade; Wallsend, Pevensey)',
+  earlyReturn: 'a train on its way back is matched to its booked return up to 8 h early once the way out is crossed (engine.js _returnLegs, link.js; Wallsend, Pevensey)'
+};
+function engineFixesProblems(def) {
+  const f = def && def.engineFixes;
+  if (f === undefined) return [];
+  if (!Array.isArray(f) || new Set(f).size !== f.length || !f.every(x => Object.prototype.hasOwnProperty.call(ENGINE_FIXES, x))) return [`engineFixes must be a list of ${Object.keys(ENGINE_FIXES).join(', ')}, is ${JSON.stringify(f)}`];
+  return f.length && !usesBerthFirst(def) ? ['engineFixes are read by the berth-first engine only'] : [];
 }
 
 // The measured times between closures (berth-first only): the wait after a barrier-up and the shortest closure
@@ -227,5 +242,5 @@ function liveBarrierProblems(def) {
 module.exports = {
   loadCrossings, definitionProblems, liveBarrierProblems, DEFAULT_DIR,
   ENGINES, SERVABLE_ENGINES, engineOf, shadowEngineOf, usesBerthFirst,
-  loadRoutes, loadRoutesFor, routesProblems, groupsProblems, betweenClosuresProblems
+  loadRoutes, loadRoutesFor, routesProblems, groupsProblems, betweenClosuresProblems, ENGINE_FIXES
 };

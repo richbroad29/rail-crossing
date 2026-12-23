@@ -8,6 +8,11 @@
     "_provenance": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 2083, Drove Road."
   },
   "area": "X7",
+  "engineFixes": [
+    "aheadGone",
+    "bookedMade",
+    "earlyReturn"
+  ],
   "_comment_directions": "down = southbound, Lewes -> Newhaven Town (towards Seaford): crosses, then calls at Newhaven Town. up = northbound, leaves Newhaven Town and crosses at once.",
   "directions": {
     "down": {
