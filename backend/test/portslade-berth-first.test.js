@@ -187,6 +187,26 @@ console.log('8. Yapton');
   const y = read('yapton.json');
   check('uses none of it: no wait, no guard, no board, no timedAs', [y.timing.afterBarrierUp, y.timing.downGuardSecs, y.ldb, /timedAs/.test(JSON.stringify(y.groups))], [undefined, undefined, undefined, false].map(v => v === undefined ? null : v));
 }
+console.log('9. Tomorrow\'s run of a number is not today\'s (1H13, 13 Nov 2026, real records)');
+{
+  // From 08:06:59 to 08:10:40 today's 1H13 stood in 0016. Tomorrow's entry of the number read its place and its sighting, was timed
+  // for today, and stood on the page in its stead.
+  const { entries, steps } = read('../../test/fixtures/berth-first/same-number-2026-11-13.json'), on = s => RealDate.parse(`2026-11-13T${s}Z`);
+  NOW = on('07:35:00');
+  const e = quiet(() => new BerthFirstEngine('portslade', JSON.parse(JSON.stringify(def)), routes)); quiet(() => { e.restoreFromLog([]); e.updateScheduleTrains(entries); });
+  const wrong = new Set(), listed = []; let rows = [];
+  e.timing.bf.select = (f => (m, now) => { rows = m.map(x => ({ uid: x.uid, best: +x.bestTime, booked: +x.scheduledTime, seen: x.tdSeen })); return f(m, now); })(e.timing.bf.select);
+  for (let t = on('07:35:00'), i = 0; t <= on('08:24:30'); t += 10e3) {
+    while (i < steps.length && on(steps[i][0]) <= t) { const [h, area, event, from, to] = steps[i++]; NOW = on(h); quiet(() => e.recordTdEvent({ headcode: '1H13', ts: new RealDate(NOW).toISOString(), area, event, from, to })); }
+    NOW = t; quiet(() => { for (const a of routes.areas) e.recordTdHeartbeat({ area: a, ts: new RealDate(t).toISOString() }); e._recompute(); });
+    for (const r of rows) if (r.uid === 'G26388' && (Math.abs(r.best - r.booked) > 60e3 || r.seen)) wrong.add(hms(t));
+    const api = e.getApiState(20), soon = x => Date.parse(x) - t < 2 * 3600e3;
+    listed.push(api.berthFirst.forecast.filter(f => f.headcode === '1H13' && f.expectedCrossing && soon(f.expectedCrossing)).length + api.upcomingClosures.flatMap(c => c.trains).filter(x => x.headcode === '1H13' && soon(x.bestTime)).length);
+  }
+  check('the entry booked for the 14th keeps its own time and is never "seen"', [...wrong].slice(0, 3), []);
+  check('the page has 1H13 at most once', Math.max(...listed), 1);
+  check('today\'s is on it from the start until it has crossed', [listed[0], listed[listed.length - 1]], [1, 0]);
+}
 console.log();
 if (fail) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
 console.log(`All ${pass} checks passed.`);
