@@ -220,6 +220,25 @@ console.log('E3. Before the barrier-up estimate, a closure due beyond the before
     [['1S59', '1C52', '1B61', '1J93'], '19:40:08', 1]);
 }
 
+console.log('E3b. A booked train not under way yet (timing.countUnseen) leaves the closure in progress with the estimates (Hampden Park, 21 Nov 17:34)');
+{
+  // down 17:31:51 for 2U48, 1U47 and 1F51, booked to leave the terminus and cross at 17:37:00. At 17:34 1F51 is seen leaving, for 17:38:32: a closure of its own.
+  const early = [P('17:31:21', '17:37:14', [T('2U48', 1, 'down'), T('1U47', 2), T('1F51', null)])];
+  const start = () => { const e = engine(early); feed(e, UP, '17:00:00'); feed(e, MID, '17:20:00'); feed(e, DN, '17:20:18'); feed(e, MID, '17:21:00'); feed(e, UP, '17:21:06'); feed(e, MID, '17:31:51'); feed(e, DN, '17:32:09'); return e; };
+  const names = sv => sv.map(p => p.trains.map(t => t.headcode));
+  let e = start();
+  check('17:33:00: in it, as the estimates have it', names(served(e, '17:33:00')), [['2U48', '1U47', '1F51']]);
+  e.timing.closurePeriods = [P('17:31:21', '17:36:21', [T('2U48', 1, 'down'), T('1U47', 2)]), P('17:37:25', '17:41:01', [T('1F51', 5), T('2U49', 6, 'down')])];
+  check('17:34:06, seen under way for the next closure: listed there only', names(served(e, '17:34:06')), [['2U48', '1U47'], ['1F51', '2U49']]);
+  e = start(); served(e, '17:33:00');
+  e.timing.closurePeriods = [P('17:37:25', '17:41:01', [T('1F51', 5), T('2U49', 6, 'down')])];
+  check('...also once the closure\'s own trains have crossed and left the estimates; they stay listed', names(served(e, '17:35:40')), [['2U48', '1U47'], ['1F51', '2U49']]);
+  e = start(); served(e, '17:33:00');
+  const later = P('17:31:21', '17:39:14', [T('2U48', 1, 'down'), T('1U47', 2), { ...T('1F51', null), bestTime: iso(at('17:39:00')) }]);
+  e.timing.closurePeriods = [later];
+  check('its booked time moves: listed once', names(served(e, '17:34:06')), [['2U48', '1U47', '1F51']]);
+}
+
 console.log('E4. Either side of the crossing\'s two holds (the definition\'s liveBarrier.holdForNextSecs)');
 {
   const { beforeUp, overdue } = draft.liveBarrier.holdForNextSecs;

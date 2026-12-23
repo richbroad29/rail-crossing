@@ -383,16 +383,20 @@ class BerthFirstEngine {
       const next = all.find(p => !mine.includes(p) && Date.parse(p.predictedStart || p.start) <= now + window);
       if (next) { for (const t of next.trains) if (t.bfId != null) R.ids.add(t.bfId); mine = this._ownRun(R, all.filter(has), now); }
     }
+    const key = t => (t.bfId != null ? `b${t.bfId}` : `${t.headcode}|${t.direction}|${t.bestTime}`);
+    const fresh = new Map();
+    for (const p of mine) for (const t of p.trains) if (!fresh.has(key(t))) fresh.set(key(t), t);
+    // A booked train not under way yet (timing.countUnseen: no place on the berths, so it can't have crossed) goes with the
+    // estimates: kept, it stood in this closure at its booked time beside its own run in the next (Hampden Park, 21 Nov 2026
+    // 17:34: 1F51, booked 17:37, on its way for 17:38:32; 14 min a day).
+    R.trains = (R.trains || []).filter(t => t.bfId != null || fresh.has(key(t)));
     if (mine.length) {
       R.end = Math.max(...mine.map(p => Date.parse(p.end)));
       R.holdingOpen = mine.some(p => p.holdingOpen);
       R.openMin = mine.some(p => p.openMin && Date.parse(p.end) === R.end);   // its open is a minimum (timing.js closeMin/openMin)
       // The trains it came down for stay listed after their own closures are gone (as in a merged closure).
-      const key = t => (t.bfId != null ? `b${t.bfId}` : `${t.headcode}|${t.direction}|${t.bestTime}`);
-      const fresh = new Map();
-      for (const p of mine) for (const t of p.trains) if (!fresh.has(key(t))) fresh.set(key(t), t);
       const seen = new Set();
-      const before = (R.trains || []).filter(t => t.bfId == null || R.ids.has(t.bfId));   // not the trains let go (_ownRun)
+      const before = R.trains.filter(t => t.bfId == null || R.ids.has(t.bfId));   // not the trains let go (_ownRun)
       R.trains = [];
       for (const t of [...before.map(t => fresh.get(key(t)) || t), ...fresh.values()]) {
         const k = key(t);
