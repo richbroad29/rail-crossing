@@ -188,6 +188,19 @@ function grow(items, pre, mode, clear, at, conds, used, depth, log, kept) {
   return s.gf.groups.flatMap(g => grow(g.items, s.pre, mode, clear, at, [...conds, { bins: s.gf.bins, fact: s.fact.id, keys: g.rows.map(r => r.k) }], new Set([...used, s.fact.id]), depth + 1, log, kept));
 }
 
+// A barrier can't come down for a train that has already crossed. A handful of trains whose closures say so were read against
+// another train's closure (Hampden Park, 20 freights: trigger + 1,812 s, 1,291 s after they crossed). Such a group keeps its
+// trigger, and comes down as long before its trains cross as the type's largest group does, at the trigger at the earliest.
+function possible(leaves, log) {
+  const sound = leaves.filter(l => l.set.lead >= 0).sort((a, b) => b.items.length - a.items.length)[0];
+  for (const l of leaves) {
+    if (l.set.lead >= 0 || !sound) continue;
+    const run = l.set.offset + l.set.lead, offset = Math.max(0, run - sound.set.lead);
+    log.push(`${l.items.length} trains came out coming down ${-l.set.lead} s after they cross: not theirs, taken ${run - offset} s before instead`);
+    l.set = { ...l.set, offset, lead: run - offset };
+  }
+}
+
 // Barrier up with no split of its own takes the barrier-down groups the timetable tells apart (a stop on the way, the line),
 // unless that costs points: else a closure's down is timed on its own trains and its up on all of them, and far out it is
 // shown 40 s long, or starting after its train has crossed (Polegate 22 Nov 2026, trains that stop at Berwick).
@@ -223,7 +236,7 @@ function start(D, CX, { from = null, to = null } = {}) {
         const its = items('close', at), log = [], kept = [], tops = grow(its, null, 'close', clear, at, [], new Set(), 0, log, kept), cs = [true, false].map(k => crossScore(tops, 'close', clear, k, at).all);
         return { at, its, log, kept, tops, points: (cs[0] + cs[1]) / 2 };
       });
-      const pickd = seen.reduce((x, y) => (y.points > x.points + (y.tops.length > x.tops.length ? GAIN / 2 : 0) ? y : x)), { at: atB, its, log, kept } = pickd, leaves = pickd.tops.flatMap(l => byRoute(l.items, 'close', clear, l.conds));
+      const pickd = seen.reduce((x, y) => (y.points > x.points + (y.tops.length > x.tops.length ? GAIN / 2 : 0) ? y : x)), { at: atB, its, log, kept } = pickd, leaves = pickd.tops.flatMap(l => byRoute(l.items, 'close', clear, l.conds)); possible(leaves, log);
       const whole = settle(its, 'close', b); T.close = { berth: D.berths[whole.b], offset: whole.offset }; T.lead = whole.lead;
       if (leaves.length > 1) {
         const ids = leaves.map((_, i) => String.fromCharCode(65 + i)), at = kept.length ? D.berths[atB] : D.berths[leaves[0].set.b];
@@ -281,7 +294,7 @@ function afterUp(D, rows) {
   const one = D.closures.filter(c => c[2] === 1 && !(c[8] & 5)).map(c => c[1] - rise).sort((x, y) => x - y);
   return { gains, set: gains.every(g => g > 0) ? { waitSecs: wait + rise, shortestSecs: Math.round(q(one, 0.1)) } : null };
 }
-module.exports = { start, judge, afterUp, score: (list, mode) => points(list, mode), bestDelay, choose, settle, byRoute, twins, strikesSaid, timesTo };
+module.exports = { possible, start, judge, afterUp, score: (list, mode) => points(list, mode), bestDelay, choose, settle, byRoute, twins, strikesSaid, timesTo };
 if (require.main === module) {
   const pos = [], opt = {}, a = process.argv.slice(2); for (let i = 0; i < a.length; i++) a[i].startsWith('--') ? opt[a[i].slice(2)] = a[++i] : pos.push(a[i]);
   if (pos.length !== 2 || (!opt.out && !opt.judge)) { console.error('usage: node tools/start-settings.js <data.json> <ctx.json> --out <settings.json> | --judge <settings.json,...>  [--from DATE] [--to DATE] [--report FILE]'); process.exit(2); }

@@ -1,6 +1,6 @@
 'use strict';
 // tools/start-settings.js: a new crossing's starting settings from its closures. Run: node test/start-settings.test.js
-const { start, judge, bestDelay, strikesSaid, timesTo, afterUp } = require('../tools/start-settings');
+const { possible, start, judge, bestDelay, strikesSaid, timesTo, afterUp } = require('../tools/start-settings');
 let bad = 0; const check = (n, a, e) => { const x = JSON.stringify(a), y = JSON.stringify(e); if (x === y) console.log('  PASS ', n); else { bad++; console.log(`  FAIL  ${n}\n    got ${x}\n    expected ${y}`); } };
 const near = (n, v, want, by) => check(`${n} (${v}, want ${want} within ${by})`, Math.abs(v - want) <= by, true);
 
@@ -49,4 +49,7 @@ check('best delay: the middle of the delays that do equally well', bestDelay(Arr
   const u = afterUp(G, rows(-45)); near('wait after a barrier-up, from the barrier starting up', u.set.waitSecs, 68, 15);
   check('the shortest closure: one in ten one-train closures is shorter', u.set.shortestSecs, 97);
   check('no gain: no wait', afterUp(G, rows(0)).set, null); }
+{ const n = k => Array(k).fill(0), l = [{ items: n(300), set: { b: 1, offset: 93, lead: 140 } }, { items: n(20), set: { b: 2, offset: 1812, lead: -1291 } }, { items: n(8), set: { b: 3, offset: 124, lead: -29 } }], log = [];
+  possible(l, log);
+  check('a barrier never comes down after its train: as long before as the largest group, at its own trigger', l.map(x => [x.set.b, x.set.offset, x.set.lead]), [[1, 93, 140], [2, 381, 140], [3, 0, 95]]); check('and says so', log.length, 2); }
 console.log(bad ? `${bad} FAILED` : 'all passed'); process.exit(bad ? 1 : 0);
