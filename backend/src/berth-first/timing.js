@@ -931,7 +931,7 @@ class CrossingState {
   // Cache every train a source reported this cycle, and expire stale entries.
   _rememberTrains(merged, nowMs) {
     for (const t of merged) {
-      if (!t.headcode || t.unseen) continue;   // tomorrow's run must not stand in for today's
+      if (!t.headcode || t.laterDay) continue;   // tomorrow's run must not stand in for today's
       const prev = this.knownTrains.get(t.headcode);
       const train = { ...t };
       if (prev && prev.train) {
@@ -1374,7 +1374,9 @@ class CrossingState {
       // BERTH-FIRST (Yapton ticket 25): the timetable entry itself, for a forecast's group and times (engine.js
       // _forecastRow). Not enumerable: no copy, log or API output of the row changes.
       Object.defineProperty(row, 'entry', { value: t, enumerable: false });
-      if (later) Object.defineProperty(row, 'unseen', { value: true, enumerable: false });   // no place or steps of its own, as engine.js _countsDown marks
+      // No place or steps of its own. `unseen` is engine.js _countsDown's mark too, for today's trains not under way yet; those may
+      // still be timed by a place under their number (it is theirs, not yet linked), so _projectBerth goes by `laterDay`.
+      if (later) for (const k of ['unseen', 'laterDay']) Object.defineProperty(row, k, { value: true, enumerable: false });
       merged.push(row);
     }
 
@@ -1557,7 +1559,7 @@ class CrossingState {
       const p = id != null ? this.bf.project(id, berth, now.getTime()) : null;
       if (p) return p;
     }
-    if (!t.headcode || t.unseen) return null;   // unseen: another train of its number made any place there is
+    if (!t.headcode || t.laterDay) return null;   // laterDay (_mergeTrains): any place under its number is today's train's
     const live = this.liveTrains.get(t.headcode);
     if (!live || !live.berth || !live.lastSeen) return null;
     if (now.getTime() - live.lastSeen > this._getLiveTtlMs()) return null;

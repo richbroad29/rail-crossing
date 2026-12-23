@@ -204,6 +204,11 @@ console.log('9. Tomorrow\'s run of a number is not today\'s (1H13, 13 Nov 2026, 
     listed.push(api.berthFirst.forecast.filter(f => f.headcode === '1H13' && f.expectedCrossing && soon(f.expectedCrossing)).length + api.upcomingClosures.flatMap(c => c.trains).filter(x => x.headcode === '1H13' && soon(x.bestTime)).length);
   }
   check('the entry booked for the 14th keeps its own time and is never "seen"', [...wrong].slice(0, 3), []);
+  // ...but a train booked today that the berths have not been linked to yet is still timed by the place under its number (7 Dec, 2Y29: without it the page flickered)
+  NOW = on('08:07:10'); quiet(() => e.recordTdEvent({ headcode: '1H13', ts: new RealDate(NOW).toISOString(), area: 'LA', event: 'CA', from: '0018', to: '0016' }));
+  const placed = mark => { const t = { headcode: '1H13', direction: 'east', trainType: 'passenger', callsAtStation: true, callsAtApproach: false, bestTime: new RealDate(on('08:18:00')) };
+    for (const k of mark) Object.defineProperty(t, k, { value: true }); return !!e.timing._projectBerth(t, 'XING', new RealDate(NOW)); };
+  check('a place under its number times today\'s train, not tomorrow\'s', [placed(['unseen']), placed(['unseen', 'laterDay'])], [true, false]);
   check('the page has 1H13 at most once', Math.max(...listed), 1);
   check('today\'s is on it from the start until it has crossed', [listed[0], listed[listed.length - 1]], [1, 0]);
 }
