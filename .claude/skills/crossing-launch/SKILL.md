@@ -52,6 +52,12 @@ References, each the single source for its subject:
    berth steps and raw barrier bits are logged nationally (since 2026-11-19), every log kept **120 days** on the
    server (since 2026-12-01). Copy anything needed for longer to the Mac.
 2. **Numbers never transfer between crossings.** The method does; the numbers are measured per crossing.
+   **And launching one crossing never changes another** (Rich, 23 Dec 2026). A fix in the shared engine is off everywhere its crossing's
+   definition doesn't name it (`engineFixes`, from the seed; `src/crossing-definitions.js` ENGINE_FIXES). A new crossing's seed names only the ones
+   its own replayed days show it is better with (Polegate got worse with one made for Wallsend, 23 Dec 2026).
+   A fault likely at another crossing too: flag it to Rich with the crossings affected and how you know, measured at each ("same code" is not
+   evidence), and change nothing there without his "agreed" for that crossing. Before the release, every live crossing's page replayed on the new
+   build must be byte-identical to the live version's.
 3. **Provenance or GUESS.** Every number carries how it was measured (n, dates, method) or is labelled `GUESS`.
 4. **The definition is written, never typed.** `config/crossings/<id>.json` comes from `tools/write-definition.js`;
    change its inputs (the seed, the routes, the tool, the holds) and rerun it. Public files are generated from the
