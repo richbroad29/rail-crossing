@@ -24,7 +24,8 @@
  *   timing.openLagSecs / openAfterSecs         barrier-up lags (to the raise start) of the busiest passenger type and freight
  *   timing.closeBefore / openAfter             the same two in minutes (the oldest fallback)
  *   td.<d>.approach                   the busiest type's trigger and the berth after it on its busiest route
- *   td.<d>.approachChain              the busiest route's berths in the signalling area up to the clear step, with each
+ *   td.<d>.approachChain              the busiest route's berths in the signalling area, from the last place trains pass each
+ *                                     other (lastPassing) up to the clear step, with each
  *                                     type trigger off that route (and the berth before it) put in before the berth
  *                                     where its route joins
  *   schedule                          the station before the crossing and the timing points, from the seed; the
@@ -68,13 +69,34 @@ function busiestRoute(routes, d, having) {
   return ok[0] || null;
 }
 
+// Where on a route the order of two trains is settled: the berth the tracks have rejoined by after the last place trains were
+// seen passing each other (learn-routes.js overtaking, PASSED_MIN times or more at one split). The engine takes a train further
+// along the approach chain to be in front for good, and any train off it to be behind (timing.js _chainIndex, after-up.js), so
+// a chain running back through a station with several platforms gets the order wrong: Polegate's went through Eastbourne, and
+// in 26 Oct - 19 Nov 2026 the train taken to be in front was the later one 17% of the time (from X7:0106 on: never).
+const PASSED_MIN = 3;
+function lastPassing(routes, d, berths, notes) {
+  const D = routes.directions[d], o = D.overtaking, joins = new Set((D.merges || []).map(m => m.berth)), at = new Map();
+  for (const w of (o && o.differentTracks && o.differentTracks.where) || []) { const b = String(w.split).split(' | ')[0]; at.set(b, (at.get(b) || 0) + w.n); }
+  let from = 0;
+  for (const [b, n] of at) {
+    const i = berths.indexOf(b);
+    if (i < 0 || n < PASSED_MIN) continue;
+    let j = i + 1; while (j < berths.length && !joins.has(berths[j])) j++;
+    while (j + 1 < berths.length && joins.has(berths[j + 1])) j++;
+    if (j < berths.length && j > from) { from = j; notes.push(`${d}: approach chain starts at ${berths[j]}: ${n} trains passed another after ${b}`); }
+  }
+  return from;
+}
+
 // td.<d>.approachChain: see the header.
-function approachChain(routes, d, area, clearFrom, triggers, notes) {
+function approachChain(routes, d, area, clearFrom, triggers, notes, whole = false) {
   const r1 = busiestRoute(routes, d);
   if (!r1) return { problem: `routes: no route for direction ${d}` };
   const cut = r1.berths.indexOf(`${area}:${clearFrom}`);
   if (cut < 0) return { problem: `routes: the busiest ${d} route ${r1.id} does not reach the clear step's berth ${area}:${clearFrom}` };
-  const chain = r1.berths.slice(0, cut + 1).map(b => bare(b, area)).filter(Boolean);
+  const from = whole ? 0 : Math.min(cut, lastPassing(routes, d, r1.berths, notes));
+  const chain = r1.berths.slice(from, cut + 1).map(b => bare(b, area)).filter(Boolean);
   for (const trig of triggers) {
     const tb = bare(trig, area);
     if (!tb) { notes.push(`${d}: trigger ${trig} is outside area ${area}: not on the approach chain (the group still records it)`); continue; }
@@ -175,7 +197,7 @@ function composeDefinition({ id, seed, routes, groups, holds, sources = {} }) {
     const k = r ? r.berths.indexOf(mainTrig) : -1;
     const ap = bare(mainTrig, area), apTo = r && k >= 0 && k + 1 < r.berths.length ? bare(r.berths[k + 1], area) : null;
     need(ap && apTo, `${d}: the busiest type's trigger ${mainTrig} is not followed by a berth in area ${area} on any learned route`);
-    const ch = approachChain(routes, d, area, sd.clear.from, [...new Set(types.map(trigB).filter(Boolean))], notes);
+    const ch = approachChain(routes, d, area, sd.clear.from, [...new Set(types.map(trigB).filter(Boolean))], notes, S.approachChainWhole === true);
     if (ch.problem) { problems.push(ch.problem); continue; }
     def.td[d] = {
       classRule: sd.classRule || 'stopping',
@@ -292,4 +314,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { composeDefinition, validate, differences, approachChain, busiestRoute, ENGINE_CLASS };
+module.exports = { lastPassing, composeDefinition, validate, differences, approachChain, busiestRoute, ENGINE_CLASS };

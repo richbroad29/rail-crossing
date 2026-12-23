@@ -12,7 +12,7 @@
 // usage: node test/write-definition.test.js
 const fs = require('fs');
 const path = require('path');
-const { composeDefinition, validate, differences } = require('../tools/write-definition');
+const { composeDefinition, validate, differences, lastPassing, busiestRoute, approachChain } = require('../tools/write-definition');
 
 let pass = 0, fail = 0;
 function check(label, actual, expected) {
@@ -46,6 +46,22 @@ const GROUPS = {
       freight: type('BM:A007', 72, 124, 'BM:BH75', 24, 54) } }
   }
 };
+
+// ---- E. The approach chain starts where the order of two trains is settled
+console.log('E. The approach chain starts after the last place trains pass each other');
+{
+  const P = JSON.parse(fs.readFileSync(path.join(cfgDir, 'polegate.routes.json'), 'utf8')), notes = [];
+  check('Polegate up: from the Eastbourne platforms\' exit, not back through the station', approachChain(P, 'up', 'X7', '1370', [], notes).chain,
+    ['0106', '0104', '0102', '1382', '1378', '1376', '1374', '1370']);
+  check('said so, with how many trains passed', /starts at X7:0106: \d+ trains passed another after X7:0105/.test(notes.join()), true);
+  check('kept whole where the seed says so (Yapton, live as it is)', approachChain(P, 'up', 'X7', '1370', [], [], true).chain.length > 20, true);
+  const one = clone(P); one.directions.up.overtaking.differentTracks.where = [{ split: 'X7:0105 | overtaker via X7:R108 | overtaken via X7:R110', n: 2 }];
+  check('a passing seen twice does not cut it', lastPassing(one, 'up', busiestRoute(one, 'up').berths, []), 0);
+  const none = clone(P); delete none.directions.up.overtaking;
+  check('no passing measured: the whole route', lastPassing(none, 'up', busiestRoute(none, 'up').berths, []), 0);
+  const trig = approachChain(P, 'up', 'X7', '1370', ['X7:R112'], []).chain;
+  check('a trigger further out than the cut still comes in with its branch', trig.includes('R112') && trig.indexOf('R112') < trig.indexOf('1370'), true);
+}
 
 // ---- A. Yapton
 console.log('A. Yapton: seed + routes + groups + holds');

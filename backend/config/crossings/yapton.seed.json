@@ -8,6 +8,8 @@
     "_provenance": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 1939, Yapton Lane, MCB-CCTV."
   },
   "area": "BM",
+  "_comment_approachChainWhole": "The approach chain is kept as it went live on 16 Dec 2026, back past Ford and Barnham where trains pass each other, instead of starting after the last such place (tools/write-definition.js lastPassing, 23 Dec 2026). Take this out only with a replay that shows it is better.",
+  "approachChainWhole": true,
   "_comment_directions": "up = eastbound, Barnham -> Ford (towards Worthing, Brighton, London); down = westbound, Ford -> Barnham (towards Bognor Regis, Chichester, Portsmouth, Southampton). No station at the crossing: each direction's trains leave a station about 2 km before it (Barnham up, Ford down), so boardTime is departure in both. There is no board poll (no ldb block): the timing runs from the berths and the timetable.",
   "directions": {
     "up": {
