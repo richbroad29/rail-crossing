@@ -130,7 +130,8 @@ the model: every field there, each with its `_provenance`):
   writes `STATUS.md`: which days are whole, per source; known faults are in `~/rc-data/pack/KNOWN-FAULTS.json`).
 - Check the candidate's areas appear in `td-all/` and its barrier in `sclass/`. **Its barrier is decoded only once
   its code is in `backend/config/sclass.json`** (by hand: one entry, needs the byte:bit, then "push and deploy"); until
-  then its raw bits are in `sclass/survey-*` and the barrier hunt reads them.
+  then its raw bits are in `sclass/survey-*` and the barrier hunt reads them. **To fit before that deploy:** add the entry on the
+  launch branch, then `tools/decode-barriers.js` turns the raw days into the barrier log with the server's own decoder.
 - **Exit:** ≥ 14 whole days of berth logs and ≥ 200 real closures decoded (ship gate 1); freight needs weeks more.
 
 ## Stage 3 — Clear steps and routes — code
@@ -173,21 +174,21 @@ barrier times of Stage 2:** a crossing without them stops here.
    skill, its `references/new-crossing.md`) with the build, choose and test days. Put the split to Rich in two lines.
    Test = the days Stage 8 replays. Older days without the national berth log (it starts 19 Nov 2026) can be fitted
    on, not replayed.
-2. **The starting version**, fitted on build days only. In this order for each direction and train type (Rich, 2 Dec):
-   1. **Groups**, by the grouping rules agreed with Rich (1 Dec): `propose` in `tools/logic-tool/rules.js`. A junction
-      on the approach is the usual reason a type needs splitting.
-   2. **Trigger + offset per group:** among berths the train reaches ≥ 60 s before the barrier in 95% of closures, the
-      tightest spread.
-   3. **Trains that never reach their group's trigger:** a group of their own, with its own trigger.
-   4. **Lead per group**, for a train the signalling hasn't seen yet.
-   5. **Barrier up**, grouped on its own (the closure's last train decides): its groups, then a lag per group, trains
-      missing the barrier-up berth split off the same way.
+2. **The starting version**, one command, fitted on build days only, from Stage 4's data file:
+   `node tools/start-settings.js <id>.json <id>.ctx.json --from <first build day> --to <last build day> --out
+   <settings.json> --report <report.txt>` (about a minute). For each direction and train type it finds, scoring every choice
+   on what the page would have said at the locked checkpoints:
+   - **Groups:** one fact at a time, kept only if it gains fitted on every other week and scored on the weeks between, both
+     ways round, Sundays no worse. Never by train number, hour or day.
+   - **Trigger, offset, lead** per group; trains that never reach the trigger get a group and a trigger of their own.
+   - **Barrier up**, grouped on its own (the closure's last train decides), a lag per group.
+   - **How soon the barrier comes down again** after a barrier-up, and the shortest closure (`afterBarrierUp`), if both halves
+     of the weeks and Sundays gain. It goes in the holds file (Stage 6), with `countUnseen` where trains start within about 15 min
+     (`measure.js moving` in `crossing-improve`).
 
-   Out: a settings file in the tool's format (version 4 or later; `tools/write-logic.js` says what it holds).
-   **By hand (no command yet):** `rules.js` proposes the groups, but nothing writes the settings file from them. Portslade's
-   fit (`~/rc-data/pld-down/bf/refit.js`, 22 Dec) is the model. The first crossing launched this way makes it one command for
-   any crossing, checked at Yapton first: on Yapton's build days it must score no worse than Yapton's live settings.
-   Then name the command here.
+   Its score is a stand-in to compare settings with; the page's comes from the replays in step 3. Proof, 23 Dec 2026: at
+   Yapton, fitted to 21 Oct and judged on 22 Oct-19 Nov, barrier down 55.3 against 52.1 for the live settings, barrier up
+   93.0 against 92.7.
 3. **Improve it, one round.** Steps 2-6 of `crossing-improve`, with the starting version standing in for "live". Every
    version tried is written with Stage 6's count and Stage 7's command, so it is scored on the page as it would ship.
    Try only learnings that already helped at a crossing (CONFIRMED or ONE CROSSING), fit this one's facts and show
