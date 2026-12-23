@@ -161,7 +161,8 @@ function definitionProblems(def) {
 
 // --- Fixes of the shared engine that move predictions, each on only where the definition names it (`engineFixes`, from the seed) ---
 // Rich, 23 Dec 2026: "launching one crossing never changes another". So a fix found at one crossing is off everywhere else until he
-// agrees it for that crossing, on evidence measured there; a new crossing takes them all. Absent = off, as before the fix.
+// agrees it for that crossing, on evidence measured there. A new crossing takes only the ones its own replayed days show it is better
+// with (earlyReturn made Polegate worse: 3S93 goes back past it to Eastbourne first). Absent = off, as before the fix.
 const ENGINE_FIXES = {
   aheadGone: 'a train in front counts only if it will still be there when this one reaches the point the groups read (groups/facts.js; Polegate)',
   bookedMade: 'a train that has made every crossing it is booked for one way is only possible when seen on that approach again (engine.js _bookedAllMade; Wallsend, Pevensey)',

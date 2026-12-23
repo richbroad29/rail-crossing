@@ -10,8 +10,7 @@
   "area": "X7",
   "engineFixes": [
     "aheadGone",
-    "bookedMade",
-    "earlyReturn"
+    "bookedMade"
   ],
   "_comment_directions": "down = southbound, Lewes -> Newhaven Town (towards Seaford): crosses, then calls at Newhaven Town. up = northbound, leaves Newhaven Town and crosses at once.",
   "directions": {
