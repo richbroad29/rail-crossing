@@ -701,12 +701,24 @@ class BerthFirstEngine {
       // only if its own past runs from this berth, else its type's share, say it more likely than not crosses (steps 2-3);
       // else it is only POSSIBLE (step 4): TB's main line carries every train for Brighton, few of which come to Portslade.
       if (v.state === 'approaching' && !this.routes.isCertain(v.dir, v.berth)) {
-        const d = this._decideUnlinked(v, now);
-        if (d.timed) v.timedBy = d.by; else v.state = 'possible';
+        const d = this._bookedAllMade(v, now) ? null : this._decideUnlinked(v, now);
+        if (d && d.timed) v.timedBy = d.by; else v.state = 'possible';
       }
     }
     this._noteRuns(now.getTime());
     if (this.groups) this._readGroups(now);
+  }
+
+  // Has an unlinked train already made every crossing its timetable has for it this way, about now? Then it is only possible
+  // until the last junction, whatever its past runs say: they hold the crossings it is booked for. 3S93, 24 Nov 2026: over
+  // Pevensey and Wallsend and back by 10:01, then into Eastbourne and out again for Polegate; its morning runs from
+  // Eastbourne all crossed, so it was counted down to a third crossing for ten minutes.
+  _bookedAllMade(v, now) {
+    const T = this.timing, names = v.headcodes && v.headcodes.length ? v.headcodes : [v.headcode];
+    if (!names.some(h => T.crossingsMade.has(`${h}|${v.dir}`))) return false;
+    const made = T._crossedAtByEntry(now), t = now.getTime();
+    const booked = T.scheduleTrains.filter(e => e.direction === v.dir && names.includes(e.headcode) && T._couldBeCrossedAt(e, t));
+    return booked.length > 0 && booked.every(e => made.has(e));
   }
 
   // Steps 2 and 3 for an unlinked approaching train outside the last junction: decided once per berth it enters, with

@@ -645,6 +645,12 @@ class CrossingState {
     return out;
   }
 
+  // Could a crossing at `ms` be this timetable entry's own, by the same bounds?
+  _couldBeCrossedAt(entry, ms) {
+    const est = this._scheduleTimeToDate(entry.estimatedCrossingMins, entry), b = est ? est.getTime() : NaN;
+    return ms >= b - CROSSED_EARLY_MS && ms <= b + CROSSED_LATE_MS;
+  }
+
   // A board train's own timetable entry, so it can share that entry's crossing (above). The
   // matching itself is never done against the board: the board lists only trains still to
   // call, so an earlier run of the same headcode would be missing from it and in-order pairing
