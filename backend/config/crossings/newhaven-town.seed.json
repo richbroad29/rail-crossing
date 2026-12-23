@@ -1,0 +1,97 @@
+{
+  "_comment": "Newhaven Town's DESK FACTS (crossing-launch Stage 1), read by tools/learn-routes.js until it has a definition, and by tools/write-definition.js. Not loaded by the backend (a dotted file name is not a definition). The crossing is at the north end of Newhaven Town station (crossing 50.79557, 0.05502, Network Rail list).",
+  "facts": {
+    "name": "Newhaven Town Level Crossing",
+    "road": "Drove Road",
+    "crossingNumber": 2083,
+    "crossingType": "MCB-CCTV",
+    "_provenance": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 2083, Drove Road."
+  },
+  "area": "X7",
+  "_comment_directions": "down = southbound, Lewes -> Newhaven Town (towards Seaford): crosses, then calls at Newhaven Town. up = northbound, leaves Newhaven Town and crosses at once.",
+  "directions": {
+    "down": {
+      "clear": {
+        "from": "1577",
+        "to": "1579",
+        "_provenance": "barrier train check 15-20 Dec 2026 (crossing-directory-refresh); to be measured with --find-clear"
+      },
+      "line": "down",
+      "boardTime": "arrival",
+      "placesBeyond": [
+        "Newhaven Harbour",
+        "Bishopstone",
+        "Seaford"
+      ]
+    },
+    "up": {
+      "clear": {
+        "from": "1578",
+        "to": "0020",
+        "_provenance": "barrier train check 15-20 Dec 2026 (crossing-directory-refresh); to be measured with --find-clear"
+      },
+      "line": "up",
+      "boardTime": "departure",
+      "placesBeyond": [
+        "Southease",
+        "Lewes",
+        "Falmer",
+        "Moulsecoomb",
+        "Brighton"
+      ]
+    }
+  },
+  "_comment_placesBeyond": "Checked against every passenger train over the crossing in the 17 Dec 2026 timetable: no place is reached both ways, except those left out (London Road (Brighton), up only, is left out: no train ends there).",
+  "schedule": {
+    "station": "NEWHVNT",
+    "_comment_station": "NEWHVNT = Newhaven Town (CORPUS). The station every train is timed at next to the crossing; it is on the side whose `before` list names it.",
+    "between": [
+      "STHRHMJ",
+      "NEWHVNT"
+    ],
+    "fraction": 0.97,
+    "_comment_fraction": "GUESS: where the crossing lies between the two timing points, from the map; used only to pick the timetable entry nearest the clear step.",
+    "before": {
+      "down": [
+        "LEWES",
+        "STHRHMJ",
+        "SESA17",
+        "SESARDM"
+      ],
+      "up": [
+        "SEAFORD",
+        "BSSN",
+        "NEWHVNM",
+        "NEWHVMD",
+        "NEWHVNH",
+        "NEWHVNT"
+      ]
+    }
+  },
+  "barrier": {
+    "area": "X7",
+    "crossing": "NHT"
+  },
+  "push": true,
+  "live": {
+    "ttlSecs": 240
+  },
+  "presentation": {
+    "listed": false,
+    "appName": "Newhaven Town Crossing",
+    "appShortName": "Crossing",
+    "stationName": "Newhaven Town",
+    "directions": {
+      "down": {
+        "arrow": "↓",
+        "marker": "▼",
+        "colour": "#38BDF8"
+      },
+      "up": {
+        "arrow": "↑",
+        "marker": "▲",
+        "colour": "#FB923C"
+      }
+    }
+  }
+}

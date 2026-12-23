@@ -125,6 +125,16 @@ console.log('\narea bounds\n');
   ok("shouldLogRaw 'all' logs any address", d.shouldLogRaw('BM', 0x99, 1));
 }
 
+// ---- an inverted bit (Newhaven Town, X7 4F, 18 Nov 2026 10:14:09-10:16:52: bit 1, "raised", flickers; bit 3 does not) ----
+console.log('\ninverted bit\n');
+{
+  const d = new SClassDecoder({ areas: { X7: { crossings: { NHT: { name: 'Newhaven Town', bits: { raised: { byte: '4F', bit: 3, inverted: true }, lowered: { byte: '4F', bit: 0 } } } } } } });
+  const day = ['44', '46', '44', '46', '44', '5C', '5D', '7D', 'FD', 'FC', 'DC', 'C4', 'C6', 'C4', 'C6'];
+  const ph = day.flatMap((v, i) => d.apply('X7', 'SF', '4F', v, { ts: i }).map(e => `${e.phase} ${e.transition} @${e.ts}`));
+  check('one closure, the flicker unseen', ph, ['LOWER_START 1->0 @5', 'CLOSED 0->1 @6', 'RAISE_START 1->0 @9', 'OPEN 0->1 @11']);
+  check('snapshot: raised while the bit is off', d.snapshot('X7', 'NHT'), { raised: true, lowered: false });
+}
+
 // ---- real config file constructs and contains YN ----
 console.log('\nreal config/sclass.json\n');
 {

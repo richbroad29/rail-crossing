@@ -21,7 +21,7 @@
  *             Never the train number, the hour or the day (Portslade, 22 Dec 2026: groups by number were 5.4 points
  *             worse on a Sunday). A split stays only if every group has MIN_GROUP closures and, fitted on every other
  *             week and scored on the weeks between, it wins by GAIN points, wins again the other way round, and is no
- *             worse on Sundays (a point for EVERY group added was tried at Yapton: worse on unseen days, 55.4 -> 54.9)
+ *             worse on Sundays; groups within TWIN seconds of each other from one berth are one (a point for EVERY group added was tried at Yapton: worse on unseen days, 55.4 -> 54.9)
  *   delay     the middle of the delays within 1 point of the best score, on closures whose barrier had been up for
  *             CLEAR_SECS or more (sooner, the last closure decides when it can come down, not the train)
  *   lead      the usual seconds from barrier down to the train crossing, on the same closures
@@ -44,7 +44,7 @@ const FACTS = {
     toBookedDep: 'how long before its booked departure it arrives', prevBerthTime: 'how fast it is running', sinceUp: 'how long the barrier has been up', opposite: 'a train coming the other way', ahead: 'a train just in front' },
   open: { stand: 'how long it is booked to stand at the station', line: 'the line it comes in on', platform: 'its platform', calls: 'whether it stops at a station on the way' },
 };
-const MIN_GROUP = 40, MIN_ROUTE = 8, MIN_TYPE = 8, GAIN = 1, SUNDAY_SLACK = 0.5, CLEAR_SECS = 100, MAX_DEPTH = 2, MAX_AHEAD = 900, TIE = 0.5;
+const MIN_GROUP = 40, MIN_ROUTE = 8, MIN_TYPE = 8, GAIN = 1, SUNDAY_SLACK = 0.5, CLEAR_SECS = 100, MAX_DEPTH = 2, MAX_AHEAD = 900, TIE = 0.5, TWIN = 5;
 const TOTAL = Object.values(WEIGHT).reduce((a, b) => a + b, 0);
 const WEEK = 7 * 86400;
 
@@ -160,9 +160,19 @@ function split(items, pre, mode, clear, at, used, log) {
   }
   return best;
 }
+// Groups of one split that come out with the same trigger and practically the same delay and lead are one group.
+function twins(groups, mode, clear) {
+  const out = groups.map(g => ({ ...g, set: choose(g.items, mode, clear) }));
+  for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+    const a = out[i].set, b = out[j].set; if (!a || !b || a.b !== b.b || Math.abs(a.offset - b.offset) > TWIN || Math.abs((a.lead || 0) - (b.lead || 0)) > 2 * TWIN) continue;
+    const items = [...out[i].items, ...out[j].items]; out[i] = { ...out[i], items, rows: [...out[i].rows, ...out[j].rows], set: choose(items, mode, clear) }; out.splice(j, 1); j = i;
+  }
+  return out;
+}
 function grow(items, pre, mode, clear, at, conds, used, depth, log, kept) {
   const s = depth < MAX_DEPTH ? split(items, pre, mode, clear, at, used, log) : null;
-  if (!s) return [{ conds, items, pre }];
+  if (s) s.gf.groups = twins(s.gf.groups, mode, clear);
+  if (!s || s.gf.groups.length < 2) return [{ conds, items, pre }];
   kept.push({ fact: s.fact.id, reason: reasonOf(s.fact.id, mode), gain: s.mean, sunday: s.sunday, sizes: s.gf.groups.map(g => g.items.length), depth });
   return s.gf.groups.flatMap(g => grow(g.items, s.pre, mode, clear, at, [...conds, { bins: s.gf.bins, fact: s.fact.id, keys: g.rows.map(r => r.k) }], new Set([...used, s.fact.id]), depth + 1, log, kept));
 }
@@ -242,7 +252,7 @@ function afterUp(D, rows) {
   const one = D.closures.filter(c => c[2] === 1 && !(c[8] & 5)).map(c => c[1] - rise).sort((x, y) => x - y);
   return { gains, set: gains.every(g => g > 0) ? { waitSecs: wait + rise, shortestSecs: Math.round(q(one, 0.1)) } : null };
 }
-module.exports = { start, judge, afterUp, score: (list, mode) => points(list, mode), bestDelay, choose, settle, byRoute, strikesSaid, timesTo };
+module.exports = { start, judge, afterUp, score: (list, mode) => points(list, mode), bestDelay, choose, settle, byRoute, twins, strikesSaid, timesTo };
 if (require.main === module) {
   const pos = [], opt = {}, a = process.argv.slice(2); for (let i = 0; i < a.length; i++) a[i].startsWith('--') ? opt[a[i].slice(2)] = a[++i] : pos.push(a[i]);
   if (pos.length !== 2 || (!opt.out && !opt.judge)) { console.error('usage: node tools/start-settings.js <data.json> <ctx.json> --out <settings.json> | --judge <settings.json,...>  [--from DATE] [--to DATE] [--report FILE]'); process.exit(2); }

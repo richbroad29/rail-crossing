@@ -22,6 +22,10 @@
 // CLOSE/OPEN are the canonical dataset events; LOWER_START/RAISE_START give the
 // lowering/raising phase durations (the FOI-withheld strike-in timing) for free.
 //
+// A bit may be `inverted: true` in the config: the function is on while the bit is OFF. For a crossing whose own bit is no use
+// but whose opposite is steady (Newhaven Town, X7 4F: "raised" drops out for 1-2 s about 8,500 times a day; bit 3 is on
+// from the barrier starting down until it is nearly up again).
+//
 // Cold start: the first time an address is observed we record its value but emit
 // NO transition events (the prior state is unknown), so a refresh at startup
 // cannot fabricate a spurious CLOSE/OPEN. Transitions first seen on a refresh
@@ -76,8 +80,9 @@ class SClassDecoder {
           if (!Number.isInteger(addr) || !Number.isInteger(bit) || bit < 0 || bit > 7) {
             throw new Error(`sclass config: bad bit ${area}/${cid}/${bitName} (byte=${def.byte}, bit=${def.bit})`);
           }
-          bits[bitName] = { addr, bit };
-          (byteWatch[addr] = byteWatch[addr] || []).push({ crossingId: cid, name: cCfg.name || cid, type: cCfg.type || null, bitName, bit });
+          const inverted = def.inverted === true;
+          bits[bitName] = { addr, bit, inverted };
+          (byteWatch[addr] = byteWatch[addr] || []).push({ crossingId: cid, name: cCfg.name || cid, type: cCfg.type || null, bitName, bit, inverted });
         }
         crossings[cid] = { name: cCfg.name || cid, type: cCfg.type || null, bits };
       }
@@ -146,8 +151,8 @@ class SClassDecoder {
         const changed = [];
         for (const w of ws) {
           const mask = 1 << w.bit;
-          const oldBit = (oldVal & mask) ? 1 : 0;
-          const newBit = (newVal & mask) ? 1 : 0;
+          const oldBit = ((oldVal & mask) !== 0) !== w.inverted ? 1 : 0;
+          const newBit = ((newVal & mask) !== 0) !== w.inverted ? 1 : 0;
           if (oldBit === newBit) continue;
           const t = TRANSITIONS[`${w.bitName}:${oldBit}->${newBit}`];
           if (!t) continue;
@@ -204,7 +209,7 @@ class SClassDecoder {
     if (!c) return null;
     const out = {};
     for (const [bitName, def] of Object.entries(c.bits)) {
-      out[bitName] = a.state.has(def.addr) ? Boolean(a.state.get(def.addr) & (1 << def.bit)) : null;
+      out[bitName] = a.state.has(def.addr) ? Boolean(a.state.get(def.addr) & (1 << def.bit)) !== def.inverted : null;
     }
     return out;
   }
