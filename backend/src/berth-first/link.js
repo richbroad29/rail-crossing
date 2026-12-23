@@ -27,6 +27,9 @@ const { londonMinsToDate } = require('../time-utils');
 
 const LATE_MS = 120 * 60e3;      // an entry booked up to 2 h before the berths' estimate (running late)
 const EARLY_MS = 30 * 60e3;      // or up to 30 min after it (running early)
+// A return leg whose outward leg is made is that train's however early it runs (3S94, 27 Nov 2026, back over Wallsend 39 min
+// before its booked time: listed as it crossed and again at the booked time). As timing.js CROSSED_EARLY_MS.
+const EARLY_RETURN_MS = 8 * 3600e3;
 const TIE_MS = 2 * 60e3;         // two entries this close to each other in fit: ambiguous
 
 const entryTime = (rec, kind) => {
@@ -50,6 +53,7 @@ const entryKey = (rec, kind) => `${kind}|${rec.uid || ''}|${rec.headcode}|${rec.
 
 // opts.had: Map(train id → Set of entryKey) — the entries each train was linked to before. A train whose state is
 // 'crossed' is linked only to one of those.
+// opts.returns: Set of the timetable entries that are the way back of a run whose way out has been crossed (engine _returnLegs).
 function linkEntries(trains, ldb, cif, opts = {}) {
   const had = opts.had || null;
   const out = new Map();
@@ -71,7 +75,7 @@ function linkEntries(trains, ldb, cif, opts = {}) {
         const at = entryTime(rec, kind);
         if (at === null || tr.expectedMs === null) continue;
         const late = tr.expectedMs - at;                 // + = the train is behind its entry's time
-        if (late > LATE_MS || late < -EARLY_MS) continue;
+        if (late > LATE_MS || late < -(opts.returns && opts.returns.has(rec) ? EARLY_RETURN_MS : EARLY_MS)) continue;
         // An earlier name fits only after every later one: rank it behind them.
         pairs.push({ tr, rec, fit: Math.abs(late) + rank * 6 * 3600e3 });
       }

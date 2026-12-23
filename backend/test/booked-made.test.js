@@ -4,6 +4,9 @@
 // Polegate. Its earlier runs from Eastbourne, on their way to the first crossing, had nearly all crossed, so its past runs timed it
 // (unlinked.js step 2) and the page counted down to a third crossing from 10:07 to 10:17. The barrier stayed up.
 // Real case: every message for it from its first sighting, its own timetable entry, its own past runs.
+//
+// And one that comes back more than 30 min before its booked return (3S94, 27 Nov, 39 min; Wallsend and Pevensey, most
+// evenings): it was not matched to that booking, so it was listed as it crossed and again at the booked time.
 // usage: node test/booked-made.test.js
 const fs = require('fs'), os = require('os'), path = require('path');
 const RealDate = Date; let NOW = 0;
@@ -30,32 +33,49 @@ td._setCrossingAreasForTest(routes.areas);
 let current = null;
 td.on('berth', ev => { if (current) quiet(() => current.recordTdEvent(ev)); });
 
-// The day from its first message to 10:17:10, the page read every 5 s: { spans: [[from, to]] with the 24th's 3S93 down on it (the 25th's is
-// listed all day), states: the engine's for it after 10:07 }
-async function morning(editTimetable) {
-  NOW = RealDate.parse('2026-11-24T04:02:00Z');
-  const parsed = await quietA(() => parseScheduleFile(path.join(FIX, 'cif-booked-made-2026-11-24.json'), { wallsend: def }));
+// A day from the cut's first message to `to`, the page read every 5 s. o: { day, to, hc, cut } (the fixtures' names), look(ms, engine, page).
+async function replay(o, look, editTimetable) {
+  NOW = RealDate.parse(`${o.day}T04:02:00Z`);
+  const parsed = await quietA(() => parseScheduleFile(path.join(FIX, `cif-${o.cut}-${o.day}.json`), { wallsend: def }));
   if (editTimetable) editTimetable(parsed.wallsend);
   const e = quiet(() => new BerthFirstEngine('wallsend', JSON.parse(JSON.stringify(def)), routes));
   quiet(() => e.restoreFromLog([]));
   quiet(() => e.updateScheduleTrains(parsed.wallsend, timetableDays(parsed).wallsend));
-  e.loadRunHistory(lines('runs-booked-made-3S93.jsonl'));
-  const frames = framesFromLines(lines('td-booked-made-3S93-2026-11-24.jsonl')), start = Math.floor(frames[0].ms / 5000) * 5000;
+  e.loadRunHistory(lines(`runs-${o.cut}-${o.hc}.jsonl`));
+  const frames = framesFromLines(lines(`td-${o.cut}-${o.hc}-${o.day}.jsonl`)), start = Math.floor(frames[0].ms / 5000) * 5000;
   current = e;
-  let i = 0, last = start - 30e3; const spans = [], states = new Set(), hms = t => new RealDate(t).toISOString().slice(11, 19);
-  for (let t = start; t <= RealDate.parse('2026-11-24T10:17:10Z'); t += 1000) {
+  let i = 0, last = start - 30e3;
+  for (let t = start; t <= RealDate.parse(`${o.day}T${o.to}Z`); t += 1000) {
     while (last + 30e3 <= t) { last += 30e3; NOW = last; for (const a of routes.areas) quiet(() => e.recordTdHeartbeat({ area: a, ts: new RealDate(last).toISOString(), event: 'CT' })); }
     NOW = t;
     while (i < frames.length && frames[i].ms <= t) quiet(() => td._processMessageForTest(frames[i++].body));
     if (t % 5000) continue;
     quiet(() => e._recompute());
-    if (t >= RealDate.parse('2026-11-24T10:07:30Z')) for (const v of e.view.filter(x => x.label === '3S93' && x.dir === 'down')) states.add(v.state);
-    const on = (quiet(() => e.getApiState(20)).upcomingClosures || []).some(c => c.predictedStart < '2026-11-25' && c.trains.some(x => x.headcode === '3S93' && x.direction === 'down'));
-    const s = spans[spans.length - 1];
-    if (on && s && s.open) s.to = t; else if (on) spans.push({ from: t, to: t, open: true }); else if (s) s.open = false;
+    look(t, e, quiet(() => e.getApiState(20)).upcomingClosures || []);
   }
   current = null;
+}
+const hms = t => new RealDate(t).toISOString().slice(11, 19);
+
+// 3S93's morning: { spans: [[from, to]] with the 24th's 3S93 down on the page (the 25th's is listed all day), states: the
+// engine's for it after 10:07 }
+async function morning(editTimetable) {
+  const spans = [], states = new Set();
+  await replay({ day: '2026-11-24', to: '10:17:10', hc: '3S93', cut: 'booked-made' }, (t, e, page) => {
+    if (hms(t) >= '10:07:30') for (const v of e.view.filter(x => x.label === '3S93' && x.dir === 'down')) states.add(v.state);
+    const on = page.some(c => c.predictedStart < '2026-11-25' && c.trains.some(x => x.headcode === '3S93' && x.direction === 'down'));
+    const s = spans[spans.length - 1];
+    if (on && s && s.open) s.to = t; else if (on) spans.push({ from: t, to: t, open: true }); else if (s) s.open = false;
+  }, editTimetable);
   return { spans: spans.map(s => [hms(s.from), hms(s.to)]), states: [...states].sort() };
+}
+// 3S94's evening: how many closures the page has for it going back over the crossing, from its first berth that way to its crossing
+async function evening(editTimetable) {
+  const n = new Set();
+  await replay({ day: '2026-11-27', to: '21:14:00', hc: '3S94', cut: 'return-leg' }, (t, e, page) => {
+    if (e.view.some(v => v.label === '3S94' && v.dir === 'up' && v.state === 'approaching')) n.add(page.filter(c => c.predictedStart < '2026-11-28' && c.trains.some(x => x.headcode === '3S94' && x.direction === 'up')).length);
+  }, editTimetable);
+  return [...n].sort();
 }
 
 (async () => {
@@ -65,6 +85,9 @@ async function morning(editTimetable) {
   // The same morning with a second booked down crossing at 10:40: it is that one's train, and stays on the page.
   const s = await morning(list => { const a = list.find(x => x.headcode === '3S93' && x.direction === 'down'); list.push({ ...a, uid: 'G99999', estimatedCrossingMins: 640 }); });
   check('with another booked crossing still to make, it is listed', [s.states, s.spans[s.spans.length - 1][1]], [['approaching'], '10:17:10']);
+  check('3S94 back 39 min before its booked time: one closure for it, never two', await evening(), [1]);
+  check('...but a run that has not gone out yet has no way back to match: another uid for the way out, so both are listed',
+    (await evening(list => { list.find(x => x.headcode === '3S94' && x.direction === 'down').uid = 'G99999'; })).includes(2), true);
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

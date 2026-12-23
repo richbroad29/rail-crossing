@@ -682,7 +682,7 @@ class BerthFirstEngine {
     this.view = this._classify(now);
     this.viewById = new Map(this.view.map(v => [v.id, v]));
     const timed = this.view.filter(v => v.state === 'approaching' || v.state === 'crossed');
-    this.links = linkEntries(timed, this.timing.ldbTrains, this.timing.scheduleTrains, { had: this.linkedKeys });
+    this.links = linkEntries(timed, this.timing.ldbTrains, this.timing.scheduleTrains, { had: this.linkedKeys, returns: this._returnLegs(timed, now) });
     // Remember every entry each train is linked to (a crossed train keeps only these); forget trains no longer in view.
     const inView = new Set(this.view.map(v => v.id));
     for (const id of [...this.linkedKeys.keys()]) if (!inView.has(id)) this.linkedKeys.delete(id);
@@ -707,6 +707,22 @@ class BerthFirstEngine {
     }
     this._noteRuns(now.getTime());
     if (this.groups) this._readGroups(now);
+  }
+
+  // The timetable entries not crossed yet whose run (same uid and date) has crossed the other way, booked before: the way back
+  // of an out-and-back train, for link.js. Only for the numbers on the approach now that have crossed the other way; else null.
+  _returnLegs(timed, now) {
+    const T = this.timing, wanted = new Set();
+    if (!T.crossingsMade.size) return null;
+    for (const v of timed) {
+      if (v.state !== 'approaching') continue;
+      for (const h of v.headcodes && v.headcodes.length ? v.headcodes : [v.headcode]) if (h && T.slots.some(d => d !== v.dir && T.crossingsMade.has(`${h}|${d}`))) wanted.add(`${h}|${v.dir}`);
+    }
+    if (!wanted.size) return null;
+    const made = T._crossedAtByEntry(now), out = new Map(), run = e => `${e.uid}|${e.serviceDate || ''}`;
+    for (const e of made.keys()) if (e.uid) { const k = run(e); if (!out.has(k)) out.set(k, []); out.get(k).push(e); }
+    return new Set(T.scheduleTrains.filter(e => wanted.has(`${e.headcode}|${e.direction}`) && !made.has(e) &&
+      (out.get(run(e)) || []).some(o => o.direction !== e.direction && o.estimatedCrossingMins < e.estimatedCrossingMins)));
   }
 
   // Has an unlinked train already made every crossing its timetable has for it this way, about now? Then it is only possible
