@@ -46,7 +46,7 @@ function wait(groups, { gone = [], share = 20, block = { waitSecs: 65, shortestS
   const timing = { timing: { afterBarrierUp: block, mergeOppositeMaxGapSecs: share }, slots: ['east', 'west'],
     clearStepSeen: new Map(gone.map(g => [g.hc, { headcode: g.hc, direction: g.dir, ts: at(g.cleared) }])), _getOpenLagSecs: d => (d === 'east' ? 40 : 18),
     _periodEndInfo: end => ({ at: end, holdingOpen: false }), _chainIndex: t => (t._t.place != null ? t._t.place : null),
-    _freshClearStep: t => (t._t.crossed ? { ts: at(t._t.crossed) } : null) };
+    _freshClearStep: t => (t._t.crossed ? timing.clearStepSeen.get(t._t.hc) || { ts: at(t._t.crossed) } : null) };
   waitAfterUp(timing, gs, new RealDate(NOW), 6e5);
   wait.list = gs.map(g => g.map(x => x.train.headcode).join('+'));          // the closures left, in the order the page is given them
   return Object.fromEntries(gs.flat().map(a => [a.train.headcode, { close: hms(a.predClose), up: a.behindUp ? hms(a.behindUp) : null, queued: !!a.closeHeld }]));
@@ -63,6 +63,10 @@ console.log('2. The wait after a barrier-up');
   check('moved to 12:04:05, it lasts at least 95 s', [r['2B'].close, r['2B'].up], ['12:04:05', '12:05:40']);
   r = wait([[{ hc: '2B', dir: 'west', close: '12:00:10', up: '12:03:00' }]], { gone: [{ hc: '1A', dir: 'east', cleared: '11:59:00' }] });
   check('the train before has crossed and left the list: its barrier-up (11:59:00 + 40 s) still counts', r['2B'].close, '12:00:45');
+  r = wait([[{ hc: '2B', dir: 'west', close: '12:00:10', up: '12:03:00' }], [{ hc: '1A', dir: 'east', close: '17:01:00', up: '17:03:00' }]], { gone: [{ hc: '1A', dir: 'east', cleared: '11:59:00' }] });
+  check('  ...also with another run of its number listed (tomorrow\'s, or a later one today)', r['2B'].close, '12:00:45');
+  r = wait([[{ hc: '1A', dir: 'east', close: '11:57:00', up: '11:59:40', crossed: '11:59:00', place: 9 }], [{ hc: '1C', dir: 'east', close: '12:00:10', up: '12:03:00', place: 1 }]], { gone: [{ hc: '1A', dir: 'east', cleared: '11:59:00' }] });
+  check('  ...and one that has crossed but is still listed is not counted as gone', [r['1C'].close, r['1C'].queued], ['12:00:45', true]);
   r = wait([[{ hc: '1A', dir: 'east', close: '12:01:00', up: '12:03:00', place: 3 }], [{ hc: '1C', dir: 'east', close: '12:02:30', up: '12:02:50', place: 1 }]]);
   check('same way: the one behind clears after the one in front, waits for it, and is marked queued', [r['1C'].close, r['1C'].queued, r['1C'].up >= '12:05:40'], ['12:04:05', true, true]);
   r = wait([[{ hc: '1A', dir: 'east', close: '11:57:00', up: '11:59:50', place: 3 }], [{ hc: '2B', dir: 'west', close: '11:58:00', up: '12:00:30', crossed: '11:59:58' }]]);
