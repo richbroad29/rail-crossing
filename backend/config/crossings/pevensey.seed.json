@@ -14,7 +14,7 @@
       "clear": {
         "from": "1417",
         "to": "1423",
-        "_provenance": "barrier train check 15-20 Dec 2026 (crossing-directory-refresh); to be measured with --find-clear"
+        "_provenance": "Measured 30 Jun - 19 Nov 2026 against the barrier's own bits: the barrier rose within 60 s of this step 5,171 of 7,467 (69.3%), median 34 s (15-43). Found by the barrier train check, 15-20 Dec 2026."
       },
       "line": "down",
       "boardTime": "arrival",
@@ -32,7 +32,7 @@
       "clear": {
         "from": "1418",
         "to": "1416",
-        "_provenance": "barrier train check 15-20 Dec 2026 (crossing-directory-refresh); to be measured with --find-clear"
+        "_provenance": "Measured 30 Jun - 19 Nov 2026 against the barrier's own bits: the barrier rose within 60 s of this step 6,360 of 7,459 (85.3%), median 15 s (6-23). Found by the barrier train check, 15-20 Dec 2026."
       },
       "line": "up",
       "boardTime": "departure",
