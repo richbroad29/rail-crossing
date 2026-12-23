@@ -20,7 +20,8 @@
 // times; the shortest closure needs no signal and goes on, for the closures that have not begun (signalOff). Only what the page
 // is given changes: which trains share a closure, and which closure the barrier is down for, are worked out from the estimates as before.
 //
-// Held closes (behind the train ahead, or waiting for a strike) are bounds, not times, and are left alone.
+// Held closes (behind the train ahead, or waiting for a strike) are bounds, not times, and are left alone, unless one opens
+// before it closes: no closure is ever given to the page like that.
 
 const SAME_MS = 1000;                  // an estimate this close to the one the new time replaced is still that estimate
 const KEEP_MS = 30 * 60e3;             // a closure or a step not seen for this long is forgotten
@@ -77,8 +78,11 @@ class StillToCome {
   }
 
   _lengthen(p, later, off = false) {
-    if ((p.barrier !== 'awaiting' && !off) || p.closePending || p.holdingOpen) return p;
+    if (p.barrier !== 'awaiting' && !off) return p;
     const s = closeOf(p), e = Date.parse(p.end);
+    // A held one's times are bounds: left alone, unless it opens before it closes. (An estimate that ran backwards is moved
+    // on whole behind the train ahead, same-way.js, and is then held and still runs backwards.)
+    if ((p.closePending || p.holdingOpen) && e > s) return p;
     if (e - s >= this.shortestMs) return p;
     // A barrier-down that moves on with the clock takes its barrier-up with it: the page moves it on itself until the next
     // update (up to 25 s, Yapton), so a barrier-up that stood still, at the next closure's barrier-down, was passed by it.

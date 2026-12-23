@@ -232,23 +232,30 @@ console.log('I. Between two updates, and as the barrier drops');
 {
   const F = { closeConfirmed: false }, M = { ...F, closeMin: true };
   // the page `age` seconds after an update (shared/predict.js slideMinimums): a time marked as moving on has moved with the clock
-  const after = (p, age) => [RealDate.parse(p.predictedStart) + (p.closeMin ? age * 1000 : 0), RealDate.parse(p.end) + (p.openMin ? age * 1000 : 0)];
+  // (a close held on its own account moves on with its open; one behind the train ahead only where it is marked)
+  const after = (p, age) => { const h = p.closePending && !p.closeBehind; return [RealDate.parse(p.predictedStart) + (p.closeMin || h ? age * 1000 : 0), RealDate.parse(p.end) + (p.openMin || p.holdingOpen || h ? age * 1000 : 0)]; };
   const row = (list, age, i = 0) => { const e = engine(list); trustedUp(e); return after(served(e, '10:00:00')[i], age).map(hms); };
   check('its barrier-down moves on, the next closure\'s doesn\'t, 12 s apart: 25 s later it still opens after it closes', row([P('10:10:00', '10:09:50', [T('1N38', 7)], M), P('10:10:12', '10:13:00', [T('2C40', 9, 'down')], F)], 25), ['10:10:25', '10:10:37']);
   check('the same where the estimate already ends past the next closure\'s barrier-down', row([P('10:10:00', '10:10:20', [T('1N38', 7)], M), P('10:10:12', '10:13:00', [T('2C40', 9, 'down')], F)], 25), ['10:10:25', '10:10:45']);
   check('85 s or more, and one whose barrier-down stands still: not marked', [[P('10:10:00', '10:12:00', [T('1N38', 7)], M)], [P('10:10:00', '10:10:50', [T('1N38', 7)], F)]].map(l => { const e = engine(l); trustedUp(e); return !!served(e, '10:00:00')[0].openMin; }), [false, false]);
+  const W = { ...F, closePending: true, closeBehind: true };
+  check('waiting behind the train ahead and opening before it closes (the estimate ran backwards, and was moved on whole): 85 s', row([P('10:10:00', '10:09:37', [T('1N38', 7)], W)], 0), ['10:10:00', '10:11:25']);
+  check('...the same held for a strike, and one held open', [row([P('10:10:00', '10:09:37', [T('1N38', 7)], { ...F, closePending: true })], 0), row([P('10:10:00', '10:09:37', [T('1N38', 7)], { ...F, holdingOpen: true })], 0)], [['10:10:00', '10:11:25'], ['10:10:00', '10:11:25']]);
+  check('waiting, short but the right way round: still left alone', row([P('10:10:00', '10:10:20', [T('1N38', 7)], W)], 0), ['10:10:00', '10:10:20']);
   const drop = (list, s, looks = []) => { const e = engine(list); trustedUp(e); for (const l of looks) served(e, l); feed(e, MID, s); return served(e, s).filter(p => p.barrier === 'down').map(p => [hms(p.predictedStart), hms(p.end)])[0]; };
   check('drops with 7 s of a new time left that lies past the estimate\'s own barrier-up: DOWN at once', drop([P('10:00:00', '10:00:20', [T('1N38', 7)], F)], '10:00:18', ['09:59:50', '10:00:00']), ['10:00:18', '10:00:20']);
   check('drops with 8 s left of an estimate that opens before it closes: DOWN at once', drop([P('10:00:10', '10:00:05', [T('1N38', 7)], F)], '10:00:02'), ['10:00:02', '10:00:05']);
   check('any other countdown under 10 s still finishes first', drop([P('10:00:10', '10:02:30', [T('1N38', 7)], F)], '10:00:02'), ['10:00:10', '10:02:30']);
 
-  // uneven lists of closures to come (not held), up to 30 s between updates, looked at every second; then the barrier drops
+  // uneven lists of closures to come, some held, up to 30 s between updates, looked at every second; then the barrier drops
   const r = random(23), ri = (a, b) => Math.floor(a + r() * (b - a + 1)), T0 = at('10:00:00');
   let bad = 0, badDrop = 0, capped = 0, fin = 0, fixedNext = 0;
   const e = engine([]); trustedUp(e);
   for (let n = 0; n < 20000; n++) {
     let s = T0 + ri(-40, 200) * 1000; const l = [];
-    for (let k = ri(1, 4); k--;) { const struck = r() < 0.3, moves = !struck && r() < 0.4; l.push({ ...P('10:00:00', '10:00:00', [T(`1N${10 + k}`, n * 4 + k)], { closeConfirmed: struck, ...(moves ? { closeMin: true } : {}), ...(r() < 0.2 ? { openMin: true } : {}) }), start: iso(s), predictedStart: iso(s), end: iso(s + ri(-60, 200) * 1000) }); s += r() < 0.25 ? 0 : ri(1, 200) * 1000; }
+    for (let k = ri(1, 4); k--;) { const struck = r() < 0.3, moves = !struck && r() < 0.4, held = !struck && !moves && r() < 0.3, behind = held && r() < 0.6; l.push({ ...P('10:00:00', '10:00:00', [T(`1N${10 + k}`, n * 4 + k)], { closeConfirmed: struck, ...(moves ? { closeMin: true } : {}), ...(r() < 0.2 ? { openMin: true } : {}), ...(held ? { closePending: true } : {}), ...(behind ? { closeBehind: true } : {}), ...(r() < 0.05 ? { holdingOpen: true } : {}) }), start: iso(s), predictedStart: iso(s), end: iso(s + ri(-60, 200) * 1000) }); s += r() < 0.25 ? 0 : ri(1, 200) * 1000; }
+    // the end of one held open is always ahead of now (timing.js _trainEndInfo)
+    for (const p of l) if (p.holdingOpen) p.end = iso(Math.max(RealDate.parse(p.end), T0 + 60e3));
     NOW = T0; e.barrier.state = 'up'; e.real = null; e.timing.closurePeriods = l;
     const v = e._served(NOW), gap = ri(1, 30);
     v.forEach((p, i) => { if (p.closeMin && v[i + 1] && !v[i + 1].closeMin && RealDate.parse(v[i + 1].predictedStart) - RealDate.parse(p.predictedStart) < 30e3) fixedNext++;
