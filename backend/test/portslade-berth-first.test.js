@@ -39,13 +39,13 @@ console.log('1. The definition');
 }
 
 // The timing engine's few methods after-up.js reads, with trains given as { hc, dir, close, up, place, crossed } (times 'HH:MM:SS').
-function wait(groups, { gone = [], share = 20, block = { waitSecs: 65, shortestSecs: 95 }, now = '12:00:00' } = {}) {
+function wait(groups, { gone = [], share = 20, block = { waitSecs: 65, shortestSecs: 95 }, now = '12:00:00', line = 0 } = {}) {
   NOW = at(now);
   const mk = t => ({ train: { headcode: t.hc, direction: t.dir, bestTime: new RealDate(at(t.up)), bfId: t.hc, _t: t }, predClose: new RealDate(at(t.close)), confClose: new RealDate(at(t.sure || t.close)), openPred: new RealDate(at(t.up)) });
   const gs = groups.map(g => g.map(mk));
   const timing = { timing: { afterBarrierUp: block, mergeOppositeMaxGapSecs: share }, slots: ['east', 'west'],
     clearStepSeen: new Map(gone.map(g => [g.hc, { headcode: g.hc, direction: g.dir, ts: at(g.cleared) }])), _getOpenLagSecs: d => (d === 'east' ? 40 : 18),
-    _periodEndInfo: end => ({ at: end, holdingOpen: false }), _chainIndex: t => (t._t.place != null ? t._t.place : null),
+    _periodEndInfo: end => ({ at: end, holdingOpen: false }), _chainIndex: t => (t._t.place != null ? t._t.place : null), _oneLineIndex: () => line,
     _freshClearStep: t => (t._t.crossed ? { ts: at(t._t.crossed) } : null) };
   waitAfterUp(timing, gs, new RealDate(NOW), 6e5);
   wait.list = gs.map(g => g.map(x => x.train.headcode).join('+'));          // the closures left, in the order the page is given them
@@ -65,6 +65,11 @@ console.log('2. The wait after a barrier-up');
   check('the train before has crossed and left the list: its barrier-up (11:59:00 + 40 s) still counts', r['2B'].close, '12:00:45');
   r = wait([[{ hc: '1A', dir: 'east', close: '12:01:00', up: '12:03:00', place: 3 }], [{ hc: '1C', dir: 'east', close: '12:02:30', up: '12:02:50', place: 1 }]]);
   check('same way: the one behind clears after the one in front, waits for it, and is marked queued', [r['1C'].close, r['1C'].queued, r['1C'].up >= '12:05:40'], ['12:04:05', true, true]);
+  // Hampden Park, 24 Nov 2026 05:15: 5F96 (Hastings line) crosses at 05:27, 1F05 (Polegate line, further along the chain) at 05:33
+  const two = [[{ hc: '5F', dir: 'east', close: '12:04:00', up: '12:07:30', place: 1 }], [{ hc: '1F', dir: 'east', close: '12:11:00', up: '12:14:00', place: 3 }]];
+  check('a place on the chain before the lines join (oneLineFrom) says nothing: the later train on the other line holds nobody back', [wait(two, { line: 4 })['5F'].up, wait(two)['5F'].up], [null, '12:16:40']);
+  r = wait([[{ hc: '5F', dir: 'east', close: '12:01:30', up: '12:01:50', place: 1 }], [{ hc: '1F', dir: 'east', close: '12:01:00', up: '12:03:00', place: 4 }]], { line: 4 });
+  check('...but one past the join is in front of one that is not', [r['5F'].close, r['5F'].queued], ['12:04:05', true]);
   r = wait([[{ hc: '1A', dir: 'east', close: '11:57:00', up: '11:59:50', place: 3 }], [{ hc: '2B', dir: 'west', close: '11:58:00', up: '12:00:30', crossed: '11:59:58' }]]);
   check('a train that has crossed keeps its time: never closing after it crossed', r['2B'].close <= '11:59:58', true);
   // three in a row the other way each time, uneven lengths, each more than the sharing gap after the one before
@@ -128,6 +133,18 @@ console.log('4. BARRIERS DOWN only at the trigger');
   check('standing in 0008, one berth before its trigger, for 5 min: never DOWN', seen.includes('CLOSED'), false);
   x.step('0008', '0006', '17:36:40'); x.move('17:38:10');
   check('in 0006, past its group\'s 70 s: DOWN', x.e.getApiState(6).state, 'CLOSED');
+}
+console.log('4b. Which train is in front, before two lines join (td.<dir>.oneLineFrom)');
+{
+  const two = { ...TT, uid: 'G88659', headcode: '1N45' };
+  const blocked = from => { const x = engine('17:26:13', [TT, two]); if (from) x.e.timing.config.td.east.oneLineFrom = from;
+    x.step('0014', '0012', '17:28:29'); x.step('0018', '0016', '17:29:00', '1N45');
+    const b = x.e.timing._blockedByAhead({ headcode: '1N45', direction: 'east' }, new RealDate(NOW)); return b && b.headcode; };
+  check('one line (no setting): the train two berths on is in front', blocked(), '1N43');
+  check('it stands before the join: not in front', blocked('0010'), null);
+  check('it is past the join: in front', blocked('0012'), '1N43');
+  const bad = JSON.parse(JSON.stringify(def)); bad.td.east.oneLineFrom = '9999';
+  check('a berth that is not on the chain is refused', defs.definitionProblems(bad), ['td.east.oneLineFrom must be a berth of its approachChain, is "9999"']);
 }
 console.log('5. The board poll\'s direction lookup');
 {

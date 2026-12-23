@@ -22,12 +22,13 @@ const problem = b => (b === undefined ? null
   : (b && Number.isFinite(b.waitSecs) && b.waitSecs >= 0 && Number.isFinite(b.shortestSecs) && b.shortestSecs >= 0 ? null
     : `timing.afterBarrierUp must be { waitSecs, shortestSecs } in seconds (measured per crossing), is ${JSON.stringify(b)}`));
 
-// How far on each train is, to order trains going the same way: crossed, then by its place on the approach chain, then (on
-// the berths further out) by its expected time. null: not on the berths, so nothing is known of its place.
+// How far on each train is, to order trains going the same way: crossed, then by its place on the approach chain from where
+// every train is on the one line (td.<dir>.oneLineFrom), then (on the berths further out) by its expected time. null: not on
+// the berths, so nothing is known of its place.
 function placeOf(timing, a, now, ttlMs) {
   if (timing._freshClearStep(a.train, now)) return 99;
   const i = timing._chainIndex(a.train, ttlMs, now);
-  if (i !== null) return i;
+  if (i !== null && i >= timing._oneLineIndex(a.train.direction)) return i;
   return a.train.bfId != null ? -1 - Math.max(0, (a.train.bestTime.getTime() - now.getTime()) / 1000) / 1e5 : null;
 }
 

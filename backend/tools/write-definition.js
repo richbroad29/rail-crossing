@@ -28,6 +28,8 @@
  *                                     other (lastPassing) up to the clear step, with each
  *                                     type trigger off that route (and the berth before it) put in before the berth
  *                                     where its route joins
+ *   td.<d>.oneLineFrom                the first berth of the chain from which every train is on the one line (oneLineFrom): only
+ *                                     from there does a place on it say which train is in front. Left out when that is all of it
  *   schedule                          the station before the crossing and the timing points, from the seed; the
  *                                     timetable-matching fraction from the seed (a map GUESS, used only to pick the
  *                                     timetable entry: the timing uses each group's measured crossing point)
@@ -87,6 +89,20 @@ function lastPassing(routes, d, berths, notes) {
     if (j < berths.length && j > from) { from = j; notes.push(`${d}: approach chain starts at ${berths[j]}: ${n} trains passed another after ${b}`); }
   }
   return from;
+}
+
+// td.<d>.oneLineFrom: the first berth of the chain that LINE_SHARE of the trains reaching the crossing pass, as they do every
+// berth after it. null: the whole chain is one line. A trigger on another line brings that line's berths into the chain, and a
+// chain can hold a station's platforms, so a place before the lines join says nothing about which train is in front: Hampden
+// Park's (41-57% of the trains at each berth before the join, 100% after) held trains behind ones on the other line. At the
+// other four of 23 Dec 2026 every berth has 95% or more.
+const LINE_SHARE = 0.9;
+function oneLineFrom(routes, d, area, chain) {
+  const clear = `${area}:${chain[chain.length - 1]}`, n = r => r.n || r.share || 0;
+  const rs = ((((routes || {}).directions || {})[d] || {}).routes || []).filter(r => Array.isArray(r.berths) && r.berths.includes(clear));
+  const all = rs.reduce((s, r) => s + n(r), 0), used = b => rs.reduce((s, r) => s + (r.berths.includes(`${area}:${b}`) ? n(r) : 0), 0);
+  let i = chain.length - 1; while (i > 0 && used(chain[i - 1]) >= LINE_SHARE * all) i--;
+  return i > 0 ? chain[i] : null;
 }
 
 // td.<d>.approachChain: see the header.
@@ -205,6 +221,8 @@ function composeDefinition({ id, seed, routes, groups, holds, sources = {} }) {
       clear: { from: sd.clear.from, to: sd.clear.to },
       approachChain: ch.chain,
     };
+    const line = S.approachChainWhole === true ? null : oneLineFrom(routes, d, area, ch.chain);   // Yapton: live as it is
+    if (line) { def.td[d].oneLineFrom = line; notes.push(`${d}: every train is on the one line only from ${line}: before it a place on the approach chain does not say which train is in front`); }
     def.td._comment_chain = 'approachChain: the busiest learned route\'s berths in the area up to the clear step, nearest last, with each type ' +
       'trigger off that route put in before its route joins (tools/write-definition.js). approach: the busiest type\'s trigger and the berth after it.';
 
@@ -314,4 +332,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { lastPassing, composeDefinition, validate, differences, approachChain, busiestRoute, ENGINE_CLASS };
+module.exports = { lastPassing, oneLineFrom, composeDefinition, validate, differences, approachChain, busiestRoute, ENGINE_CLASS };

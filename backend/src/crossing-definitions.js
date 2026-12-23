@@ -109,6 +109,7 @@ function definitionProblems(def) {
     else if (v.classRule !== undefined && !CLASS_RULES.includes(v.classRule)) {
       problems.push(`td.${k}.classRule must be one of ${CLASS_RULES.join('/')}, is ${JSON.stringify(v.classRule)}`);
     }
+    if (isSlot(k) && v.oneLineFrom !== undefined && !(v.approachChain || []).includes(v.oneLineFrom)) problems.push(`td.${k}.oneLineFrom must be a berth of its approachChain, is ${JSON.stringify(v.oneLineFrom)}`);
   }
   const sched = def.schedule || {};
   const before = sched.tiplocsBefore;

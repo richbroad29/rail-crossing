@@ -12,7 +12,7 @@
 // usage: node test/write-definition.test.js
 const fs = require('fs');
 const path = require('path');
-const { composeDefinition, validate, differences, lastPassing, busiestRoute, approachChain } = require('../tools/write-definition');
+const { composeDefinition, validate, differences, lastPassing, busiestRoute, approachChain, oneLineFrom } = require('../tools/write-definition');
 
 let pass = 0, fail = 0;
 function check(label, actual, expected) {
@@ -60,6 +60,11 @@ console.log('E. The approach chain starts after the last place trains pass each 
   const none = clone(P); delete none.directions.up.overtaking;
   check('no passing measured: the whole route', lastPassing(none, 'up', busiestRoute(none, 'up').berths, []), 0);
   const trig = approachChain(P, 'up', 'X7', '1370', ['X7:R112'], []).chain;
+  // Hampden Park's own: two lines joining at the crossing, and Eastbourne's platforms
+  const H = JSON.parse(fs.readFileSync(path.join(cfgDir, 'hampden-park.routes.json'), 'utf8')), ch = (d, clear, trigs) => approachChain(H, d, 'X7', clear, trigs, []).chain;
+  const down = ch('down', '1385', ['X7:1416', 'X7:1377', 'X7:1379']), up = ch('up', '1378', ['X7:0102', 'X7:0106', 'X7:0101']);
+  check('Hampden Park: one line only from where Hastings and Polegate join, and from the platforms\' exit', [down.includes('1377') && down.includes('1416'), oneLineFrom(H, 'down', 'X7', down), oneLineFrom(H, 'up', 'X7', up)], [true, '1385', '0106']);
+  check('Polegate: one line all along, nothing written', oneLineFrom(P, 'up', 'X7', ['0106', '0104', '0102', '1382', '1378', '1376', '1374', '1370']), null);
   check('a trigger further out than the cut still comes in with its branch', trig.includes('R112') && trig.indexOf('R112') < trig.indexOf('1370'), true);
 }
 

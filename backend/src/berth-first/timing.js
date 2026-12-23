@@ -2012,6 +2012,15 @@ class CrossingState {
     return i === -1 ? null : i;
   }
 
+  // Where on the approach chain a place starts to say which of two trains is in front: td.<dir>.oneLineFrom, the first berth
+  // from which every train is on the one line (tools/write-definition.js, from the learned routes). Before it the chain holds
+  // two lines, or a station's platforms, one after the other, and a train on one of them is not in front of a train on another
+  // (Hampden Park, 23 Dec 2026: trains from Hastings held behind trains from Polegate, up to 8 min). Absent: the whole chain.
+  _oneLineIndex(direction) {
+    const cfg = this._tdFor(direction), chain = cfg && cfg.approachChain;
+    return Array.isArray(chain) && cfg.oneLineFrom ? Math.max(0, chain.indexOf(cfg.oneLineFrom)) : 0;
+  }
+
   // Is the train known to be still UPSTREAM of the berth its close anchors to? If so the
   // anchor strike simply hasn't happened yet, and firing the bestTime backstop would
   // close the barrier off a timetable estimate for a train we can SEE is not there yet.
@@ -2190,6 +2199,7 @@ class CrossingState {
     if (hereIdx === null) return null;                 // can't place it ⇒ no claim to make
     const xingBerth = cfg.clear && cfg.clear.to;       // 0002 east / 0007 west
     const nowMs = now instanceof Date ? now.getTime() : (now || Date.now());
+    const oneLine = this._oneLineIndex(t.direction);
 
     let best = null;
     for (const [headcode, live] of this.liveTrains) {
@@ -2198,7 +2208,7 @@ class CrossingState {
       const idx = chain.indexOf(live.berth);
       // On the crossing berth: in the way regardless of chain position (it has no index).
       const onXing = xingBerth && live.berth === xingBerth;
-      if (!onXing && (idx === -1 || idx <= hereIdx)) continue;
+      if (!onXing && (idx === -1 || idx <= hereIdx || idx < oneLine)) continue;
       // Nearest to THIS train wins. The crossing berth is one step past the last chain berth,
       // so it ranks as the FURTHEST ahead — nearer the road, not nearer the follower. (This
       // comment used to say the opposite; the code always did this.)
