@@ -7,6 +7,7 @@
 //   D. Never at or past the closure's barrier-up; the estimates' own new time wins; held and moving closes left alone.
 //   E. The shortest closure: before the trigger only, not past the next closure; barrier-down untouched.
 //   F. Uneven made-up days: what must always hold. Which closure the barrier is down for never depends on the rules.
+//   H. The signal not trusted (a barrier message lost, then a train crosses): no new times, but no closure to come opens before it closes.
 //   G. Off without the numbers; bad numbers refused; Portslade has none; the settings tools carry them.
 // usage: node test/still-to-come.test.js
 const fs = require('fs'), path = require('path');
@@ -204,6 +205,22 @@ console.log('F. Made-up days');
   check('never earlier than the estimate, never before it has run out, never two new times without a step', [early, moved], [0, 0]);
   check('the estimates\' closures are never changed', estim, 0);
   check('the closure the barrier is down for, and its barrier-up, are the same with and without the rules', realDiff, 0);
+}
+
+console.log('H. The signal not trusted');
+{
+  const F = { closeConfirmed: false }, page = (e, s) => { NOW = at(s); const a = e.getApiState(6); return a; };
+  const rows = a => a.upcomingClosures.map(p => [hms(p.predictedStart), hms(p.end)]);
+  const lost = (ps, ch) => { const e = engine(ps, ch); trustedUp(e); e.barrier.distrust('crossed while up', at('09:59:00')); return e; };
+  const R = [P('10:10:00', '10:09:50', [T('1N38', 7)]), P('10:14:00', '10:16:30', [T('2C40', 9, 'down')], F)];
+  check('a closure opening before it closes is shown 85 s (this is what fails on the first build)', rows(page(lost(R), '10:00:00')), [['10:10:00', '10:11:25'], ['10:14:00', '10:16:30']]);
+  check('the page\'s next closure and its barrier-up time say the same', (a => [hms(a.nextClosure.end), hms(a.nextOpenTime), hms(a.nextCloseTime)])(page(lost(R), '10:00:00')), ['10:11:25', '10:11:25', '10:10:00']);
+  check('too short before the trigger: 85 s; past the trigger: untouched', [rows(page(lost([P('10:10:00', '10:10:50', [T('1N38', 7)], F)]), '10:00:00')), rows(page(lost([P('10:10:00', '10:10:50', [T('1N38', 7)])]), '10:00:00'))], [[['10:10:00', '10:11:25']], [['10:10:00', '10:10:50']]]);
+  check('one that has begun is left alone, and so is the barrier-up being counted to', (a => [rows(a), hms(a.nextOpenTime), a.state])(page(lost([P('10:00:00', '10:00:50', [T('1N38', 7)], F)]), '10:00:20')), [[['10:00:00', '10:00:50']], '10:00:50', 'CLOSED']);
+  check('no new time when the one shown runs out: nothing says the barrier is up', rows(page(lost([P('10:00:00', '10:03:00', [T('1N38', 7)])]), '10:00:10')), [['10:00:00', '10:03:00']]);
+  check('not past the next closure, also one beyond those the page asks for', (() => { NOW = at('10:00:00'); const e = lost([P('10:10:00', '10:10:50', [T('1N38', 7)], F), P('10:11:05', '10:13:05', [T('2C40', 9, 'down')], F)]); NOW = at('10:00:00'); return rows(e.getApiState(1)); })(), [['10:10:00', '10:11:05']]);
+  check('the estimates\' own closures are never changed', (() => { const e = lost(R), raw = JSON.stringify(e.timing.closurePeriods); page(e, '10:00:00'); return JSON.stringify(e.timing.closurePeriods) === raw; })(), true);
+  check('without the numbers: as before', rows(page(lost(R, off), '10:00:00')), [['10:10:00', '10:09:50'], ['10:14:00', '10:16:30']]);
 }
 
 console.log('G. The numbers');

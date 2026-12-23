@@ -15,9 +15,10 @@
 //     A closure still to come is never shown shorter than this: its barrier-up is moved later, not past the next closure's
 //     barrier-down. Only until one of its trains is past its trigger; from then on the times follow the real train.
 //
-// The real barrier overrules both: neither touches the closure it is down for, a time that runs out while it is down gets no
-// new one, and with the signal not trusted (live-barrier.js rule 7) the engine doesn't ask. Only what the page is given
-// changes: which trains share a closure, and which closure the barrier is down for, are worked out from the estimates as before.
+// The real barrier overrules both: neither touches the closure it is down for, and a time that runs out while it is down gets
+// no new one. With the signal not trusted (live-barrier.js rule 7) nothing says the barrier is still up, so there are no new
+// times; the shortest closure needs no signal and goes on, for the closures that have not begun (signalOff). Only what the page
+// is given changes: which trains share a closure, and which closure the barrier is down for, are worked out from the estimates as before.
 //
 // Held closes (behind the train ahead, or waiting for a strike) are bounds, not times, and are left alone.
 
@@ -69,8 +70,14 @@ class StillToCome {
     return out;
   }
 
-  _lengthen(p, later) {
-    if (p.barrier !== 'awaiting' || p.closePending || p.holdingOpen) return p;
+  // The same with the signal not trusted. `list`: the estimates' own closures (none marked 'awaiting'); one that has begun is left alone.
+  signalOff(list, now) {
+    if (!this.shortestMs) return list;
+    return list.map(p => (Date.parse(p.start) > now ? this._lengthen(p, list, true) : p));
+  }
+
+  _lengthen(p, later, off = false) {
+    if ((p.barrier !== 'awaiting' && !off) || p.closePending || p.holdingOpen) return p;
     const s = closeOf(p), e = Date.parse(p.end);
     if (e - s >= this.shortestMs || (p.closeConfirmed && e > s)) return p;
     // up to the next closure's barrier-down, if that comes first

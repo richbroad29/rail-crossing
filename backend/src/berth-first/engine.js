@@ -1069,6 +1069,7 @@ class BerthFirstEngine {
     if (this.barrier) {
       const sv = this._served(now);
       if (sv) this._serveReal(api, sv, now, limit);
+      else if (this.stillToCome) this._serveSignalOff(api, now);
       api.liveBarrier = this.barrier.status();
     }
     // The forecast trains: all of them, or, where the caller asks for a number (the page's poll, ?limit=; the stream,
@@ -1098,6 +1099,17 @@ class BerthFirstEngine {
       nextOpenTime: cur ? (cur.openUnknown ? null : cur.end) : (nxt ? nxt.end : null),
       state: cur ? 'CLOSED' : (nxt && Date.parse(nxt.predictedStart) - now <= CLOSING_SOON_WINDOW_MS ? 'CLOSING_SOON' : 'OPEN')
     });
+  }
+
+  // The signal not trusted: the estimates' closures as they are, but one still to come is never shown shorter than real ones
+  // get (still-to-come.js). Without this the page could show a closure opening before it closes while the signal was off.
+  _serveSignalOff(api, now) {
+    const all = this.timing.closurePeriods || [], fixed = this.stillToCome.signalOff(all, now);
+    const as = p => { const i = all.indexOf(p); return i < 0 ? p : fixed[i]; };
+    api.upcomingClosures = api.upcomingClosures.map(as);
+    if (!api.nextClosure) return;
+    api.nextClosure = as(api.nextClosure);
+    if (!api.currentClosure) api.nextOpenTime = api.nextClosure.end;
   }
 
   // Extra fields for the shadow log line (engines.js), beyond the closures every engine logs.
