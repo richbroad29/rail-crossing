@@ -50,7 +50,10 @@ const { darwinTimeMs } = require('../src/berth-first/forecast');
 const { parseLondonWallClock, shiftDateStamp } = require('../src/time-utils');
 
 const ROOT = path.join(__dirname, '..');
-const BEFORE_MS = 20 * 60e3, AFTER_MS = 3 * 60e3, CLEAR_SLACK_MS = 5e3;
+// Strikes are kept this long before the closure (or the crossing): long enough for the furthest signal's slow trains. At 20 min
+// (until 23 Dec 2026) only the fast ones reached the furthest signals' figures: Polegate X7:T701, 1,885 s to the crossing, was
+// written as 1,298, and Yapton's live page had trains 20-25 min ahead about 5 min too early (25 and 29 Nov 2026).
+const BEFORE_MS = 60 * 60e3, AFTER_MS = 3 * 60e3, CLEAR_SLACK_MS = 5e3;
 const TYPES = FACTS.TYPES;
 
 function parseArgs(argv) {
@@ -264,9 +267,7 @@ async function build({ id, from, to, logs, cifFile, barrier, closuresFile, every
   const dates = datesBetween(from, to);
 
   // Real closures.
-  // --every-crossing counts back from the train's own crossing, not from a barrier-down minutes before it: twice as long, so
-  // the furthest berths' slower trains aren't cut off (which made them look nearer than the berth after them, 22 Dec 2026).
-  const beforeMs = everyCrossing ? 2 * BEFORE_MS : BEFORE_MS;
+  const beforeMs = BEFORE_MS;
   let closures;
   if (everyCrossing) closures = [];   // made from the crossing trains, once tracked (below)
   else if (closuresFile) closures = closuresFromFile(closuresFile);

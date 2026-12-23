@@ -29,7 +29,8 @@
  *   delay     the middle of the delays within 1 point of the best score, on closures whose barrier had been up for
  *             CLEAR_SECS or more (sooner, the last closure decides when it can come down, not the train)
  *   lead      the usual seconds from barrier down to the train crossing, on the same closures
- *   lag       the same way, from the last train's clear step to the barrier fully up
+ *   lag       the same way, from the last train's clear step to the barrier fully up; grouped on its own (the last train
+ *             decides), or by the barrier-down groups the timetable tells apart (sameTrains)
  *   afterBarrierUp   how soon the barrier comes down again (afterUp below), if it gains; the holds file takes it
  * It is a stand-in to compare settings with. The page's own score comes from a replay (crossing-launch Stage 8).
  */
@@ -48,7 +49,7 @@ const FACTS = {
     toBookedDep: 'how long before its booked departure it arrives', prevBerthTime: 'how fast it is running', sinceUp: 'how long the barrier has been up', opposite: 'a train coming the other way', ahead: 'a train just in front' },
   open: { stand: 'how long it is booked to stand at the station', line: 'the line it comes in on', platform: 'its platform', calls: 'whether it stops at a station on the way' },
 };
-const MIN_GROUP = 40, MIN_ROUTE = 8, MIN_TYPE = 8, GAIN = 1, SUNDAY_SLACK = 0.5, CLEAR_SECS = 100, MAX_DEPTH = 2, MAX_AHEAD = 900, TIE = 0.5, TWIN = 5, MAX_CUTS = 4, SURE = 2;
+const MIN_GROUP = 40, MIN_ROUTE = 8, MIN_TYPE = 8, GAIN = 1, SUNDAY_SLACK = 0.5, CLEAR_SECS = 100, MAX_DEPTH = 2, MAX_AHEAD = 900, TIE = 0.5, TWIN = 5, MAX_CUTS = 4, SURE = 2, SAME_COST = 0.2;
 const TOTAL = Object.values(WEIGHT).reduce((a, b) => a + b, 0);
 const WEEK = 7 * 86400;
 
@@ -187,6 +188,23 @@ function grow(items, pre, mode, clear, at, conds, used, depth, log, kept) {
   return s.gf.groups.flatMap(g => grow(g.items, s.pre, mode, clear, at, [...conds, { bins: s.gf.bins, fact: s.fact.id, keys: g.rows.map(r => r.k) }], new Set([...used, s.fact.id]), depth + 1, log, kept));
 }
 
+// Barrier up with no split of its own takes the barrier-down groups the timetable tells apart (a stop on the way, the line),
+// unless that costs points: else a closure's down is timed on its own trains and its up on all of them, and far out it is
+// shown 40 s long, or starting after its train has crossed (Polegate 22 Nov 2026, trains that stop at Berwick).
+function sameTrains(D, CX, leaves, ups, clear, log) {
+  const booked = c => FACTS.open[c.fact.split(':')[0]] && !(F.factById(c.fact) || {}).dynamic, by = new Map();
+  for (const l of leaves) { const conds = l.conds.filter(booked); if (conds.length) by.set(JSON.stringify(conds), conds); else return null; }
+  if (by.size < 2) return null;
+  const sets = [...by.values()], ids = sets.map((_, i) => String.fromCharCode(65 + i));
+  const of = WL.membership(D, CX, { kind: 'rules', atBerth: D.berths[clear], groups: ids, conds: Object.fromEntries(sets.map((c, i) => [ids[i], c])) }, ups.map(it => ({ c: it.c, ci: it.i, by: it.c[4] ? 'open' : 'close', t: it.t })));
+  const out = sets.map((conds, i) => ({ conds, items: ups.filter(it => of.get(it.i) === ids[i]), pre: null })), n = out.reduce((a, l) => a + l.items.length, 0);
+  if (n < ups.length || out.some(l => l.items.length < MIN_GROUP)) { log.push(`the barrier-down groups: ${n} of ${ups.length} trains placed, ${out.map(l => l.items.length).join('/')}: no`); return null; }
+  const s = [0, 1].map(k => [crossScore(out, 'open', clear, !!k, clear), crossScore([{ items: ups, pre: null }], 'open', clear, !!k, clear)]);
+  out.gain = (s[0][0].all - s[0][1].all + s[1][0].all - s[1][1].all) / 2; out.sunday = (s[0][0].sunday - s[0][1].sunday + s[1][0].sunday - s[1][1].sunday) / 2;
+  log.push(`the barrier-down groups: ${out.gain >= 0 ? '+' : ''}${out.gain.toFixed(1)} (Sundays ${out.sunday >= 0 ? '+' : ''}${out.sunday.toFixed(1)})${out.gain >= -SAME_COST ? '' : ' no'}`);
+  return out.gain >= -SAME_COST ? out : null;
+}
+
 function start(D, CX, { from = null, to = null } = {}) {
   const inDays = c => { const d = londonDay(c[0]); return (!from || d >= from) && (!to || d <= to); };
   const out = { crossing: D.crossing, version: 4, savedAt: new Date().toISOString(), by: `tools/start-settings.js, closures ${from || D.generated.from} to ${to || D.generated.to}`, anomaliesIn: [],
@@ -212,7 +230,8 @@ function start(D, CX, { from = null, to = null } = {}) {
         T.split = { kind: 'rules', atBerth: at, groups: ids, conds: Object.fromEntries(leaves.map((l, i) => [ids[i], l.conds])) };
         T.groups = Object.fromEntries(leaves.map((l, i) => [ids[i], { close: { berth: D.berths[l.set.b], offset: l.set.offset }, lead: l.set.lead, locked: { close: true, lead: true } }]));
       }
-      const ups = items('open', clear).filter(i => i.x.has(clear)), ulog = [], ukept = [], uleaves = ups.length >= MIN_TYPE ? grow(ups, null, 'open', clear, clear, [], new Set(), 0, ulog, ukept) : [];
+      const ups = items('open', clear).filter(i => i.x.has(clear)), ulog = [], ukept = []; let uleaves = ups.length >= MIN_TYPE ? grow(ups, null, 'open', clear, clear, [], new Set(), 0, ulog, ukept) : [];
+      if (uleaves.length === 1) { const same = sameTrains(D, CX, leaves, ups, clear, ulog); if (same) { uleaves = same; ukept.push({ fact: 'the barrier-down groups', reason: 'so both ends of a closure are timed on the same trains', gain: same.gain, sunday: same.sunday, sizes: same.map(l => l.items.length) }); } }
       const uw = ups.length ? settle(ups, 'open', clear) : null; T.open = { berth: D.berths[clear], lag: uw ? uw.offset : null };
       if (uleaves.length > 1) {
         const ids = uleaves.map((_, i) => String.fromCharCode(65 + i));

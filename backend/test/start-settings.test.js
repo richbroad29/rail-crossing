@@ -30,6 +30,8 @@ near('barrier up after the clear step', S.open.lag, 20, 10);
 check('barrier up is timed from the clear step', S.open.berth, 'X:C');
 check('a type with no closures takes the busiest type\'s, and the report says so', [settings.logic.up.passing.close, report.find(r => r.type === 'passing').borrowed], [S.close, 'stopping']);
 check('everything is locked, in the format write-logic reads', [settings.version, S.locked, Object.values(S.groups).every(g => g.locked.close && g.locked.lead)], [4, { close: true, lead: true, open: true }, true]);
+{ const o = S.openSplit; check('barrier up is timed on the barrier-down groups the timetable tells apart, siding or not', o && Object.values(o.conds).map(c => c.map(x => x.fact)), [['calls:MID'], ['calls:MID']]);
+  check('no split of the barrier-down: none for the barrier-up', 'openSplit' in start(made({ sundayTwist: true }), null, {}).settings.logic.up.stopping, false); }
 check('a split that is wrong on Sundays is not kept', start(made({ sundayTwist: true }), null, {}).report[0].kept.map(k => k.fact), []);
 check('days outside --from/--to are not read', start(D, null, { from: '2026-07-06', to: '2026-08-02' }).report[0].n, 28 * 12);
 { // the train is in F at 300 s, in A from 60 s before: the page says F's usual time on to A until then, never earlier than now
