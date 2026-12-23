@@ -45,8 +45,8 @@ const readLines = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n'
   let threw = false;
   try { tdPaths.tdLogDir('../x'); } catch (_) { threw = true; }
   check('an invalid area id is refused (it would become a path)', threw, true);
-  check('live config: each crossing\'s own area, LA (Portslade) and BM (Yapton, since ticket 22)',
-    tdPaths.crossingTdAreas(require('../src/crossing-definitions').loadCrossings()).join(','), 'LA,BM');
+  check('live config: each crossing\'s own area, X7 (Polegate), LA (Portslade) and BM (Yapton)',
+    tdPaths.crossingTdAreas(require('../src/crossing-definitions').loadCrossings()).join(','), 'X7,LA,BM');
   check('areas are de-duplicated, area-less crossings skipped',
     tdPaths.crossingTdAreas({ a: { td: { area: 'LA' } }, b: { td: { area: 'BM' } }, c: { td: { area: 'LA' } }, d: {} }).join(','),
     'LA,BM');

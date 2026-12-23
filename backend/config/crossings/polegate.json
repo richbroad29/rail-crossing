@@ -1,0 +1,5457 @@
+{
+  "_comment": "Written by tools/write-definition.js from polegate.seed.json (desk facts), polegate.routes.json, the logic tool (settings v4 saved 2026-12-23T06:33:43.481Z, data ceeaaec40b83155a31ead4a211b98e85d5a16cebfbb9541f524e2e58e3f23dcf) and polegate.holds.json (Rich's holds). Never edit by hand: change the input and rerun it.",
+  "name": "Polegate Level Crossing",
+  "road": "High Street",
+  "crossingNumber": 2080,
+  "crossingType": "MCB-OD",
+  "engine": "berth-first",
+  "directions": {
+    "down": {
+      "line": "down",
+      "boardTime": "arrival",
+      "placesBeyond": [
+        "Eastbourne",
+        "Hampden Park",
+        "Bexhill",
+        "Hastings",
+        "Ore",
+        "Ashford International"
+      ]
+    },
+    "up": {
+      "line": "up",
+      "boardTime": "departure",
+      "placesBeyond": [
+        "Berwick",
+        "Lewes",
+        "Haywards Heath",
+        "Three Bridges",
+        "Gatwick Airport",
+        "London Victoria",
+        "London Bridge",
+        "Brighton",
+        "Hove"
+      ]
+    }
+  },
+  "td": {
+    "area": "X7",
+    "down": {
+      "classRule": "stopping",
+      "approach": {
+        "from": "1365",
+        "to": "1369"
+      },
+      "clear": {
+        "from": "1371",
+        "to": "1377"
+      },
+      "approachChain": [
+        "0013",
+        "0015",
+        "1351",
+        "1353",
+        "1355",
+        "1357",
+        "1359",
+        "1361",
+        "1365",
+        "1369",
+        "1371"
+      ]
+    },
+    "_comment_chain": "approachChain: the busiest learned route's berths in the area up to the clear step, nearest last, with each type trigger off that route put in before its route joins (tools/write-definition.js). approach: the busiest type's trigger and the berth after it.",
+    "up": {
+      "classRule": "stopping",
+      "approach": {
+        "from": "1370",
+        "to": "1366"
+      },
+      "clear": {
+        "from": "1370",
+        "to": "1366"
+      },
+      "approachChain": [
+        "0106",
+        "0104",
+        "0102",
+        "1382",
+        "1378",
+        "1376",
+        "1374",
+        "1370"
+      ]
+    }
+  },
+  "schedule": {
+    "tiploc_station": "POLGATE",
+    "tiplocsBefore": {
+      "down": [
+        "LEWES",
+        "STHRHMJ",
+        "GLYNDE",
+        "BERWICK"
+      ],
+      "up": [
+        "EBOURNE",
+        "HMPDNPK",
+        "WILDJN",
+        "POLGATE"
+      ]
+    },
+    "interpolation": {
+      "_comment": "GUESS (desk fact, seed): GUESS: where the crossing lies between the two timing points, from the map; used only to pick the timetable entry nearest the clear step.. Used only to pick the timetable entry nearest the clear step; the timing uses each group's measured crossing point.",
+      "down": {
+        "from": "STHRHMJ",
+        "to": "POLGATE",
+        "fraction": 0.9
+      },
+      "up": {
+        "from": "POLGATE",
+        "to": "STHRHMJ",
+        "fraction": 0.1
+      }
+    }
+  },
+  "timing": {
+    "_comment": "The fallbacks for a train with no group yet, from the settings Rich locked per train TYPE in the logic tool (classes: stopping <- stopping, fast <- passing, freight <- freight, ecs <- ecs; lead and lags from the busiest types). Every grouped train uses its group's own.",
+    "closeBefore": {
+      "down": 2.5,
+      "up": 1.5
+    },
+    "openAfter": {
+      "down": 0.8,
+      "up": 0.4
+    },
+    "openAfterSecs": {
+      "_comment": "bestTime + these when no clear step yet: the passenger barrier-up lag.",
+      "crossingAnchored": {
+        "down": 44,
+        "up": 21
+      },
+      "stationAnchored": {
+        "down": 44,
+        "up": 21
+      }
+    },
+    "openLagSecs": {
+      "_comment": "Barrier up (the barrier STARTS rising) after the last train's clear step: the busiest passenger type's lag and the freight type's, as written into the groups block.",
+      "down": {
+        "passenger": 44,
+        "freight": 39
+      },
+      "up": {
+        "passenger": 21,
+        "freight": 10
+      }
+    },
+    "closeTrigger": {
+      "down": {
+        "_comment": "crossingLeadSecs = the lead of down's busiest type (stopping, 6706 closures), used before a train with no group strikes its trigger; safetyNetSecs the same: the backstop for a train that never strikes it (the engine clamps it to the predicted close).",
+        "classes": {
+          "stopping": {
+            "berth": "1365",
+            "offsetSecs": 48,
+            "_from": "tool type stopping (6706 closures)"
+          },
+          "fast": {
+            "berth": "1365",
+            "offsetSecs": 48,
+            "_from": "tool type passing (0 closures)"
+          },
+          "freight": {
+            "berth": "1361",
+            "offsetSecs": 128,
+            "_from": "tool type freight (22 closures)"
+          },
+          "ecs": {
+            "berth": "1365",
+            "offsetSecs": 42,
+            "_from": "tool type ecs (230 closures)"
+          }
+        },
+        "crossingLeadSecs": 147,
+        "minAfterStrikeSecs": 10,
+        "safetyNetSecs": 147
+      },
+      "up": {
+        "_comment": "crossingLeadSecs = the lead of up's busiest type (stopping, 6932 closures), used before a train with no group strikes its trigger; safetyNetSecs the same: the backstop for a train that never strikes it (the engine clamps it to the predicted close).",
+        "classes": {
+          "stopping": {
+            "berth": "1370",
+            "offsetSecs": 93,
+            "_from": "tool type stopping (6932 closures)"
+          },
+          "fast": {
+            "berth": "1370",
+            "offsetSecs": 93,
+            "_from": "tool type passing (0 closures)"
+          },
+          "freight": {
+            "berth": "1370",
+            "offsetSecs": 136,
+            "_from": "tool type freight (25 closures)"
+          },
+          "ecs": {
+            "berth": "1382",
+            "offsetSecs": 79,
+            "_from": "tool type ecs (230 closures)"
+          }
+        },
+        "crossingLeadSecs": 90,
+        "minAfterStrikeSecs": 10,
+        "safetyNetSecs": 90
+      }
+    },
+    "mergeOppositeMaxGapSecs": 16,
+    "sameDirectionShare": "never",
+    "_comment_mergeOppositeMaxGapSecs": "Rich agreed 23 Dec 2026 (13:37 UTC), one proposal: Polegate 74% right in all seven barrier-down windows against Yapton live's 30% on the same 13 days, 71% against 63% for barrier-up, none missed. He accepted launch check 3 as not met (still down over 10 s: 8.1% in the last minute against 4.0%, 17.9% in the minute before against 13.3%) and barrier-down aimed at the real time, not the middle of his limits. Values: tools/closure-sharing.js (sharing), the real barrier's own gaps (afterBarrierUp), and the trains it came down for unseen (countUnseen), build days only.",
+    "afterBarrierUp": {
+      "waitSecs": 54,
+      "shortestSecs": 97
+    },
+    "countUnseen": {
+      "up": 430,
+      "down": 685
+    }
+  },
+  "_comment_facts": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 2080, High Street.",
+  "liveBarrier": {
+    "area": "X7",
+    "crossing": "POL",
+    "holdForNextSecs": {
+      "beforeUp": 13,
+      "overdue": 36
+    },
+    "_comment_holdForNextSecs": "Rich agreed 23 Dec 2026 (13:37 UTC), one proposal: Polegate 74% right in all seven barrier-down windows against Yapton live's 30% on the same 13 days, 71% against 63% for barrier-up, none missed. He accepted launch check 3 as not met (still down over 10 s: 8.1% in the last minute against 4.0%, 17.9% in the minute before against 13.3%) and barrier-down aimed at the real time, not the middle of his limits. Values: tools/closure-sharing.js (sharing), the real barrier's own gaps (afterBarrierUp), and the trains it came down for unseen (countUnseen), build days only."
+  },
+  "push": true,
+  "live": {
+    "ttlSecs": 240
+  },
+  "feedbackUrl": "https://script.google.com/macros/s/AKfycbysyTa8ic8nSz2_-_wBKnrzss2DsNAnlIrFKYa9H_We1QrxRVXl1iKh6MvWSNdE7XjbAw/exec",
+  "presentation": {
+    "listed": false,
+    "appName": "Polegate Crossing",
+    "appShortName": "Crossing",
+    "stationName": "Polegate",
+    "directions": {
+      "down": {
+        "arrow": "→",
+        "marker": "▶",
+        "colour": "#38BDF8"
+      },
+      "up": {
+        "arrow": "←",
+        "marker": "◀",
+        "colour": "#FB923C"
+      }
+    },
+    "confidenceWindows": {
+      "schedule_secs": 120,
+      "ldb_near_secs": 90,
+      "td_approach_secs": 60,
+      "td_protecting_secs": 30
+    }
+  },
+  "groups": {
+    "_comment": "Written by tools/write-logic.js from the logic tool's saved settings and data file — never edit by hand (rerun it). Read by src/groups/logic.js (checks) and src/berth-first/groups.js (each train's group, at every berth).",
+    "format": 2,
+    "written": {
+      "at": "2026-12-23T13:42:00.141Z",
+      "by": "tools/write-logic.js",
+      "settings": {
+        "crossing": {
+          "id": "polegate",
+          "name": "polegate",
+          "road": null
+        },
+        "version": 4,
+        "savedAt": "2026-12-23T06:33:43.481Z",
+        "data": {
+          "builtAt": "2026-12-23T01:32:45.381Z",
+          "contentSha256": "ceeaaec40b83155a31ead4a211b98e85d5a16cebfbb9541f524e2e58e3f23dcf",
+          "from": "2026-06-30",
+          "to": "2026-12-02"
+        }
+      },
+      "data": {
+        "crossing": {
+          "id": "polegate",
+          "name": "polegate",
+          "road": null
+        },
+        "from": "2026-06-30",
+        "to": "2026-12-02",
+        "contentSha256": "ceeaaec40b83155a31ead4a211b98e85d5a16cebfbb9541f524e2e58e3f23dcf",
+        "routesLearned": {
+          "at": "2026-12-23T00:08:21.122Z",
+          "commit": "bb14593",
+          "window": {
+            "from": "2026-08-23",
+            "to": "2026-12-02"
+          }
+        }
+      }
+    },
+    "closureSecs": 175,
+    "barrierRise": {
+      "secs": 8,
+      "p05": 7,
+      "p95": 10,
+      "n": 14843
+    },
+    "holidays": [
+      "2026-08-31",
+      "2026-12-25",
+      "2026-12-28",
+      "2027-01-01",
+      "2027-03-26",
+      "2027-03-29",
+      "2027-05-03",
+      "2027-05-31",
+      "2027-08-30",
+      "2027-12-27",
+      "2027-12-28",
+      "2028-01-03",
+      "2028-04-14",
+      "2028-04-17",
+      "2028-05-01",
+      "2028-05-29",
+      "2028-08-28",
+      "2028-12-25",
+      "2028-12-26",
+      "2029-01-01",
+      "2029-03-30",
+      "2029-04-02",
+      "2029-05-07",
+      "2029-05-28",
+      "2029-08-27",
+      "2029-12-25",
+      "2029-12-26"
+    ],
+    "dirs": {
+      "down": {
+        "toClearMs": {
+          "X7:0013": 848000,
+          "X7:0015": 766000,
+          "X7:1351": 725000,
+          "X7:1353": 673000,
+          "X7:1355": 536000,
+          "X7:1357": 460000,
+          "X7:1359": 382000,
+          "X7:1361": 337000,
+          "X7:1365": 199000,
+          "X7:1369": 122000,
+          "X7:1371": 71000,
+          "X7:1377": 0,
+          "X7:T641": 1586000,
+          "X7:T643": 1462000,
+          "X7:T645": 1366000,
+          "X7:0095": 1259000,
+          "X7:0093": 1179000,
+          "X7:0091": 1042000,
+          "X7:0001": 962000,
+          "X7:0003": 878000,
+          "X7:T701": 1885000,
+          "X7:T705": 1732000,
+          "X7:T709": 1581000,
+          "X7:0005": 1368000,
+          "X7:0007": 1210000,
+          "X7:0009": 1084000,
+          "X7:0011": 1229000,
+          "X7:0016": 1746000,
+          "X7:0014": 1711000,
+          "X7:0012": 1574000,
+          "X7:0053": 1759000,
+          "X7:0055": 1337000,
+          "X7:0020": 2448000,
+          "X7:0018": 2268000
+        },
+        "types": {
+          "stopping": {
+            "close": {
+              "berth": "X7:1365",
+              "offset": 48
+            },
+            "lead": 147,
+            "open": {
+              "berth": "X7:1377",
+              "lag": 44,
+              "toolLag": 52
+            },
+            "trains": 6706,
+            "down": {
+              "split": {
+                "kind": "rules",
+                "atBerth": "X7:1361",
+                "groups": [
+                  "A",
+                  "B",
+                  "C"
+                ],
+                "conds": {
+                  "A": [
+                    {
+                      "bins": null,
+                      "fact": "line",
+                      "keys": [
+                        "STHRHMJ"
+                      ]
+                    },
+                    {
+                      "bins": [
+                        9999
+                      ],
+                      "fact": "ahead",
+                      "keys": [
+                        "b0"
+                      ]
+                    }
+                  ],
+                  "B": [
+                    {
+                      "bins": null,
+                      "fact": "line",
+                      "keys": [
+                        "STHRHMJ"
+                      ]
+                    },
+                    {
+                      "bins": [
+                        9999
+                      ],
+                      "fact": "ahead",
+                      "keys": [
+                        "b1",
+                        "none"
+                      ]
+                    }
+                  ],
+                  "C": [
+                    {
+                      "bins": null,
+                      "fact": "line",
+                      "keys": [
+                        "BERWICK"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "groups": {
+                "A": {
+                  "close": {
+                    "berth": "X7:1371",
+                    "offset": 76
+                  },
+                  "lead": 66,
+                  "trains": 280,
+                  "timings": {
+                    "to": "X7:1371",
+                    "berths": {
+                      "X7:T701": [
+                        1741,
+                        111
+                      ],
+                      "X7:T705": [
+                        1627,
+                        91
+                      ],
+                      "X7:T709": [
+                        1477,
+                        214
+                      ],
+                      "X7:T641": [
+                        1460,
+                        122
+                      ],
+                      "X7:T643": [
+                        1337,
+                        94
+                      ],
+                      "X7:0055": [
+                        1276,
+                        456
+                      ],
+                      "X7:0095": [
+                        1265,
+                        99
+                      ],
+                      "X7:0005": [
+                        1252,
+                        155
+                      ],
+                      "X7:T645": [
+                        1241,
+                        137
+                      ],
+                      "X7:0093": [
+                        1160,
+                        82
+                      ],
+                      "X7:0011": [
+                        1144,
+                        399
+                      ],
+                      "X7:0007": [
+                        1077,
+                        124
+                      ],
+                      "X7:0091": [
+                        1072,
+                        69
+                      ],
+                      "X7:0001": [
+                        973,
+                        85
+                      ],
+                      "X7:0009": [
+                        933,
+                        197
+                      ],
+                      "X7:0003": [
+                        855,
+                        146
+                      ],
+                      "X7:0013": [
+                        716,
+                        85
+                      ],
+                      "X7:0015": [
+                        640,
+                        41
+                      ],
+                      "X7:1351": [
+                        594,
+                        49
+                      ],
+                      "X7:1353": [
+                        545,
+                        78
+                      ],
+                      "X7:1355": [
+                        435,
+                        65
+                      ],
+                      "X7:1357": [
+                        340,
+                        88
+                      ],
+                      "X7:1359": [
+                        266,
+                        49
+                      ],
+                      "X7:1361": [
+                        211,
+                        75
+                      ],
+                      "X7:1365": [
+                        107,
+                        54
+                      ],
+                      "X7:1369": [
+                        57,
+                        57
+                      ]
+                    },
+                    "board": {
+                      "LEWES": 711,
+                      "BERWICK": 137
+                    },
+                    "boardFrom": {
+                      "LEWES": "group",
+                      "BERWICK": "type"
+                    },
+                    "crossing": {
+                      "share": 1.418,
+                      "before": "STHRHMJ",
+                      "after": "POLGATE"
+                    },
+                    "after": {},
+                    "from": {
+                      "closures": 68,
+                      "days": 30,
+                      "berths": {
+                        "group": 19,
+                        "type": 6,
+                        "type, all days": 1
+                      },
+                      "switched": 5
+                    }
+                  }
+                },
+                "B": {
+                  "close": {
+                    "berth": "X7:1365",
+                    "offset": 40
+                  },
+                  "lead": 129,
+                  "trains": 3599,
+                  "timings": {
+                    "to": "X7:1365",
+                    "berths": {
+                      "X7:T701": [
+                        1402,
+                        113
+                      ],
+                      "X7:T641": [
+                        1317,
+                        123
+                      ],
+                      "X7:T705": [
+                        1288,
+                        84
+                      ],
+                      "X7:T643": [
+                        1197,
+                        94
+                      ],
+                      "X7:T709": [
+                        1177,
+                        214
+                      ],
+                      "X7:0055": [
+                        1145,
+                        456
+                      ],
+                      "X7:T645": [
+                        1103,
+                        138
+                      ],
+                      "X7:0095": [
+                        995,
+                        99
+                      ],
+                      "X7:0005": [
+                        958,
+                        153
+                      ],
+                      "X7:0011": [
+                        956,
+                        384
+                      ],
+                      "X7:0093": [
+                        914,
+                        93
+                      ],
+                      "X7:0007": [
+                        802,
+                        121
+                      ],
+                      "X7:0091": [
+                        767,
+                        73
+                      ],
+                      "X7:0009": [
+                        686,
+                        201
+                      ],
+                      "X7:0001": [
+                        681,
+                        77
+                      ],
+                      "X7:0003": [
+                        599,
+                        146
+                      ],
+                      "X7:0013": [
+                        450,
+                        78
+                      ],
+                      "X7:0015": [
+                        363,
+                        41
+                      ],
+                      "X7:1351": [
+                        319,
+                        47
+                      ],
+                      "X7:1353": [
+                        271,
+                        67
+                      ],
+                      "X7:1355": [
+                        203,
+                        44
+                      ],
+                      "X7:1357": [
+                        159,
+                        67
+                      ],
+                      "X7:1359": [
+                        90,
+                        41
+                      ],
+                      "X7:1361": [
+                        50,
+                        50
+                      ]
+                    },
+                    "board": {
+                      "LEWES": 451,
+                      "BERWICK": 0
+                    },
+                    "boardFrom": {
+                      "LEWES": "group",
+                      "BERWICK": "type"
+                    },
+                    "crossing": {
+                      "share": 1.052,
+                      "before": "STHRHMJ",
+                      "after": "POLGATE"
+                    },
+                    "after": {
+                      "X7:1369": -12,
+                      "X7:1371": -58
+                    },
+                    "from": {
+                      "closures": 884,
+                      "days": 30,
+                      "berths": {
+                        "group": 22,
+                        "type": 1,
+                        "group, all days": 1
+                      },
+                      "switched": 0
+                    }
+                  }
+                },
+                "C": {
+                  "close": {
+                    "berth": "X7:1365",
+                    "offset": 51
+                  },
+                  "lead": 157,
+                  "trains": 2827,
+                  "timings": {
+                    "to": "X7:1365",
+                    "berths": {
+                      "X7:T701": [
+                        1737,
+                        182
+                      ],
+                      "X7:T641": [
+                        1584,
+                        120
+                      ],
+                      "X7:T705": [
+                        1559,
+                        188
+                      ],
+                      "X7:0011": [
+                        1527,
+                        717
+                      ],
+                      "X7:T643": [
+                        1464,
+                        93
+                      ],
+                      "X7:T709": [
+                        1394,
+                        219
+                      ],
+                      "X7:T645": [
+                        1370,
+                        131
+                      ],
+                      "X7:0095": [
+                        1254,
+                        93
+                      ],
+                      "X7:0093": [
+                        1176,
+                        180
+                      ],
+                      "X7:0005": [
+                        1172,
+                        156
+                      ],
+                      "X7:0055": [
+                        1127,
+                        338
+                      ],
+                      "X7:0007": [
+                        1014,
+                        120
+                      ],
+                      "X7:0091": [
+                        988,
+                        91
+                      ],
+                      "X7:0001": [
+                        903,
+                        80
+                      ],
+                      "X7:0009": [
+                        891,
+                        175
+                      ],
+                      "X7:0003": [
+                        827,
+                        143
+                      ],
+                      "X7:0013": [
+                        706,
+                        91
+                      ],
+                      "X7:0015": [
+                        614,
+                        40
+                      ],
+                      "X7:1351": [
+                        574,
+                        46
+                      ],
+                      "X7:1353": [
+                        526,
+                        169
+                      ],
+                      "X7:1355": [
+                        353,
+                        68
+                      ],
+                      "X7:1357": [
+                        281,
+                        76
+                      ],
+                      "X7:1359": [
+                        199,
+                        42
+                      ],
+                      "X7:1361": [
+                        157,
+                        157
+                      ]
+                    },
+                    "board": {
+                      "BERWICK": 0,
+                      "LEWES": 456
+                    },
+                    "boardFrom": {
+                      "BERWICK": "group",
+                      "LEWES": "type"
+                    },
+                    "crossing": {
+                      "share": 0.854,
+                      "before": "BERWICK",
+                      "after": "POLGATE"
+                    },
+                    "after": {
+                      "X7:1369": -30,
+                      "X7:1371": -80
+                    },
+                    "from": {
+                      "closures": 665,
+                      "days": 30,
+                      "berths": {
+                        "group": 23,
+                        "group, all days": 1
+                      },
+                      "switched": 0
+                    }
+                  }
+                }
+              },
+              "est": {
+                "tau": {
+                  "X7:0013": 523,
+                  "X7:0015": 438,
+                  "X7:1351": 397,
+                  "X7:1353": 345,
+                  "X7:1355": 224,
+                  "X7:1357": 135,
+                  "X7:1359": 42,
+                  "X7:T641": 1330,
+                  "X7:T643": 1207,
+                  "X7:T645": 1112,
+                  "X7:0095": 995,
+                  "X7:0093": 910,
+                  "X7:0091": 784,
+                  "X7:0001": 706,
+                  "X7:0003": 629,
+                  "X7:T701": 1526,
+                  "X7:T705": 1374,
+                  "X7:T709": 1228,
+                  "X7:0005": 1016,
+                  "X7:0007": 859,
+                  "X7:0009": 735,
+                  "X7:0011": 896,
+                  "X7:0055": 1090
+                },
+                "prevT": 42,
+                "reach": {},
+                "toDown": {
+                  "X7:0013": 685,
+                  "X7:0015": 599,
+                  "X7:1351": 554,
+                  "X7:1353": 503,
+                  "X7:1355": 380,
+                  "X7:1357": 302,
+                  "X7:1359": 199,
+                  "X7:1361": 136,
+                  "X7:1365": 46,
+                  "X7:1369": 112,
+                  "X7:1371": 72,
+                  "X7:T641": 1444,
+                  "X7:T643": 1320,
+                  "X7:T645": 1225,
+                  "X7:0095": 1110,
+                  "X7:0093": 1020,
+                  "X7:0091": 898,
+                  "X7:0001": 819,
+                  "X7:0003": 739,
+                  "X7:T701": 1718,
+                  "X7:T705": 1570,
+                  "X7:T709": 1414,
+                  "X7:0005": 1197,
+                  "X7:0007": 1040,
+                  "X7:0009": 917,
+                  "X7:0011": 1071,
+                  "X7:0055": 1194
+                }
+              }
+            },
+            "up": {
+              "split": {
+                "kind": "rules",
+                "atBerth": "X7:1377",
+                "groups": [
+                  "A",
+                  "B"
+                ],
+                "conds": {
+                  "A": [
+                    {
+                      "bins": null,
+                      "fact": "line",
+                      "keys": [
+                        "STHRHMJ"
+                      ]
+                    }
+                  ],
+                  "B": [
+                    {
+                      "bins": null,
+                      "fact": "line",
+                      "keys": [
+                        "BERWICK"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "groups": {
+                "A": {
+                  "open": {
+                    "berth": "X7:1377",
+                    "lag": 44,
+                    "toolLag": 52
+                  },
+                  "trains": 3973,
+                  "timings": {
+                    "to": "X7:1377",
+                    "berths": {
+                      "X7:T701": [
+                        1588,
+                        113
+                      ],
+                      "X7:T641": [
+                        1503,
+                        123
+                      ],
+                      "X7:T705": [
+                        1477,
+                        85
+                      ],
+                      "X7:T643": [
+                        1378,
+                        94
+                      ],
+                      "X7:T709": [
+                        1354,
+                        214
+                      ],
+                      "X7:0055": [
+                        1339,
+                        456
+                      ],
+                      "X7:T645": [
+                        1286,
+                        138
+                      ],
+                      "X7:0011": [
+                        1200,
+                        373
+                      ],
+                      "X7:0095": [
+                        1183,
+                        99
+                      ],
+                      "X7:0005": [
+                        1140,
+                        153
+                      ],
+                      "X7:0093": [
+                        1102,
+                        92
+                      ],
+                      "X7:0007": [
+                        985,
+                        122
+                      ],
+                      "X7:0091": [
+                        960,
+                        74
+                      ],
+                      "X7:0001": [
+                        875,
+                        78
+                      ],
+                      "X7:0009": [
+                        861,
+                        202
+                      ],
+                      "X7:0003": [
+                        788,
+                        147
+                      ],
+                      "X7:0013": [
+                        644,
+                        78
+                      ],
+                      "X7:0015": [
+                        560,
+                        41
+                      ],
+                      "X7:1351": [
+                        515,
+                        47
+                      ],
+                      "X7:1353": [
+                        466,
+                        67
+                      ],
+                      "X7:1355": [
+                        395,
+                        45
+                      ],
+                      "X7:1357": [
+                        347,
+                        68,
+                        {
+                          "down": 276
+                        }
+                      ],
+                      "X7:1359": [
+                        262,
+                        41,
+                        {
+                          "down": 231
+                        }
+                      ],
+                      "X7:1361": [
+                        219,
+                        51,
+                        {
+                          "down": 194
+                        }
+                      ],
+                      "X7:1365": [
+                        169,
+                        52,
+                        {
+                          "down": 131
+                        }
+                      ],
+                      "X7:1369": [
+                        117,
+                        48,
+                        {
+                          "down": 122
+                        }
+                      ],
+                      "X7:1371": [
+                        68,
+                        68,
+                        {
+                          "down": 73
+                        }
+                      ]
+                    },
+                    "from": {
+                      "closures": 984,
+                      "days": 30,
+                      "berths": {
+                        "group": 25,
+                        "type": 1,
+                        "group, all days": 1
+                      },
+                      "switched": 0
+                    }
+                  }
+                },
+                "B": {
+                  "open": {
+                    "berth": "X7:1377",
+                    "lag": 43,
+                    "toolLag": 51
+                  },
+                  "trains": 2854,
+                  "timings": {
+                    "to": "X7:1377",
+                    "berths": {
+                      "X7:T701": [
+                        1947,
+                        183
+                      ],
+                      "X7:T641": [
+                        1790,
+                        121
+                      ],
+                      "X7:T705": [
+                        1767,
+                        188
+                      ],
+                      "X7:T643": [
+                        1671,
+                        93
+                      ],
+                      "X7:T645": [
+                        1577,
+                        57
+                      ],
+                      "X7:T709": [
+                        1548,
+                        216
+                      ],
+                      "X7:0095": [
+                        1471,
+                        64
+                      ],
+                      "X7:0093": [
+                        1400,
+                        179
+                      ],
+                      "X7:0055": [
+                        1337,
+                        338
+                      ],
+                      "X7:0005": [
+                        1330,
+                        155
+                      ],
+                      "X7:0011": [
+                        1298,
+                        275
+                      ],
+                      "X7:0091": [
+                        1225,
+                        91
+                      ],
+                      "X7:0007": [
+                        1173,
+                        121
+                      ],
+                      "X7:0001": [
+                        1129,
+                        80
+                      ],
+                      "X7:0009": [
+                        1049,
+                        179
+                      ],
+                      "X7:0003": [
+                        1047,
+                        143
+                      ],
+                      "X7:0013": [
+                        919,
+                        90
+                      ],
+                      "X7:0015": [
+                        829,
+                        40
+                      ],
+                      "X7:1351": [
+                        787,
+                        46
+                      ],
+                      "X7:1353": [
+                        740,
+                        169
+                      ],
+                      "X7:1355": [
+                        512,
+                        66
+                      ],
+                      "X7:1357": [
+                        492,
+                        76,
+                        {
+                          "down": 295
+                        }
+                      ],
+                      "X7:1359": [
+                        409,
+                        42,
+                        {
+                          "down": 232
+                        }
+                      ],
+                      "X7:1361": [
+                        367,
+                        157,
+                        {
+                          "down": 262
+                        }
+                      ],
+                      "X7:1365": [
+                        208,
+                        86,
+                        {
+                          "down": 156
+                        }
+                      ],
+                      "X7:1369": [
+                        123,
+                        52,
+                        {
+                          "down": 119
+                        }
+                      ],
+                      "X7:1371": [
+                        70,
+                        70,
+                        {
+                          "down": 82
+                        }
+                      ]
+                    },
+                    "from": {
+                      "closures": 684,
+                      "days": 30,
+                      "berths": {
+                        "group": 21,
+                        "type": 5,
+                        "group, all days": 1
+                      },
+                      "switched": 5
+                    }
+                  }
+                }
+              },
+              "est": {
+                "tau": {
+                  "X7:0013": 853,
+                  "X7:0015": 769,
+                  "X7:1351": 729,
+                  "X7:1353": 677,
+                  "X7:1355": 536,
+                  "X7:1357": 463,
+                  "X7:1359": 386,
+                  "X7:1361": 339,
+                  "X7:1365": 199,
+                  "X7:1369": 122,
+                  "X7:1371": 70,
+                  "X7:T641": 1588,
+                  "X7:T643": 1464,
+                  "X7:T645": 1370,
+                  "X7:0095": 1259,
+                  "X7:0093": 1178,
+                  "X7:0091": 1043,
+                  "X7:0001": 964,
+                  "X7:0003": 884,
+                  "X7:T701": 1878,
+                  "X7:T705": 1725,
+                  "X7:T709": 1572,
+                  "X7:0005": 1357,
+                  "X7:0007": 1200,
+                  "X7:0009": 1076,
+                  "X7:0011": 1220,
+                  "X7:0055": 1339
+                },
+                "prevT": 70,
+                "reach": {},
+                "toDown": {
+                  "X7:0013": 672,
+                  "X7:0015": 585,
+                  "X7:1351": 542,
+                  "X7:1353": 489,
+                  "X7:1355": 376,
+                  "X7:1357": 298,
+                  "X7:1359": 193,
+                  "X7:1361": 131,
+                  "X7:1365": 47,
+                  "X7:1369": 110,
+                  "X7:1371": 70,
+                  "X7:T641": 1434,
+                  "X7:T643": 1311,
+                  "X7:T645": 1218,
+                  "X7:0095": 1101,
+                  "X7:0093": 1015,
+                  "X7:0091": 888,
+                  "X7:0001": 810,
+                  "X7:0003": 729,
+                  "X7:T701": 1708,
+                  "X7:T705": 1566,
+                  "X7:T709": 1411,
+                  "X7:0005": 1194,
+                  "X7:0007": 1038,
+                  "X7:0009": 915,
+                  "X7:0011": 997,
+                  "X7:0055": 1194
+                }
+              }
+            }
+          },
+          "ecs": {
+            "close": {
+              "berth": "X7:1365",
+              "offset": 42
+            },
+            "lead": 126,
+            "open": {
+              "berth": "X7:1377",
+              "lag": 31,
+              "toolLag": 39
+            },
+            "trains": 230,
+            "down": {
+              "split": {
+                "kind": "rules",
+                "atBerth": "X7:1361",
+                "groups": [
+                  "A",
+                  "B"
+                ],
+                "conds": {
+                  "A": [
+                    {
+                      "bins": [
+                        241,
+                        291,
+                        9999
+                      ],
+                      "fact": "ahead",
+                      "keys": [
+                        "b2",
+                        "b0",
+                        "b1"
+                      ]
+                    }
+                  ],
+                  "B": [
+                    {
+                      "bins": [
+                        241,
+                        291,
+                        9999
+                      ],
+                      "fact": "ahead",
+                      "keys": [
+                        "b3"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "groups": {
+                "A": {
+                  "close": {
+                    "berth": "X7:1371",
+                    "offset": 90
+                  },
+                  "lead": 53,
+                  "trains": 69,
+                  "timings": {
+                    "to": "X7:1371",
+                    "berths": {
+                      "X7:T641": [
+                        1927,
+                        126
+                      ],
+                      "X7:T643": [
+                        1886,
+                        96
+                      ],
+                      "X7:T645": [
+                        1789,
+                        52
+                      ],
+                      "X7:0095": [
+                        1737,
+                        58
+                      ],
+                      "X7:0093": [
+                        1685,
+                        97
+                      ],
+                      "X7:T701": [
+                        1647,
+                        130
+                      ],
+                      "X7:0091": [
+                        1595,
+                        74
+                      ],
+                      "X7:0001": [
+                        1532,
+                        368
+                      ],
+                      "X7:T705": [
+                        1524,
+                        92
+                      ],
+                      "X7:T709": [
+                        1420,
+                        110
+                      ],
+                      "X7:0055": [
+                        1276,
+                        456
+                      ],
+                      "X7:0005": [
+                        1256,
+                        206
+                      ],
+                      "X7:0011": [
+                        1254,
+                        384
+                      ],
+                      "X7:0007": [
+                        1070,
+                        149
+                      ],
+                      "X7:0003": [
+                        948,
+                        84
+                      ],
+                      "X7:0009": [
+                        921,
+                        102
+                      ],
+                      "X7:0013": [
+                        743,
+                        83
+                      ],
+                      "X7:0015": [
+                        613,
+                        45
+                      ],
+                      "X7:1351": [
+                        571,
+                        52
+                      ],
+                      "X7:1353": [
+                        516,
+                        78
+                      ],
+                      "X7:1355": [
+                        423,
+                        62
+                      ],
+                      "X7:1357": [
+                        316,
+                        82
+                      ],
+                      "X7:1359": [
+                        209,
+                        47
+                      ],
+                      "X7:1361": [
+                        164,
+                        56
+                      ],
+                      "X7:1365": [
+                        108,
+                        54
+                      ],
+                      "X7:1369": [
+                        57,
+                        57
+                      ]
+                    },
+                    "board": {
+                      "LEWES": 838,
+                      "BERWICK": 137
+                    },
+                    "boardFrom": {
+                      "LEWES": "group",
+                      "BERWICK": "all"
+                    },
+                    "crossing": {
+                      "share": 0.745,
+                      "before": "STHRHMJ",
+                      "after": "WILDJN"
+                    },
+                    "after": {},
+                    "from": {
+                      "closures": 24,
+                      "days": 30,
+                      "berths": {
+                        "group": 10,
+                        "group, all days": 6,
+                        "all": 1,
+                        "type, all days": 1,
+                        "type": 8
+                      },
+                      "switched": 8
+                    }
+                  }
+                },
+                "B": {
+                  "close": {
+                    "berth": "X7:1365",
+                    "offset": 44
+                  },
+                  "lead": 131,
+                  "trains": 161,
+                  "timings": {
+                    "to": "X7:1365",
+                    "berths": {
+                      "X7:T641": [
+                        1576,
+                        129
+                      ],
+                      "X7:T643": [
+                        1410,
+                        98
+                      ],
+                      "X7:T701": [
+                        1361,
+                        131
+                      ],
+                      "X7:T705": [
+                        1231,
+                        97
+                      ],
+                      "X7:T645": [
+                        1182,
+                        53
+                      ],
+                      "X7:0055": [
+                        1145,
+                        456
+                      ],
+                      "X7:T709": [
+                        1143,
+                        117
+                      ],
+                      "X7:0095": [
+                        1094,
+                        60
+                      ],
+                      "X7:0011": [
+                        1086,
+                        384
+                      ],
+                      "X7:0005": [
+                        1024,
+                        152
+                      ],
+                      "X7:0093": [
+                        1006,
+                        80
+                      ],
+                      "X7:0091": [
+                        923,
+                        73
+                      ],
+                      "X7:0007": [
+                        862,
+                        137
+                      ],
+                      "X7:0001": [
+                        858,
+                        124
+                      ],
+                      "X7:0003": [
+                        753,
+                        85
+                      ],
+                      "X7:0009": [
+                        676,
+                        109
+                      ],
+                      "X7:0013": [
+                        585,
+                        92
+                      ],
+                      "X7:0015": [
+                        514,
+                        44
+                      ],
+                      "X7:1351": [
+                        472,
+                        50
+                      ],
+                      "X7:1353": [
+                        414,
+                        78
+                      ],
+                      "X7:1355": [
+                        322,
+                        113
+                      ],
+                      "X7:1357": [
+                        207,
+                        106
+                      ],
+                      "X7:1359": [
+                        102,
+                        47
+                      ],
+                      "X7:1361": [
+                        54,
+                        54
+                      ]
+                    },
+                    "board": {
+                      "LEWES": 514,
+                      "BERWICK": 0
+                    },
+                    "boardFrom": {
+                      "LEWES": "group, all days",
+                      "BERWICK": "all"
+                    },
+                    "crossing": {
+                      "share": 0.753,
+                      "before": "STHRHMJ",
+                      "after": "WILDJN"
+                    },
+                    "after": {
+                      "X7:1369": 71,
+                      "X7:1371": 12
+                    },
+                    "from": {
+                      "closures": 34,
+                      "days": 30,
+                      "berths": {
+                        "group": 22,
+                        "all": 1,
+                        "type, all days": 1
+                      },
+                      "switched": 0
+                    }
+                  }
+                }
+              },
+              "est": {
+                "tau": {
+                  "X7:T701": 1359,
+                  "X7:T705": 1236,
+                  "X7:T709": 1135,
+                  "X7:0005": 1004,
+                  "X7:0007": 814,
+                  "X7:0009": 663,
+                  "X7:0013": 539,
+                  "X7:0015": 453,
+                  "X7:1351": 406,
+                  "X7:1353": 346,
+                  "X7:1355": 239,
+                  "X7:1357": 156,
+                  "X7:1359": 48,
+                  "X7:T641": 1564,
+                  "X7:T643": 1428,
+                  "X7:T645": 1325,
+                  "X7:0095": 1252,
+                  "X7:0093": 1180,
+                  "X7:0091": 1010,
+                  "X7:0001": 934,
+                  "X7:0003": 685,
+                  "X7:0011": 1003
+                },
+                "prevT": 48,
+                "reach": {},
+                "toDown": {
+                  "X7:T701": 1542,
+                  "X7:T705": 1407,
+                  "X7:T709": 1306,
+                  "X7:0005": 1152,
+                  "X7:0007": 983,
+                  "X7:0009": 812,
+                  "X7:0013": 692,
+                  "X7:0015": 598,
+                  "X7:1351": 547,
+                  "X7:1353": 484,
+                  "X7:1355": 388,
+                  "X7:1357": 292,
+                  "X7:1359": 190,
+                  "X7:1361": 125,
+                  "X7:1365": 42,
+                  "X7:T641": 1692,
+                  "X7:T643": 1576,
+                  "X7:T645": 1475,
+                  "X7:0095": 1386,
+                  "X7:0093": 1314,
+                  "X7:0091": 1177,
+                  "X7:0001": 1096,
+                  "X7:0003": 879,
+                  "X7:1369": 104,
+                  "X7:1371": 62,
+                  "X7:0011": 1128
+                }
+              }
+            },
+            "timings": {
+              "up": {
+                "to": "X7:1377",
+                "berths": {
+                  "X7:T641": [
+                    1761,
+                    125
+                  ],
+                  "X7:T701": [
+                    1658,
+                    130
+                  ],
+                  "X7:T643": [
+                    1606,
+                    98
+                  ],
+                  "X7:T705": [
+                    1532,
+                    97
+                  ],
+                  "X7:T645": [
+                    1505,
+                    52
+                  ],
+                  "X7:0095": [
+                    1451,
+                    60
+                  ],
+                  "X7:T709": [
+                    1432,
+                    117
+                  ],
+                  "X7:0093": [
+                    1386,
+                    88
+                  ],
+                  "X7:0011": [
+                    1351,
+                    384
+                  ],
+                  "X7:0055": [
+                    1339,
+                    456
+                  ],
+                  "X7:0091": [
+                    1297,
+                    72
+                  ],
+                  "X7:0005": [
+                    1253,
+                    175
+                  ],
+                  "X7:0001": [
+                    1225,
+                    138
+                  ],
+                  "X7:0007": [
+                    1057,
+                    132
+                  ],
+                  "X7:0003": [
+                    975,
+                    85
+                  ],
+                  "X7:0009": [
+                    907,
+                    107
+                  ],
+                  "X7:0013": [
+                    769,
+                    86
+                  ],
+                  "X7:0015": [
+                    700,
+                    45
+                  ],
+                  "X7:1351": [
+                    653,
+                    51
+                  ],
+                  "X7:1353": [
+                    596,
+                    77
+                  ],
+                  "X7:1355": [
+                    520,
+                    52
+                  ],
+                  "X7:1357": [
+                    408,
+                    78,
+                    {
+                      "down": 295
+                    }
+                  ],
+                  "X7:1359": [
+                    312,
+                    47,
+                    {
+                      "down": 231
+                    }
+                  ],
+                  "X7:1361": [
+                    265,
+                    55,
+                    {
+                      "down": 211
+                    }
+                  ],
+                  "X7:1365": [
+                    208,
+                    53,
+                    {
+                      "down": 137
+                    }
+                  ],
+                  "X7:1369": [
+                    155,
+                    54,
+                    {
+                      "down": 150
+                    }
+                  ],
+                  "X7:1371": [
+                    98,
+                    98,
+                    {
+                      "down": 81
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 62,
+                  "days": 30,
+                  "berths": {
+                    "group": 25,
+                    "group, all days": 1,
+                    "all": 1
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "freight": {
+            "close": {
+              "berth": "X7:1361",
+              "offset": 128
+            },
+            "lead": 244,
+            "open": {
+              "berth": "X7:1377",
+              "lag": 39,
+              "toolLag": 47
+            },
+            "trains": 22,
+            "timings": {
+              "down": {
+                "to": "X7:1361",
+                "berths": {
+                  "X7:T701": [
+                    1885,
+                    144
+                  ],
+                  "X7:T705": [
+                    1698,
+                    122
+                  ],
+                  "X7:T709": [
+                    1493,
+                    161
+                  ],
+                  "X7:T641": [
+                    1302,
+                    123
+                  ],
+                  "X7:0005": [
+                    1288,
+                    224
+                  ],
+                  "X7:T643": [
+                    1177,
+                    94
+                  ],
+                  "X7:T645": [
+                    1083,
+                    135
+                  ],
+                  "X7:0007": [
+                    1064,
+                    224
+                  ],
+                  "X7:0055": [
+                    1008,
+                    456
+                  ],
+                  "X7:0095": [
+                    970,
+                    99
+                  ],
+                  "X7:0011": [
+                    931,
+                    399
+                  ],
+                  "X7:0093": [
+                    886,
+                    145
+                  ],
+                  "X7:0091": [
+                    758,
+                    85
+                  ],
+                  "X7:0009": [
+                    703,
+                    178
+                  ],
+                  "X7:0001": [
+                    673,
+                    79
+                  ],
+                  "X7:0003": [
+                    580,
+                    145
+                  ],
+                  "X7:0013": [
+                    559,
+                    92
+                  ],
+                  "X7:0015": [
+                    469,
+                    50
+                  ],
+                  "X7:1351": [
+                    417,
+                    66
+                  ],
+                  "X7:1353": [
+                    347,
+                    107
+                  ],
+                  "X7:1355": [
+                    247,
+                    70
+                  ],
+                  "X7:1357": [
+                    177,
+                    108
+                  ],
+                  "X7:1359": [
+                    67,
+                    67
+                  ]
+                },
+                "board": {
+                  "LEWES": 406,
+                  "BERWICK": -157
+                },
+                "boardFrom": {
+                  "LEWES": "all",
+                  "BERWICK": "all"
+                },
+                "crossing": {
+                  "share": 0.978,
+                  "before": "STHRHMJ",
+                  "after": "POLGATE"
+                },
+                "after": {
+                  "X7:1365": 229,
+                  "X7:1369": 128,
+                  "X7:1371": 27
+                },
+                "from": {
+                  "closures": 4,
+                  "days": 30,
+                  "berths": {
+                    "group, all days": 12,
+                    "all": 11
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1377",
+                "berths": {
+                  "X7:T701": [
+                    2199,
+                    144
+                  ],
+                  "X7:T709": [
+                    2062,
+                    161
+                  ],
+                  "X7:T705": [
+                    2012,
+                    120
+                  ],
+                  "X7:0005": [
+                    1927,
+                    225
+                  ],
+                  "X7:0007": [
+                    1705,
+                    224
+                  ],
+                  "X7:T641": [
+                    1549,
+                    123
+                  ],
+                  "X7:T643": [
+                    1426,
+                    94
+                  ],
+                  "X7:0055": [
+                    1339,
+                    456
+                  ],
+                  "X7:T645": [
+                    1331,
+                    133
+                  ],
+                  "X7:0095": [
+                    1225,
+                    98
+                  ],
+                  "X7:0009": [
+                    1212,
+                    135
+                  ],
+                  "X7:0011": [
+                    1200,
+                    373
+                  ],
+                  "X7:0093": [
+                    1138,
+                    151
+                  ],
+                  "X7:0091": [
+                    1015,
+                    86
+                  ],
+                  "X7:0013": [
+                    950,
+                    89
+                  ],
+                  "X7:0001": [
+                    933,
+                    79
+                  ],
+                  "X7:0015": [
+                    876,
+                    50
+                  ],
+                  "X7:0003": [
+                    848,
+                    145
+                  ],
+                  "X7:1351": [
+                    815,
+                    66
+                  ],
+                  "X7:1353": [
+                    739,
+                    107
+                  ],
+                  "X7:1355": [
+                    635,
+                    69
+                  ],
+                  "X7:1357": [
+                    567,
+                    107,
+                    {
+                      "down": 295
+                    }
+                  ],
+                  "X7:1359": [
+                    451,
+                    67,
+                    {
+                      "down": 231
+                    }
+                  ],
+                  "X7:1361": [
+                    392,
+                    85,
+                    {
+                      "down": 204
+                    }
+                  ],
+                  "X7:1365": [
+                    290,
+                    84,
+                    {
+                      "down": 246
+                    }
+                  ],
+                  "X7:1369": [
+                    220,
+                    88,
+                    {
+                      "down": 126
+                    }
+                  ],
+                  "X7:1371": [
+                    124,
+                    124,
+                    {
+                      "down": 79
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 5,
+                  "days": 30,
+                  "berths": {
+                    "group, all days": 17,
+                    "all": 10
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "test": {
+            "close": {
+              "berth": "X7:1365",
+              "offset": 46
+            },
+            "lead": 236,
+            "open": {
+              "berth": "X7:1377",
+              "lag": 30,
+              "toolLag": 38
+            },
+            "trains": 62,
+            "timings": {
+              "down": {
+                "to": "X7:1365",
+                "berths": {
+                  "X7:T701": [
+                    1839,
+                    128
+                  ],
+                  "X7:T641": [
+                    1784,
+                    132
+                  ],
+                  "X7:T705": [
+                    1714,
+                    148
+                  ],
+                  "X7:T643": [
+                    1651,
+                    146
+                  ],
+                  "X7:T709": [
+                    1590,
+                    181
+                  ],
+                  "X7:T645": [
+                    1503,
+                    105
+                  ],
+                  "X7:0005": [
+                    1417,
+                    223
+                  ],
+                  "X7:0095": [
+                    1385,
+                    119
+                  ],
+                  "X7:0093": [
+                    1245,
+                    144
+                  ],
+                  "X7:0055": [
+                    1145,
+                    456
+                  ],
+                  "X7:0007": [
+                    1128,
+                    267
+                  ],
+                  "X7:0091": [
+                    1099,
+                    110
+                  ],
+                  "X7:0001": [
+                    998,
+                    138
+                  ],
+                  "X7:0011": [
+                    980,
+                    399
+                  ],
+                  "X7:0003": [
+                    838,
+                    81
+                  ],
+                  "X7:0009": [
+                    835,
+                    96
+                  ],
+                  "X7:0013": [
+                    757,
+                    85
+                  ],
+                  "X7:0015": [
+                    665,
+                    53
+                  ],
+                  "X7:1351": [
+                    611,
+                    74
+                  ],
+                  "X7:1353": [
+                    530,
+                    126
+                  ],
+                  "X7:1355": [
+                    406,
+                    89
+                  ],
+                  "X7:1357": [
+                    304,
+                    131
+                  ],
+                  "X7:1359": [
+                    178,
+                    78
+                  ],
+                  "X7:1361": [
+                    98,
+                    98
+                  ]
+                },
+                "board": {
+                  "LEWES": 458,
+                  "BERWICK": 0
+                },
+                "boardFrom": {
+                  "LEWES": "all",
+                  "BERWICK": "all"
+                },
+                "crossing": {
+                  "share": 0.725,
+                  "before": "STHRHMJ",
+                  "after": "WILDJN"
+                },
+                "after": {
+                  "X7:1369": 103,
+                  "X7:1371": 21
+                },
+                "from": {
+                  "closures": 44,
+                  "days": 30,
+                  "berths": {
+                    "group": 22,
+                    "all": 2
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1377",
+                "berths": {
+                  "X7:T701": [
+                    2152,
+                    136
+                  ],
+                  "X7:T641": [
+                    2111,
+                    132
+                  ],
+                  "X7:T705": [
+                    1986,
+                    160
+                  ],
+                  "X7:T643": [
+                    1978,
+                    147
+                  ],
+                  "X7:T709": [
+                    1855,
+                    185
+                  ],
+                  "X7:T645": [
+                    1830,
+                    105
+                  ],
+                  "X7:0095": [
+                    1713,
+                    119
+                  ],
+                  "X7:0005": [
+                    1645,
+                    223
+                  ],
+                  "X7:0093": [
+                    1563,
+                    144
+                  ],
+                  "X7:0091": [
+                    1417,
+                    110
+                  ],
+                  "X7:0007": [
+                    1415,
+                    232
+                  ],
+                  "X7:0055": [
+                    1339,
+                    456
+                  ],
+                  "X7:0001": [
+                    1309,
+                    132
+                  ],
+                  "X7:0011": [
+                    1200,
+                    373
+                  ],
+                  "X7:0003": [
+                    1162,
+                    78
+                  ],
+                  "X7:0009": [
+                    1094,
+                    97
+                  ],
+                  "X7:0013": [
+                    1026,
+                    85
+                  ],
+                  "X7:0015": [
+                    952,
+                    52
+                  ],
+                  "X7:1351": [
+                    894,
+                    74
+                  ],
+                  "X7:1353": [
+                    820,
+                    124
+                  ],
+                  "X7:1355": [
+                    697,
+                    85
+                  ],
+                  "X7:1357": [
+                    605,
+                    129,
+                    {
+                      "down": 295
+                    }
+                  ],
+                  "X7:1359": [
+                    481,
+                    78,
+                    {
+                      "down": 231
+                    }
+                  ],
+                  "X7:1361": [
+                    405,
+                    96,
+                    {
+                      "down": 204
+                    }
+                  ],
+                  "X7:1365": [
+                    308,
+                    95,
+                    {
+                      "down": 262
+                    }
+                  ],
+                  "X7:1369": [
+                    211,
+                    94,
+                    {
+                      "down": 126
+                    }
+                  ],
+                  "X7:1371": [
+                    114,
+                    114,
+                    {
+                      "down": 79
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 57,
+                  "days": 30,
+                  "berths": {
+                    "group": 25,
+                    "all": 2
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "none": {
+            "close": {
+              "berth": "X7:1365",
+              "offset": 62
+            },
+            "lead": 355,
+            "open": {
+              "berth": "X7:1377",
+              "lag": 55,
+              "toolLag": 63
+            },
+            "trains": 195,
+            "timings": {
+              "down": {
+                "to": "X7:1365",
+                "berths": {
+                  "X7:T705": [
+                    2346,
+                    171
+                  ],
+                  "X7:T701": [
+                    2273,
+                    168
+                  ],
+                  "X7:T709": [
+                    2223,
+                    202
+                  ],
+                  "X7:0005": [
+                    1983,
+                    154
+                  ],
+                  "X7:0007": [
+                    1831,
+                    121
+                  ],
+                  "X7:0009": [
+                    1711,
+                    220
+                  ],
+                  "X7:T641": [
+                    1351,
+                    122
+                  ],
+                  "X7:T643": [
+                    1230,
+                    94
+                  ],
+                  "X7:0055": [
+                    1145,
+                    456
+                  ],
+                  "X7:T645": [
+                    1132,
+                    61
+                  ],
+                  "X7:0095": [
+                    1050,
+                    66
+                  ],
+                  "X7:0093": [
+                    998,
+                    172
+                  ],
+                  "X7:0011": [
+                    980,
+                    399
+                  ],
+                  "X7:0091": [
+                    819,
+                    90
+                  ],
+                  "X7:0001": [
+                    726,
+                    82
+                  ],
+                  "X7:0013": [
+                    663,
+                    78
+                  ],
+                  "X7:0003": [
+                    655,
+                    142
+                  ],
+                  "X7:0015": [
+                    594,
+                    43
+                  ],
+                  "X7:1351": [
+                    555,
+                    49
+                  ],
+                  "X7:1353": [
+                    509,
+                    139
+                  ],
+                  "X7:1355": [
+                    356,
+                    67
+                  ],
+                  "X7:1357": [
+                    229,
+                    78
+                  ],
+                  "X7:1359": [
+                    140,
+                    44
+                  ],
+                  "X7:1361": [
+                    96,
+                    96
+                  ]
+                },
+                "board": {
+                  "LEWES": 458,
+                  "BERWICK": 0
+                },
+                "boardFrom": {
+                  "LEWES": "all",
+                  "BERWICK": "all"
+                },
+                "crossing": {
+                  "share": 0.978,
+                  "before": "STHRHMJ",
+                  "after": "POLGATE"
+                },
+                "after": {
+                  "X7:1369": 120,
+                  "X7:1371": 71
+                },
+                "from": {
+                  "closures": 12,
+                  "days": 30,
+                  "berths": {
+                    "group, all days": 14,
+                    "all": 2,
+                    "group": 8
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1377",
+                "berths": {
+                  "X7:T705": [
+                    2954,
+                    169
+                  ],
+                  "X7:T709": [
+                    2824,
+                    202
+                  ],
+                  "X7:0005": [
+                    2626,
+                    153
+                  ],
+                  "X7:T701": [
+                    2537,
+                    163
+                  ],
+                  "X7:0007": [
+                    2467,
+                    121
+                  ],
+                  "X7:0009": [
+                    2340,
+                    221
+                  ],
+                  "X7:T641": [
+                    1550,
+                    125
+                  ],
+                  "X7:T643": [
+                    1421,
+                    97
+                  ],
+                  "X7:0055": [
+                    1339,
+                    456
+                  ],
+                  "X7:T645": [
+                    1323,
+                    57
+                  ],
+                  "X7:0095": [
+                    1228,
+                    58
+                  ],
+                  "X7:0011": [
+                    1200,
+                    373
+                  ],
+                  "X7:0093": [
+                    1170,
+                    168
+                  ],
+                  "X7:0091": [
+                    998,
+                    90
+                  ],
+                  "X7:0001": [
+                    905,
+                    83
+                  ],
+                  "X7:0013": [
+                    855,
+                    78
+                  ],
+                  "X7:0003": [
+                    820,
+                    151
+                  ],
+                  "X7:0015": [
+                    786,
+                    43
+                  ],
+                  "X7:1351": [
+                    747,
+                    49
+                  ],
+                  "X7:1353": [
+                    701,
+                    155
+                  ],
+                  "X7:1355": [
+                    562,
+                    67
+                  ],
+                  "X7:1357": [
+                    441,
+                    78,
+                    {
+                      "down": 295
+                    }
+                  ],
+                  "X7:1359": [
+                    373,
+                    44,
+                    {
+                      "down": 231
+                    }
+                  ],
+                  "X7:1361": [
+                    329,
+                    118,
+                    {
+                      "down": 207
+                    }
+                  ],
+                  "X7:1365": [
+                    218,
+                    79,
+                    {
+                      "down": 153
+                    }
+                  ],
+                  "X7:1369": [
+                    136,
+                    56,
+                    {
+                      "down": 298
+                    }
+                  ],
+                  "X7:1371": [
+                    77,
+                    77,
+                    {
+                      "down": 160
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 12,
+                  "days": 30,
+                  "berths": {
+                    "group, all days": 14,
+                    "all": 2,
+                    "group": 11
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "passing": {
+            "close": {
+              "berth": "X7:1365",
+              "offset": 48
+            },
+            "lead": 147,
+            "open": {
+              "berth": "X7:1377",
+              "lag": 44,
+              "toolLag": 52
+            },
+            "trains": 0,
+            "timings": {
+              "down": {
+                "to": "X7:1365",
+                "berths": {
+                  "X7:T701": [
+                    1645,
+                    127
+                  ],
+                  "X7:T705": [
+                    1503,
+                    178
+                  ],
+                  "X7:T641": [
+                    1363,
+                    123
+                  ],
+                  "X7:T709": [
+                    1346,
+                    216
+                  ],
+                  "X7:T643": [
+                    1241,
+                    94
+                  ],
+                  "X7:T645": [
+                    1146,
+                    135
+                  ],
+                  "X7:0055": [
+                    1145,
+                    456
+                  ],
+                  "X7:0005": [
+                    1128,
+                    155
+                  ],
+                  "X7:0095": [
+                    1031,
+                    99
+                  ],
+                  "X7:0011": [
+                    980,
+                    399
+                  ],
+                  "X7:0007": [
+                    969,
+                    121
+                  ],
+                  "X7:0093": [
+                    946,
+                    145
+                  ],
+                  "X7:0009": [
+                    843,
+                    178
+                  ],
+                  "X7:0091": [
+                    818,
+                    85
+                  ],
+                  "X7:0001": [
+                    739,
+                    79
+                  ],
+                  "X7:0003": [
+                    657,
+                    145
+                  ],
+                  "X7:0013": [
+                    586,
+                    84
+                  ],
+                  "X7:0015": [
+                    503,
+                    41
+                  ],
+                  "X7:1351": [
+                    461,
+                    46
+                  ],
+                  "X7:1353": [
+                    414,
+                    77
+                  ],
+                  "X7:1355": [
+                    323,
+                    66
+                  ],
+                  "X7:1357": [
+                    220,
+                    74
+                  ],
+                  "X7:1359": [
+                    103,
+                    42
+                  ],
+                  "X7:1361": [
+                    56,
+                    56
+                  ]
+                },
+                "board": {
+                  "LEWES": 458,
+                  "BERWICK": 0
+                },
+                "boardFrom": {
+                  "LEWES": "all",
+                  "BERWICK": "all"
+                },
+                "crossing": {
+                  "share": 0.978,
+                  "before": "STHRHMJ",
+                  "after": "POLGATE"
+                },
+                "after": {
+                  "X7:1369": 13,
+                  "X7:1371": -46
+                },
+                "from": {
+                  "closures": 0,
+                  "days": 30,
+                  "berths": {
+                    "all": 24
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1377",
+                "berths": {
+                  "X7:T701": [
+                    1864,
+                    127
+                  ],
+                  "X7:T705": [
+                    1715,
+                    178
+                  ],
+                  "X7:T709": [
+                    1552,
+                    216
+                  ],
+                  "X7:T641": [
+                    1549,
+                    123
+                  ],
+                  "X7:T643": [
+                    1426,
+                    94
+                  ],
+                  "X7:0055": [
+                    1339,
+                    456
+                  ],
+                  "X7:0005": [
+                    1335,
+                    155
+                  ],
+                  "X7:T645": [
+                    1331,
+                    133
+                  ],
+                  "X7:0095": [
+                    1225,
+                    98
+                  ],
+                  "X7:0011": [
+                    1200,
+                    373
+                  ],
+                  "X7:0007": [
+                    1176,
+                    122
+                  ],
+                  "X7:0093": [
+                    1138,
+                    151
+                  ],
+                  "X7:0009": [
+                    1049,
+                    177
+                  ],
+                  "X7:0091": [
+                    1015,
+                    86
+                  ],
+                  "X7:0001": [
+                    933,
+                    79
+                  ],
+                  "X7:0003": [
+                    848,
+                    145
+                  ],
+                  "X7:0013": [
+                    777,
+                    84
+                  ],
+                  "X7:0015": [
+                    696,
+                    41
+                  ],
+                  "X7:1351": [
+                    652,
+                    47
+                  ],
+                  "X7:1353": [
+                    601,
+                    78
+                  ],
+                  "X7:1355": [
+                    516,
+                    66
+                  ],
+                  "X7:1357": [
+                    410,
+                    74,
+                    {
+                      "down": 295
+                    }
+                  ],
+                  "X7:1359": [
+                    299,
+                    42,
+                    {
+                      "down": 231
+                    }
+                  ],
+                  "X7:1361": [
+                    252,
+                    56,
+                    {
+                      "down": 204
+                    }
+                  ],
+                  "X7:1365": [
+                    193,
+                    55,
+                    {
+                      "down": 147
+                    }
+                  ],
+                  "X7:1369": [
+                    121,
+                    51,
+                    {
+                      "down": 126
+                    }
+                  ],
+                  "X7:1371": [
+                    69,
+                    69,
+                    {
+                      "down": 79
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 0,
+                  "days": 30,
+                  "berths": {
+                    "all": 27
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "up": {
+        "toClearMs": {
+          "X7:1370": 183000,
+          "X7:1366": 0,
+          "X7:0108": 682000,
+          "X7:0106": 549000,
+          "X7:0104": 480000,
+          "X7:0102": 453000,
+          "X7:1382": 420000,
+          "X7:1378": 397000,
+          "X7:1376": 290000,
+          "X7:1374": 252000,
+          "X7:1428": 1830000,
+          "X7:1426": 1744000,
+          "X7:1422": 1599000,
+          "X7:1418": 1549000,
+          "X7:1416": 1421000,
+          "X7:1414": 1334000,
+          "X7:1385": 1260000,
+          "X7:1387": 1181000,
+          "X7:0101": 1085000,
+          "X7:0103": 1023000,
+          "X7:0105": 987000,
+          "X7:R112": 907000,
+          "X7:0112": 700000,
+          "X7:0110": 719000,
+          "X7:BJAP": 2488000,
+          "X7:1440": 2404000,
+          "X7:1434": 2334000,
+          "X7:1432": 2163000,
+          "X7:1430": 1981000,
+          "X7:R108": 1056000,
+          "X7:0501": 1933000,
+          "X7:R110": 1261000,
+          "X7:1379": 3469000,
+          "X7:1436": 2924000,
+          "X7:1377": 3547000,
+          "X7:1431": 3475000,
+          "X7:1433": 3344000,
+          "X7:1437": 3146000,
+          "X7:1380": 492000,
+          "X7:0502": 2039000
+        },
+        "types": {
+          "stopping": {
+            "close": {
+              "berth": "X7:1370",
+              "offset": 93
+            },
+            "lead": 90,
+            "open": {
+              "berth": "X7:1366",
+              "lag": 21,
+              "toolLag": 29
+            },
+            "trains": 6932,
+            "timings": {
+              "down": {
+                "to": "X7:1370",
+                "berths": {
+                  "X7:1377": [
+                    3375,
+                    167
+                  ],
+                  "X7:1379": [
+                    3274,
+                    77
+                  ],
+                  "X7:1436": [
+                    2700,
+                    492
+                  ],
+                  "X7:BJAP": [
+                    2319,
+                    80
+                  ],
+                  "X7:1440": [
+                    2232,
+                    68
+                  ],
+                  "X7:1434": [
+                    2160,
+                    174
+                  ],
+                  "X7:1432": [
+                    1983,
+                    185
+                  ],
+                  "X7:1430": [
+                    1798,
+                    153
+                  ],
+                  "X7:0501": [
+                    1782,
+                    100
+                  ],
+                  "X7:1428": [
+                    1647,
+                    83
+                  ],
+                  "X7:1426": [
+                    1561,
+                    80
+                  ],
+                  "X7:1422": [
+                    1408,
+                    49
+                  ],
+                  "X7:1418": [
+                    1357,
+                    157
+                  ],
+                  "X7:1416": [
+                    1234,
+                    99
+                  ],
+                  "X7:1414": [
+                    1141,
+                    70
+                  ],
+                  "X7:R110": [
+                    1127,
+                    511
+                  ],
+                  "X7:1385": [
+                    1065,
+                    76
+                  ],
+                  "X7:1387": [
+                    987,
+                    100
+                  ],
+                  "X7:R108": [
+                    920,
+                    439
+                  ],
+                  "X7:0101": [
+                    895,
+                    66
+                  ],
+                  "X7:0103": [
+                    829,
+                    35
+                  ],
+                  "X7:0105": [
+                    792,
+                    42
+                  ],
+                  "X7:R112": [
+                    707,
+                    239
+                  ],
+                  "X7:0110": [
+                    530,
+                    129
+                  ],
+                  "X7:0108": [
+                    494,
+                    137
+                  ],
+                  "X7:0112": [
+                    494,
+                    165
+                  ],
+                  "X7:0106": [
+                    370,
+                    70
+                  ],
+                  "X7:1380": [
+                    304,
+                    51
+                  ],
+                  "X7:0104": [
+                    300,
+                    28
+                  ],
+                  "X7:0102": [
+                    273,
+                    32
+                  ],
+                  "X7:1382": [
+                    241,
+                    21
+                  ],
+                  "X7:1378": [
+                    218,
+                    106
+                  ],
+                  "X7:1376": [
+                    107,
+                    41
+                  ],
+                  "X7:1374": [
+                    66,
+                    66
+                  ]
+                },
+                "board": {
+                  "POLGATE": -183
+                },
+                "boardFrom": {
+                  "POLGATE": "group"
+                },
+                "crossing": {
+                  "share": 0.491,
+                  "before": "WILDJN",
+                  "after": "STHRHMJ"
+                },
+                "after": {},
+                "from": {
+                  "closures": 1689,
+                  "days": 30,
+                  "berths": {
+                    "group, all days": 2,
+                    "group": 31,
+                    "all, all days": 1
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1366",
+                "berths": {
+                  "X7:1377": [
+                    3548,
+                    165
+                  ],
+                  "X7:1379": [
+                    3457,
+                    77
+                  ],
+                  "X7:1436": [
+                    2873,
+                    492
+                  ],
+                  "X7:BJAP": [
+                    2509,
+                    80
+                  ],
+                  "X7:1440": [
+                    2420,
+                    68
+                  ],
+                  "X7:1434": [
+                    2347,
+                    173
+                  ],
+                  "X7:1432": [
+                    2177,
+                    187
+                  ],
+                  "X7:0501": [
+                    2003,
+                    103
+                  ],
+                  "X7:1430": [
+                    1987,
+                    154
+                  ],
+                  "X7:1428": [
+                    1836,
+                    84
+                  ],
+                  "X7:1426": [
+                    1750,
+                    156
+                  ],
+                  "X7:1422": [
+                    1598,
+                    49
+                  ],
+                  "X7:1418": [
+                    1548,
+                    160
+                  ],
+                  "X7:1416": [
+                    1416,
+                    99
+                  ],
+                  "X7:R110": [
+                    1360,
+                    534
+                  ],
+                  "X7:1414": [
+                    1322,
+                    69
+                  ],
+                  "X7:1385": [
+                    1246,
+                    76
+                  ],
+                  "X7:1387": [
+                    1168,
+                    99
+                  ],
+                  "X7:R108": [
+                    1113,
+                    439
+                  ],
+                  "X7:0101": [
+                    1074,
+                    67
+                  ],
+                  "X7:0103": [
+                    1013,
+                    35
+                  ],
+                  "X7:0105": [
+                    978,
+                    42
+                  ],
+                  "X7:R112": [
+                    879,
+                    241
+                  ],
+                  "X7:0110": [
+                    725,
+                    120
+                  ],
+                  "X7:0108": [
+                    686,
+                    144
+                  ],
+                  "X7:0112": [
+                    672,
+                    164
+                  ],
+                  "X7:0106": [
+                    549,
+                    70,
+                    {
+                      "down": 356
+                    }
+                  ],
+                  "X7:1380": [
+                    489,
+                    51
+                  ],
+                  "X7:0104": [
+                    480,
+                    28,
+                    {
+                      "down": 364
+                    }
+                  ],
+                  "X7:0102": [
+                    452,
+                    32,
+                    {
+                      "down": 332
+                    }
+                  ],
+                  "X7:1382": [
+                    419,
+                    21,
+                    {
+                      "down": 310
+                    }
+                  ],
+                  "X7:1378": [
+                    396,
+                    107,
+                    {
+                      "down": 326
+                    }
+                  ],
+                  "X7:1376": [
+                    287,
+                    41,
+                    {
+                      "down": 260
+                    }
+                  ],
+                  "X7:1374": [
+                    250,
+                    66,
+                    {
+                      "down": 208
+                    }
+                  ],
+                  "X7:1370": [
+                    182,
+                    182,
+                    {
+                      "down": 89
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 1608,
+                  "days": 30,
+                  "berths": {
+                    "group": 33,
+                    "group, all days": 1,
+                    "all": 1
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "ecs": {
+            "close": {
+              "berth": "X7:1382",
+              "offset": 79
+            },
+            "lead": 155,
+            "open": {
+              "berth": "X7:1366",
+              "lag": 12,
+              "toolLag": 20
+            },
+            "trains": 230,
+            "down": {
+              "split": {
+                "kind": "rules",
+                "atBerth": "X7:1382",
+                "groups": [
+                  "A",
+                  "B"
+                ],
+                "conds": {
+                  "A": [
+                    {
+                      "bins": [
+                        -395,
+                        -60,
+                        70,
+                        170,
+                        269,
+                        373,
+                        472,
+                        571,
+                        847
+                      ],
+                      "fact": "toBookedDep",
+                      "keys": [
+                        "b3",
+                        "b4",
+                        "b5",
+                        "b6",
+                        "b7",
+                        "b8",
+                        "b9",
+                        "b0",
+                        "b1",
+                        "b2"
+                      ]
+                    }
+                  ],
+                  "B": [
+                    {
+                      "bins": [
+                        -395,
+                        -60,
+                        70,
+                        170,
+                        269,
+                        373,
+                        472,
+                        571,
+                        847
+                      ],
+                      "fact": "toBookedDep",
+                      "keys": [
+                        "none"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "groups": {
+                "A": {
+                  "close": {
+                    "berth": "X7:1378",
+                    "offset": 45
+                  },
+                  "lead": 156,
+                  "trains": 140,
+                  "timings": {
+                    "to": "X7:1378",
+                    "berths": {
+                      "X7:1377": [
+                        3106,
+                        167
+                      ],
+                      "X7:1379": [
+                        3011,
+                        78
+                      ],
+                      "X7:BJAP": [
+                        2864,
+                        84
+                      ],
+                      "X7:1440": [
+                        2795,
+                        73
+                      ],
+                      "X7:1434": [
+                        2726,
+                        183
+                      ],
+                      "X7:1432": [
+                        2552,
+                        195
+                      ],
+                      "X7:1436": [
+                        2513,
+                        487
+                      ],
+                      "X7:1430": [
+                        2359,
+                        163
+                      ],
+                      "X7:1428": [
+                        2204,
+                        91
+                      ],
+                      "X7:1426": [
+                        2111,
+                        67
+                      ],
+                      "X7:1422": [
+                        2044,
+                        46
+                      ],
+                      "X7:1418": [
+                        1998,
+                        159
+                      ],
+                      "X7:1416": [
+                        1794,
+                        116
+                      ],
+                      "X7:1414": [
+                        1678,
+                        70
+                      ],
+                      "X7:1385": [
+                        1608,
+                        76
+                      ],
+                      "X7:1387": [
+                        1554,
+                        95
+                      ],
+                      "X7:0101": [
+                        1451,
+                        69
+                      ],
+                      "X7:0501": [
+                        1384,
+                        482
+                      ],
+                      "X7:0103": [
+                        1379,
+                        37
+                      ],
+                      "X7:0105": [
+                        1377,
+                        45
+                      ],
+                      "X7:R110": [
+                        1022,
+                        837
+                      ],
+                      "X7:R108": [
+                        726,
+                        487
+                      ],
+                      "X7:R112": [
+                        661,
+                        355
+                      ],
+                      "X7:0112": [
+                        290,
+                        135
+                      ],
+                      "X7:0108": [
+                        255,
+                        99
+                      ],
+                      "X7:0110": [
+                        250,
+                        94
+                      ],
+                      "X7:0106": [
+                        153,
+                        69
+                      ],
+                      "X7:0104": [
+                        81,
+                        29
+                      ],
+                      "X7:1380": [
+                        66,
+                        66
+                      ],
+                      "X7:0102": [
+                        51,
+                        33
+                      ],
+                      "X7:1382": [
+                        18,
+                        18
+                      ]
+                    },
+                    "board": {
+                      "POLGATE": -396
+                    },
+                    "boardFrom": {
+                      "POLGATE": "all"
+                    },
+                    "crossing": {
+                      "share": 0.138,
+                      "before": "WILDJN",
+                      "after": "STHRHMJ"
+                    },
+                    "after": {
+                      "X7:1376": 202,
+                      "X7:1374": 171,
+                      "X7:1370": 101
+                    },
+                    "from": {
+                      "closures": 37,
+                      "days": 30,
+                      "berths": {
+                        "all": 2,
+                        "group, all days": 18,
+                        "all, all days": 2,
+                        "type, all days": 2,
+                        "type": 1,
+                        "group": 6
+                      },
+                      "switched": 1
+                    }
+                  }
+                },
+                "B": {
+                  "close": {
+                    "berth": "X7:1370",
+                    "offset": 101
+                  },
+                  "lead": 58,
+                  "trains": 90,
+                  "timings": {
+                    "to": "X7:1370",
+                    "berths": {
+                      "X7:1377": [
+                        3368,
+                        167
+                      ],
+                      "X7:1379": [
+                        3245,
+                        78
+                      ],
+                      "X7:1436": [
+                        2676,
+                        487
+                      ],
+                      "X7:1440": [
+                        2293,
+                        74
+                      ],
+                      "X7:1434": [
+                        2229,
+                        153
+                      ],
+                      "X7:BJAP": [
+                        2206,
+                        80
+                      ],
+                      "X7:1432": [
+                        2081,
+                        136
+                      ],
+                      "X7:1430": [
+                        1893,
+                        80
+                      ],
+                      "X7:1428": [
+                        1740,
+                        80
+                      ],
+                      "X7:1426": [
+                        1609,
+                        74
+                      ],
+                      "X7:1422": [
+                        1496,
+                        47
+                      ],
+                      "X7:1418": [
+                        1444,
+                        141
+                      ],
+                      "X7:0501": [
+                        1346,
+                        351
+                      ],
+                      "X7:1416": [
+                        1344,
+                        92
+                      ],
+                      "X7:1414": [
+                        1225,
+                        75
+                      ],
+                      "X7:1385": [
+                        1146,
+                        79
+                      ],
+                      "X7:1387": [
+                        1067,
+                        90
+                      ],
+                      "X7:0101": [
+                        979,
+                        62
+                      ],
+                      "X7:0103": [
+                        919,
+                        38
+                      ],
+                      "X7:0105": [
+                        887,
+                        77
+                      ],
+                      "X7:R108": [
+                        797,
+                        449
+                      ],
+                      "X7:R112": [
+                        758,
+                        339
+                      ],
+                      "X7:R110": [
+                        730,
+                        305
+                      ],
+                      "X7:0108": [
+                        658,
+                        275
+                      ],
+                      "X7:0110": [
+                        571,
+                        281
+                      ],
+                      "X7:0112": [
+                        472,
+                        157
+                      ],
+                      "X7:1380": [
+                        304,
+                        51
+                      ],
+                      "X7:0106": [
+                        261,
+                        70
+                      ],
+                      "X7:0104": [
+                        192,
+                        28
+                      ],
+                      "X7:0102": [
+                        159,
+                        35
+                      ],
+                      "X7:1382": [
+                        127,
+                        20
+                      ],
+                      "X7:1378": [
+                        105,
+                        25
+                      ],
+                      "X7:1376": [
+                        80,
+                        21
+                      ],
+                      "X7:1374": [
+                        60,
+                        60
+                      ]
+                    },
+                    "board": {
+                      "POLGATE": -183
+                    },
+                    "boardFrom": {
+                      "POLGATE": "all"
+                    },
+                    "crossing": {
+                      "share": 0.138,
+                      "before": "WILDJN",
+                      "after": "STHRHMJ"
+                    },
+                    "after": {},
+                    "from": {
+                      "closures": 15,
+                      "days": 30,
+                      "berths": {
+                        "all": 2,
+                        "all, all days": 2,
+                        "group, all days": 23,
+                        "group": 7
+                      },
+                      "switched": 0
+                    }
+                  }
+                }
+              },
+              "est": {
+                "tau": {
+                  "X7:0110": 287,
+                  "X7:0106": 134,
+                  "X7:0104": 62,
+                  "X7:0102": 33,
+                  "X7:1440": 2280,
+                  "X7:1434": 2213,
+                  "X7:1432": 2071,
+                  "X7:1430": 1935,
+                  "X7:1428": 1855,
+                  "X7:1426": 1696,
+                  "X7:1422": 1591,
+                  "X7:1418": 1493,
+                  "X7:1416": 1429,
+                  "X7:1414": 1365,
+                  "X7:1385": 1127,
+                  "X7:1387": 1184,
+                  "X7:0101": 1104,
+                  "X7:0103": 1039,
+                  "X7:0105": 1027,
+                  "X7:0112": 278,
+                  "X7:R108": 705,
+                  "X7:0108": 262,
+                  "X7:R110": 1063,
+                  "X7:BJAP": 2334,
+                  "X7:0501": 1367,
+                  "X7:R112": 635,
+                  "X7:0502": 1439
+                },
+                "prevT": 33,
+                "reach": {},
+                "toDown": {
+                  "X7:0110": 445,
+                  "X7:0106": 238,
+                  "X7:0104": 163,
+                  "X7:0102": 129,
+                  "X7:1382": 79,
+                  "X7:1378": 56,
+                  "X7:1376": 31,
+                  "X7:1440": 2577,
+                  "X7:1434": 2502,
+                  "X7:1432": 2349,
+                  "X7:1430": 2162,
+                  "X7:1428": 2035,
+                  "X7:1426": 1918,
+                  "X7:1422": 1798,
+                  "X7:1418": 1735,
+                  "X7:1416": 1594,
+                  "X7:1414": 1502,
+                  "X7:1385": 1404,
+                  "X7:1387": 1321,
+                  "X7:0101": 1263,
+                  "X7:0103": 1210,
+                  "X7:0105": 1178,
+                  "X7:0112": 517,
+                  "X7:1374": 160,
+                  "X7:1370": 94,
+                  "X7:R108": 856,
+                  "X7:0108": 429,
+                  "X7:R110": 1155,
+                  "X7:BJAP": 2556,
+                  "X7:0501": 1450,
+                  "X7:R112": 907,
+                  "X7:0502": 1502
+                }
+              }
+            },
+            "timings": {
+              "up": {
+                "to": "X7:1366",
+                "berths": {
+                  "X7:1377": [
+                    3546,
+                    162
+                  ],
+                  "X7:1379": [
+                    3446,
+                    81
+                  ],
+                  "X7:1440": [
+                    2953,
+                    79
+                  ],
+                  "X7:BJAP": [
+                    2911,
+                    83
+                  ],
+                  "X7:1434": [
+                    2874,
+                    164
+                  ],
+                  "X7:1436": [
+                    2873,
+                    492
+                  ],
+                  "X7:1432": [
+                    2691,
+                    186
+                  ],
+                  "X7:1430": [
+                    2482,
+                    156
+                  ],
+                  "X7:1428": [
+                    2319,
+                    89
+                  ],
+                  "X7:1426": [
+                    2225,
+                    68
+                  ],
+                  "X7:1422": [
+                    2159,
+                    47
+                  ],
+                  "X7:1418": [
+                    2108,
+                    154
+                  ],
+                  "X7:1416": [
+                    1959,
+                    109
+                  ],
+                  "X7:1414": [
+                    1842,
+                    70
+                  ],
+                  "X7:1385": [
+                    1776,
+                    76
+                  ],
+                  "X7:1387": [
+                    1703,
+                    91
+                  ],
+                  "X7:0501": [
+                    1653,
+                    558
+                  ],
+                  "X7:0101": [
+                    1608,
+                    75
+                  ],
+                  "X7:0103": [
+                    1533,
+                    36
+                  ],
+                  "X7:0105": [
+                    1499,
+                    44
+                  ],
+                  "X7:R110": [
+                    1374,
+                    905
+                  ],
+                  "X7:R112": [
+                    1110,
+                    393
+                  ],
+                  "X7:R108": [
+                    986,
+                    509
+                  ],
+                  "X7:0112": [
+                    594,
+                    145
+                  ],
+                  "X7:0108": [
+                    510,
+                    115
+                  ],
+                  "X7:1380": [
+                    489,
+                    51
+                  ],
+                  "X7:0110": [
+                    471,
+                    94
+                  ],
+                  "X7:0106": [
+                    369,
+                    69,
+                    {
+                      "down": 329
+                    }
+                  ],
+                  "X7:0104": [
+                    300,
+                    29,
+                    {
+                      "down": 364
+                    }
+                  ],
+                  "X7:0102": [
+                    270,
+                    34,
+                    {
+                      "down": 324
+                    }
+                  ],
+                  "X7:1382": [
+                    236,
+                    19,
+                    {
+                      "down": 302
+                    }
+                  ],
+                  "X7:1378": [
+                    218,
+                    24,
+                    {
+                      "down": 323
+                    }
+                  ],
+                  "X7:1376": [
+                    193,
+                    21,
+                    {
+                      "down": 167
+                    }
+                  ],
+                  "X7:1374": [
+                    172,
+                    61,
+                    {
+                      "down": 157
+                    }
+                  ],
+                  "X7:1370": [
+                    106,
+                    106,
+                    {
+                      "down": 61
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 57,
+                  "days": 30,
+                  "berths": {
+                    "all": 3,
+                    "group": 26,
+                    "group, all days": 5,
+                    "all, all days": 1
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "freight": {
+            "close": {
+              "berth": "X7:1370",
+              "offset": 136
+            },
+            "lead": 53,
+            "open": {
+              "berth": "X7:1366",
+              "lag": 10,
+              "toolLag": 18
+            },
+            "trains": 25,
+            "timings": {
+              "down": {
+                "to": "X7:1370",
+                "berths": {
+                  "X7:1377": [
+                    3368,
+                    167
+                  ],
+                  "X7:1379": [
+                    3245,
+                    78
+                  ],
+                  "X7:1436": [
+                    2676,
+                    487
+                  ],
+                  "X7:BJAP": [
+                    2317,
+                    81
+                  ],
+                  "X7:1440": [
+                    2230,
+                    68
+                  ],
+                  "X7:1434": [
+                    2157,
+                    173
+                  ],
+                  "X7:1432": [
+                    1983,
+                    184
+                  ],
+                  "X7:1430": [
+                    1799,
+                    152
+                  ],
+                  "X7:0501": [
+                    1690,
+                    112
+                  ],
+                  "X7:1428": [
+                    1649,
+                    84
+                  ],
+                  "X7:1426": [
+                    1562,
+                    97
+                  ],
+                  "X7:1422": [
+                    1414,
+                    49
+                  ],
+                  "X7:1418": [
+                    1361,
+                    154
+                  ],
+                  "X7:1416": [
+                    1237,
+                    99
+                  ],
+                  "X7:1414": [
+                    1144,
+                    70
+                  ],
+                  "X7:R110": [
+                    1126,
+                    522
+                  ],
+                  "X7:1385": [
+                    1066,
+                    76
+                  ],
+                  "X7:1387": [
+                    990,
+                    48
+                  ],
+                  "X7:R108": [
+                    902,
+                    427
+                  ],
+                  "X7:0103": [
+                    838,
+                    35
+                  ],
+                  "X7:0105": [
+                    797,
+                    42
+                  ],
+                  "X7:R112": [
+                    709,
+                    243
+                  ],
+                  "X7:0101": [
+                    681,
+                    108
+                  ],
+                  "X7:0110": [
+                    530,
+                    121
+                  ],
+                  "X7:0112": [
+                    491,
+                    163
+                  ],
+                  "X7:0108": [
+                    491,
+                    135
+                  ],
+                  "X7:0106": [
+                    369,
+                    70
+                  ],
+                  "X7:1380": [
+                    314,
+                    76
+                  ],
+                  "X7:0104": [
+                    299,
+                    28
+                  ],
+                  "X7:0102": [
+                    272,
+                    32
+                  ],
+                  "X7:1382": [
+                    240,
+                    21
+                  ],
+                  "X7:1378": [
+                    220,
+                    51
+                  ],
+                  "X7:1376": [
+                    155,
+                    46
+                  ],
+                  "X7:1374": [
+                    105,
+                    105
+                  ]
+                },
+                "board": {
+                  "POLGATE": -183
+                },
+                "boardFrom": {
+                  "POLGATE": "all"
+                },
+                "crossing": {
+                  "share": 0.487,
+                  "before": "WILDJN",
+                  "after": "STHRHMJ"
+                },
+                "after": {},
+                "from": {
+                  "closures": 5,
+                  "days": 30,
+                  "berths": {
+                    "all": 27,
+                    "all, all days": 1,
+                    "group, all days": 6
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1366",
+                "berths": {
+                  "X7:1377": [
+                    3546,
+                    162
+                  ],
+                  "X7:1379": [
+                    3446,
+                    81
+                  ],
+                  "X7:1436": [
+                    2873,
+                    492
+                  ],
+                  "X7:BJAP": [
+                    2504,
+                    81
+                  ],
+                  "X7:1440": [
+                    2415,
+                    68
+                  ],
+                  "X7:1434": [
+                    2345,
+                    172
+                  ],
+                  "X7:1432": [
+                    2170,
+                    185
+                  ],
+                  "X7:1430": [
+                    1984,
+                    153
+                  ],
+                  "X7:0501": [
+                    1878,
+                    112
+                  ],
+                  "X7:1428": [
+                    1831,
+                    84
+                  ],
+                  "X7:1426": [
+                    1747,
+                    110
+                  ],
+                  "X7:1422": [
+                    1594,
+                    49
+                  ],
+                  "X7:1418": [
+                    1546,
+                    156
+                  ],
+                  "X7:1416": [
+                    1416,
+                    100
+                  ],
+                  "X7:R110": [
+                    1325,
+                    538
+                  ],
+                  "X7:1414": [
+                    1319,
+                    70
+                  ],
+                  "X7:1385": [
+                    1244,
+                    76
+                  ],
+                  "X7:1387": [
+                    1167,
+                    98
+                  ],
+                  "X7:R108": [
+                    1100,
+                    416
+                  ],
+                  "X7:0103": [
+                    1015,
+                    35
+                  ],
+                  "X7:0105": [
+                    980,
+                    42
+                  ],
+                  "X7:0101": [
+                    904,
+                    108
+                  ],
+                  "X7:R112": [
+                    880,
+                    243
+                  ],
+                  "X7:0110": [
+                    716,
+                    118
+                  ],
+                  "X7:0108": [
+                    684,
+                    139
+                  ],
+                  "X7:0112": [
+                    670,
+                    161
+                  ],
+                  "X7:0106": [
+                    547,
+                    70,
+                    {
+                      "down": 356
+                    }
+                  ],
+                  "X7:1380": [
+                    533,
+                    76
+                  ],
+                  "X7:0104": [
+                    476,
+                    28,
+                    {
+                      "down": 364
+                    }
+                  ],
+                  "X7:0102": [
+                    449,
+                    32,
+                    {
+                      "down": 324
+                    }
+                  ],
+                  "X7:1378": [
+                    435,
+                    55,
+                    {
+                      "down": 323
+                    }
+                  ],
+                  "X7:1382": [
+                    416,
+                    21,
+                    {
+                      "down": 302
+                    }
+                  ],
+                  "X7:1376": [
+                    375,
+                    47,
+                    {
+                      "down": 237
+                    }
+                  ],
+                  "X7:1374": [
+                    315,
+                    105,
+                    {
+                      "down": 208
+                    }
+                  ],
+                  "X7:1370": [
+                    194,
+                    194,
+                    {
+                      "down": 68
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 4,
+                  "days": 30,
+                  "berths": {
+                    "all": 28,
+                    "all, all days": 1,
+                    "group, all days": 6
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "test": {
+            "close": {
+              "berth": "X7:1376",
+              "offset": 30
+            },
+            "lead": 305,
+            "open": {
+              "berth": "X7:1366",
+              "lag": 4,
+              "toolLag": 12
+            },
+            "trains": 69,
+            "timings": {
+              "down": {
+                "to": "X7:1376",
+                "berths": {
+                  "X7:1377": [
+                    3234,
+                    167
+                  ],
+                  "X7:1379": [
+                    3123,
+                    78
+                  ],
+                  "X7:1436": [
+                    2550,
+                    487
+                  ],
+                  "X7:BJAP": [
+                    2020,
+                    86
+                  ],
+                  "X7:1440": [
+                    1946,
+                    113
+                  ],
+                  "X7:1434": [
+                    1833,
+                    109
+                  ],
+                  "X7:1432": [
+                    1725,
+                    106
+                  ],
+                  "X7:1430": [
+                    1602,
+                    94
+                  ],
+                  "X7:0501": [
+                    1570,
+                    112
+                  ],
+                  "X7:1428": [
+                    1512,
+                    105
+                  ],
+                  "X7:1426": [
+                    1414,
+                    108
+                  ],
+                  "X7:1422": [
+                    1308,
+                    77
+                  ],
+                  "X7:1418": [
+                    1236,
+                    106
+                  ],
+                  "X7:1416": [
+                    1135,
+                    103
+                  ],
+                  "X7:1414": [
+                    1032,
+                    94
+                  ],
+                  "X7:1385": [
+                    928,
+                    78
+                  ],
+                  "X7:1387": [
+                    847,
+                    28
+                  ],
+                  "X7:0101": [
+                    809,
+                    62
+                  ],
+                  "X7:0103": [
+                    764,
+                    48
+                  ],
+                  "X7:0105": [
+                    711,
+                    142
+                  ],
+                  "X7:R110": [
+                    679,
+                    415
+                  ],
+                  "X7:R112": [
+                    643,
+                    389
+                  ],
+                  "X7:R108": [
+                    492,
+                    189
+                  ],
+                  "X7:0112": [
+                    291,
+                    38
+                  ],
+                  "X7:0108": [
+                    275,
+                    36
+                  ],
+                  "X7:0110": [
+                    270,
+                    66
+                  ],
+                  "X7:0106": [
+                    237,
+                    72
+                  ],
+                  "X7:0104": [
+                    153,
+                    32
+                  ],
+                  "X7:1380": [
+                    132,
+                    51
+                  ],
+                  "X7:0102": [
+                    117,
+                    47
+                  ],
+                  "X7:1382": [
+                    70,
+                    30
+                  ],
+                  "X7:1378": [
+                    42,
+                    42
+                  ]
+                },
+                "board": {
+                  "POLGATE": -288
+                },
+                "boardFrom": {
+                  "POLGATE": "all"
+                },
+                "crossing": {
+                  "share": 0.328,
+                  "before": "WILDJN",
+                  "after": "STHRHMJ"
+                },
+                "after": {
+                  "X7:1374": 255,
+                  "X7:1370": 72
+                },
+                "from": {
+                  "closures": 46,
+                  "days": 30,
+                  "berths": {
+                    "all": 3,
+                    "all, all days": 2,
+                    "group": 25,
+                    "group, all days": 2
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1366",
+                "berths": {
+                  "X7:1377": [
+                    3546,
+                    162
+                  ],
+                  "X7:1379": [
+                    3446,
+                    81
+                  ],
+                  "X7:1436": [
+                    2873,
+                    492
+                  ],
+                  "X7:BJAP": [
+                    2304,
+                    89
+                  ],
+                  "X7:1440": [
+                    2225,
+                    116
+                  ],
+                  "X7:1434": [
+                    2095,
+                    109
+                  ],
+                  "X7:1432": [
+                    1978,
+                    107
+                  ],
+                  "X7:0501": [
+                    1878,
+                    112
+                  ],
+                  "X7:1430": [
+                    1877,
+                    95
+                  ],
+                  "X7:1428": [
+                    1782,
+                    105
+                  ],
+                  "X7:1426": [
+                    1663,
+                    109
+                  ],
+                  "X7:1422": [
+                    1554,
+                    78
+                  ],
+                  "X7:1418": [
+                    1478,
+                    108
+                  ],
+                  "X7:1416": [
+                    1371,
+                    106
+                  ],
+                  "X7:1414": [
+                    1257,
+                    93
+                  ],
+                  "X7:1385": [
+                    1186,
+                    79
+                  ],
+                  "X7:1387": [
+                    1082,
+                    28
+                  ],
+                  "X7:0101": [
+                    1051,
+                    61
+                  ],
+                  "X7:0103": [
+                    1037,
+                    47
+                  ],
+                  "X7:0105": [
+                    994,
+                    124
+                  ],
+                  "X7:R112": [
+                    899,
+                    357
+                  ],
+                  "X7:R110": [
+                    826,
+                    365
+                  ],
+                  "X7:R108": [
+                    820,
+                    193
+                  ],
+                  "X7:0108": [
+                    604,
+                    36
+                  ],
+                  "X7:0112": [
+                    554,
+                    38
+                  ],
+                  "X7:0110": [
+                    528,
+                    50
+                  ],
+                  "X7:0106": [
+                    505,
+                    73,
+                    {
+                      "down": 356
+                    }
+                  ],
+                  "X7:1380": [
+                    489,
+                    51
+                  ],
+                  "X7:0104": [
+                    432,
+                    32,
+                    {
+                      "down": 364
+                    }
+                  ],
+                  "X7:0102": [
+                    406,
+                    45,
+                    {
+                      "down": 324
+                    }
+                  ],
+                  "X7:1382": [
+                    362,
+                    29,
+                    {
+                      "down": 302
+                    }
+                  ],
+                  "X7:1378": [
+                    337,
+                    41,
+                    {
+                      "down": 323
+                    }
+                  ],
+                  "X7:1376": [
+                    300,
+                    39,
+                    {
+                      "down": 234
+                    }
+                  ],
+                  "X7:1374": [
+                    265,
+                    125,
+                    {
+                      "down": 198
+                    }
+                  ],
+                  "X7:1370": [
+                    126,
+                    126,
+                    {
+                      "down": 79
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 54,
+                  "days": 30,
+                  "berths": {
+                    "all": 4,
+                    "all, all days": 1,
+                    "group": 29,
+                    "group, all days": 1
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "none": {
+            "close": {
+              "berth": "X7:1370",
+              "offset": 104
+            },
+            "lead": 98,
+            "open": {
+              "berth": "X7:1366",
+              "lag": 22,
+              "toolLag": 30
+            },
+            "trains": 194,
+            "timings": {
+              "down": {
+                "to": "X7:1370",
+                "berths": {
+                  "X7:1377": [
+                    3368,
+                    167
+                  ],
+                  "X7:1379": [
+                    2848,
+                    170
+                  ],
+                  "X7:1436": [
+                    2676,
+                    487
+                  ],
+                  "X7:BJAP": [
+                    2368,
+                    78
+                  ],
+                  "X7:1440": [
+                    2291,
+                    68
+                  ],
+                  "X7:1434": [
+                    2217,
+                    180
+                  ],
+                  "X7:1432": [
+                    2040,
+                    185
+                  ],
+                  "X7:1430": [
+                    1845,
+                    154
+                  ],
+                  "X7:1428": [
+                    1692,
+                    82
+                  ],
+                  "X7:0501": [
+                    1690,
+                    112
+                  ],
+                  "X7:R110": [
+                    1638,
+                    999
+                  ],
+                  "X7:1426": [
+                    1613,
+                    165
+                  ],
+                  "X7:1422": [
+                    1487,
+                    48
+                  ],
+                  "X7:1418": [
+                    1439,
+                    163
+                  ],
+                  "X7:1416": [
+                    1260,
+                    98
+                  ],
+                  "X7:1414": [
+                    1166,
+                    70
+                  ],
+                  "X7:1385": [
+                    1106,
+                    80
+                  ],
+                  "X7:1387": [
+                    1033,
+                    95
+                  ],
+                  "X7:0101": [
+                    954,
+                    65
+                  ],
+                  "X7:0103": [
+                    889,
+                    35
+                  ],
+                  "X7:R108": [
+                    867,
+                    303
+                  ],
+                  "X7:0105": [
+                    858,
+                    43
+                  ],
+                  "X7:R112": [
+                    747,
+                    253
+                  ],
+                  "X7:0110": [
+                    724,
+                    211
+                  ],
+                  "X7:0108": [
+                    566,
+                    159
+                  ],
+                  "X7:0112": [
+                    539,
+                    233
+                  ],
+                  "X7:0106": [
+                    479,
+                    69
+                  ],
+                  "X7:0104": [
+                    414,
+                    28
+                  ],
+                  "X7:0102": [
+                    390,
+                    32
+                  ],
+                  "X7:1382": [
+                    355,
+                    22
+                  ],
+                  "X7:1378": [
+                    320,
+                    112
+                  ],
+                  "X7:1380": [
+                    304,
+                    51
+                  ],
+                  "X7:1376": [
+                    145,
+                    45
+                  ],
+                  "X7:1374": [
+                    84,
+                    84
+                  ]
+                },
+                "board": {
+                  "POLGATE": -183
+                },
+                "boardFrom": {
+                  "POLGATE": "all"
+                },
+                "crossing": {
+                  "share": 0.487,
+                  "before": "WILDJN",
+                  "after": "STHRHMJ"
+                },
+                "after": {},
+                "from": {
+                  "closures": 2,
+                  "days": 30,
+                  "berths": {
+                    "all": 2,
+                    "group, all days": 30,
+                    "all, all days": 2
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1366",
+                "berths": {
+                  "X7:1377": [
+                    3546,
+                    162
+                  ],
+                  "X7:1379": [
+                    3446,
+                    81
+                  ],
+                  "X7:1436": [
+                    2873,
+                    492
+                  ],
+                  "X7:BJAP": [
+                    2596,
+                    79
+                  ],
+                  "X7:1440": [
+                    2487,
+                    68
+                  ],
+                  "X7:1434": [
+                    2415,
+                    178
+                  ],
+                  "X7:1432": [
+                    2230,
+                    186
+                  ],
+                  "X7:1430": [
+                    2036,
+                    155
+                  ],
+                  "X7:1428": [
+                    1880,
+                    82
+                  ],
+                  "X7:0501": [
+                    1878,
+                    112
+                  ],
+                  "X7:R110": [
+                    1872,
+                    943
+                  ],
+                  "X7:1426": [
+                    1797,
+                    169
+                  ],
+                  "X7:1422": [
+                    1668,
+                    49
+                  ],
+                  "X7:1418": [
+                    1609,
+                    163
+                  ],
+                  "X7:1416": [
+                    1447,
+                    99
+                  ],
+                  "X7:1414": [
+                    1345,
+                    70
+                  ],
+                  "X7:1385": [
+                    1291,
+                    78
+                  ],
+                  "X7:1387": [
+                    1215,
+                    95
+                  ],
+                  "X7:0101": [
+                    1122,
+                    65
+                  ],
+                  "X7:R108": [
+                    1056,
+                    303
+                  ],
+                  "X7:0103": [
+                    1055,
+                    36
+                  ],
+                  "X7:0105": [
+                    1023,
+                    43
+                  ],
+                  "X7:0110": [
+                    998,
+                    204
+                  ],
+                  "X7:R112": [
+                    917,
+                    248
+                  ],
+                  "X7:0108": [
+                    759,
+                    161
+                  ],
+                  "X7:0112": [
+                    710,
+                    230
+                  ],
+                  "X7:0106": [
+                    654,
+                    70,
+                    {
+                      "down": 356
+                    }
+                  ],
+                  "X7:0104": [
+                    575,
+                    28,
+                    {
+                      "down": 364
+                    }
+                  ],
+                  "X7:0102": [
+                    546,
+                    32,
+                    {
+                      "down": 324
+                    }
+                  ],
+                  "X7:1382": [
+                    508,
+                    22,
+                    {
+                      "down": 302
+                    }
+                  ],
+                  "X7:1380": [
+                    489,
+                    51
+                  ],
+                  "X7:1378": [
+                    476,
+                    112,
+                    {
+                      "down": 323
+                    }
+                  ],
+                  "X7:1376": [
+                    347,
+                    44,
+                    {
+                      "down": 237
+                    }
+                  ],
+                  "X7:1374": [
+                    304,
+                    81,
+                    {
+                      "down": 208
+                    }
+                  ],
+                  "X7:1370": [
+                    217,
+                    217,
+                    {
+                      "down": 95
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 2,
+                  "days": 30,
+                  "berths": {
+                    "all": 4,
+                    "all, all days": 1,
+                    "group, all days": 30
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "passing": {
+            "close": {
+              "berth": "X7:1370",
+              "offset": 93
+            },
+            "lead": 90,
+            "open": {
+              "berth": "X7:1366",
+              "lag": 21,
+              "toolLag": 29
+            },
+            "trains": 0,
+            "timings": {
+              "down": {
+                "to": "X7:1370",
+                "berths": {
+                  "X7:1377": [
+                    3368,
+                    167
+                  ],
+                  "X7:1379": [
+                    3245,
+                    78
+                  ],
+                  "X7:1436": [
+                    2676,
+                    487
+                  ],
+                  "X7:BJAP": [
+                    2317,
+                    81
+                  ],
+                  "X7:1440": [
+                    2230,
+                    68
+                  ],
+                  "X7:1434": [
+                    2157,
+                    173
+                  ],
+                  "X7:1432": [
+                    1983,
+                    184
+                  ],
+                  "X7:1430": [
+                    1799,
+                    152
+                  ],
+                  "X7:0501": [
+                    1690,
+                    112
+                  ],
+                  "X7:1428": [
+                    1649,
+                    84
+                  ],
+                  "X7:1426": [
+                    1562,
+                    97
+                  ],
+                  "X7:1422": [
+                    1414,
+                    49
+                  ],
+                  "X7:1418": [
+                    1361,
+                    154
+                  ],
+                  "X7:1416": [
+                    1237,
+                    99
+                  ],
+                  "X7:1414": [
+                    1144,
+                    70
+                  ],
+                  "X7:R110": [
+                    1126,
+                    522
+                  ],
+                  "X7:1385": [
+                    1066,
+                    76
+                  ],
+                  "X7:1387": [
+                    988,
+                    99
+                  ],
+                  "X7:R108": [
+                    902,
+                    427
+                  ],
+                  "X7:0101": [
+                    897,
+                    66
+                  ],
+                  "X7:0103": [
+                    838,
+                    35
+                  ],
+                  "X7:0105": [
+                    797,
+                    42
+                  ],
+                  "X7:R112": [
+                    709,
+                    243
+                  ],
+                  "X7:0110": [
+                    530,
+                    121
+                  ],
+                  "X7:0112": [
+                    491,
+                    163
+                  ],
+                  "X7:0108": [
+                    491,
+                    135
+                  ],
+                  "X7:0106": [
+                    369,
+                    70
+                  ],
+                  "X7:1380": [
+                    304,
+                    51
+                  ],
+                  "X7:0104": [
+                    299,
+                    28
+                  ],
+                  "X7:0102": [
+                    272,
+                    32
+                  ],
+                  "X7:1382": [
+                    240,
+                    21
+                  ],
+                  "X7:1378": [
+                    217,
+                    105
+                  ],
+                  "X7:1376": [
+                    107,
+                    41
+                  ],
+                  "X7:1374": [
+                    66,
+                    66
+                  ]
+                },
+                "board": {
+                  "POLGATE": -183
+                },
+                "boardFrom": {
+                  "POLGATE": "all"
+                },
+                "crossing": {
+                  "share": 0.487,
+                  "before": "WILDJN",
+                  "after": "STHRHMJ"
+                },
+                "after": {},
+                "from": {
+                  "closures": 0,
+                  "days": 30,
+                  "berths": {
+                    "all": 32,
+                    "all, all days": 2
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1366",
+                "berths": {
+                  "X7:1377": [
+                    3546,
+                    162
+                  ],
+                  "X7:1379": [
+                    3446,
+                    81
+                  ],
+                  "X7:1436": [
+                    2873,
+                    492
+                  ],
+                  "X7:BJAP": [
+                    2504,
+                    81
+                  ],
+                  "X7:1440": [
+                    2415,
+                    68
+                  ],
+                  "X7:1434": [
+                    2345,
+                    172
+                  ],
+                  "X7:1432": [
+                    2170,
+                    185
+                  ],
+                  "X7:1430": [
+                    1984,
+                    153
+                  ],
+                  "X7:0501": [
+                    1878,
+                    112
+                  ],
+                  "X7:1428": [
+                    1831,
+                    84
+                  ],
+                  "X7:1426": [
+                    1747,
+                    110
+                  ],
+                  "X7:1422": [
+                    1594,
+                    49
+                  ],
+                  "X7:1418": [
+                    1546,
+                    156
+                  ],
+                  "X7:1416": [
+                    1416,
+                    100
+                  ],
+                  "X7:R110": [
+                    1325,
+                    538
+                  ],
+                  "X7:1414": [
+                    1319,
+                    70
+                  ],
+                  "X7:1385": [
+                    1244,
+                    76
+                  ],
+                  "X7:1387": [
+                    1167,
+                    98
+                  ],
+                  "X7:R108": [
+                    1100,
+                    416
+                  ],
+                  "X7:0101": [
+                    1075,
+                    66
+                  ],
+                  "X7:0103": [
+                    1015,
+                    35
+                  ],
+                  "X7:0105": [
+                    980,
+                    42
+                  ],
+                  "X7:R112": [
+                    880,
+                    243
+                  ],
+                  "X7:0110": [
+                    716,
+                    118
+                  ],
+                  "X7:0108": [
+                    684,
+                    139
+                  ],
+                  "X7:0112": [
+                    670,
+                    161
+                  ],
+                  "X7:0106": [
+                    547,
+                    70,
+                    {
+                      "down": 356
+                    }
+                  ],
+                  "X7:1380": [
+                    489,
+                    51
+                  ],
+                  "X7:0104": [
+                    476,
+                    28,
+                    {
+                      "down": 364
+                    }
+                  ],
+                  "X7:0102": [
+                    449,
+                    32,
+                    {
+                      "down": 324
+                    }
+                  ],
+                  "X7:1382": [
+                    416,
+                    21,
+                    {
+                      "down": 302
+                    }
+                  ],
+                  "X7:1378": [
+                    394,
+                    105,
+                    {
+                      "down": 323
+                    }
+                  ],
+                  "X7:1376": [
+                    287,
+                    41,
+                    {
+                      "down": 237
+                    }
+                  ],
+                  "X7:1374": [
+                    249,
+                    66,
+                    {
+                      "down": 208
+                    }
+                  ],
+                  "X7:1370": [
+                    181,
+                    181,
+                    {
+                      "down": 88
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 0,
+                  "days": 30,
+                  "berths": {
+                    "all": 34,
+                    "all, all days": 1
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

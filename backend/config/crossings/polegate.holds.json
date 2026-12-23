@@ -1,0 +1,18 @@
+{
+  "_comment": "Which trains share a closure, and what the barrier's own record adds. Set with crossing-improve on 30 Jun-19 Nov 2026, chosen on 20 Nov-2 Dec. Read by tools/write-definition.js.",
+  "_provenance": "Rich agreed 23 Dec 2026 (13:37 UTC), one proposal: Polegate 74% right in all seven barrier-down windows against Yapton live's 30% on the same 13 days, 71% against 63% for barrier-up, none missed. He accepted launch check 3 as not met (still down over 10 s: 8.1% in the last minute against 4.0%, 17.9% in the minute before against 13.3%) and barrier-down aimed at the real time, not the middle of his limits. Values: tools/closure-sharing.js (sharing), the real barrier's own gaps (afterBarrierUp), and the trains it came down for unseen (countUnseen), build days only.",
+  "mergeOppositeMaxGapSecs": 16,
+  "sameDirectionShare": "never",
+  "holdForNextSecs": {
+    "beforeUp": 13,
+    "overdue": 36
+  },
+  "afterBarrierUp": {
+    "waitSecs": 54,
+    "shortestSecs": 97
+  },
+  "countUnseen": {
+    "up": 430,
+    "down": 685
+  }
+}

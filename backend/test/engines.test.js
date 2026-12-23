@@ -97,8 +97,8 @@ console.log('\nAreas the listener hears\n');
   check('Portslade without the shadow: LA only, as before', crossingTdAreas(crossings).join(), 'LA');
   const pShipped = { portslade: shipped.portslade };
   check('Portslade as shipped (berth-first): LA and TB', crossingTdAreas(pShipped, defs.loadRoutesFor(pShipped)).join(), 'LA,TB');
-  check('every crossing as shipped (Portslade + Yapton): each one\'s areas and its routes\' areas, once each',
-    crossingTdAreas(shipped, defs.loadRoutesFor(shipped)).join(), 'LA,TB,BM,B3,HT,ZH');
+  check('every crossing as shipped (Polegate, Portslade, Yapton): each one\'s areas and its routes\' areas, once each',
+    crossingTdAreas(shipped, defs.loadRoutesFor(shipped)).join(), 'X7,TB,LA,BM,B3,HT,ZH');
   check('with berth-first routes: LA then the routes\' other areas',
     crossingTdAreas(crossings, { portslade: { areas: ['TB', 'LA'] } }).join(), 'LA,TB');
 }
