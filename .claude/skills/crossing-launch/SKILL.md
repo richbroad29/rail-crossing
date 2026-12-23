@@ -221,6 +221,10 @@ whenever a group, trigger or lag changes. Where that file says stop, stop and ta
    fallbacks the engine reads for a train with no group yet (from the per-type settings), the berth lists from
    the routes, the real barrier with its holds. It refuses a missing input with every reason. `--compare <file>` lists
    what changed from an earlier definition.
+   Then `node tools/check-timetable.js config/crossings/<id>.json <ttDir>/cif-<a weekday, a Saturday, a Sunday>.json.gz`: **0 booked
+   trains thrown away**. A train that passes twice in one timetable entry (rail-cleaning trains) is read only between exactly
+   the seed's `schedule.between`; at other points it is listed only as it crosses (Wallsend, 23 Dec 2026: four closures a day).
+   Put the points the check names in the seed, one pair, or `{ <direction>: [from, to] }` with a `fraction` each.
 2. `node tools/check-groups.js config/crossings/<id>.json config/crossings/<id>.routes.json <id>.json <id>.ctx.json`:
    the app's group reader gives every recorded closure the group it was fitted in (Yapton: 99.81%). Differences are listed
    with the facts that read differently.
