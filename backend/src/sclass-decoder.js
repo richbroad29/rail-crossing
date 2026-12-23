@@ -198,7 +198,7 @@ class SClassDecoder {
     if (!def) return null;
     const val = def.addr === updatedAddr ? freshVal : (a.state.has(def.addr) ? a.state.get(def.addr) : null);
     if (val == null) return null;
-    return (val & (1 << def.bit)) ? true : false;
+    return ((val & (1 << def.bit)) !== 0) !== def.inverted;
   }
 
   // Snapshot of a crossing's current bit state — for diagnostics/tests.

@@ -133,6 +133,10 @@ console.log('\ninverted bit\n');
   const ph = day.flatMap((v, i) => d.apply('X7', 'SF', '4F', v, { ts: i }).map(e => `${e.phase} ${e.transition} @${e.ts}`));
   check('one closure, the flicker unseen', ph, ['LOWER_START 1->0 @5', 'CLOSED 0->1 @6', 'RAISE_START 1->0 @9', 'OPEN 0->1 @11']);
   check('snapshot: raised while the bit is off', d.snapshot('X7', 'NHT'), { raised: true, lowered: false });
+  // the event's own raised/lowered are what the live barrier reads (until 23 Dec 2026 they ignored `inverted`: never DOWN)
+  d.apply('X7', 'SF', '4F', '44', { ts: 99 });
+  check('each event carries the state after it, not the raw bit', ['5C', '5D', 'DC', 'C4'].flatMap(v => d.apply('X7', 'SF', '4F', v, { ts: 100 })).map(e => [e.phase, e.raised, e.lowered]),
+    [['LOWER_START', false, false], ['CLOSED', false, true], ['RAISE_START', false, false], ['OPEN', true, false]]);
 }
 
 // ---- real config file constructs and contains YN ----
