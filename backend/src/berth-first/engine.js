@@ -378,6 +378,7 @@ class BerthFirstEngine {
     if (B.state === 'down') {
       if (!this.real) this.real = { start: B.since, ids: new Set(), end: null, trains: [], holdingOpen: false };
       const mine = this._absorb(this.real, all, now);
+      if (this.stillToCome) this.real.start = this.stillToCome.downFrom(this.real.start, this.real.end, now);
       rest = all.filter(p => !mine.includes(p));
       out.push(this._realPeriod(this.real, now));
     }

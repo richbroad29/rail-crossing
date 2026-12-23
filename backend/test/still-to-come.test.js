@@ -8,6 +8,8 @@
 //   E. The shortest closure: before the trigger only, not past the next closure; barrier-down untouched.
 //   F. Uneven made-up days: what must always hold. Which closure the barrier is down for never depends on the rules.
 //   H. The signal not trusted (a barrier message lost, then a train crosses): no new times, but no closure to come opens before it closes.
+//   I. Between two updates the page moves some times on with the clock itself, and the barrier can drop on any second: still never
+//      a closure opening before it closes.
 //   G. Off without the numbers; bad numbers refused; Portslade has none; the settings tools carry them.
 // usage: node test/still-to-come.test.js
 const fs = require('fs'), path = require('path');
@@ -20,6 +22,9 @@ const { BerthFirstEngine } = quiet(() => require('../src/berth-first/engine'));
 const { liveBarrierProblems } = require('../src/crossing-definitions');
 const cfg = f => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'crossings', f), 'utf8'));
 const DEF = cfg('yapton.json'), ROUTES = cfg('yapton.routes.json'), clone = o => JSON.parse(JSON.stringify(o));
+
+// mulberry32. (The usual 1103515245 generator loses its low bits in JavaScript's numbers and repeats itself after ~14,000 draws.)
+const random = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 let pass = 0, fail = 0;
 function check(label, actual, expected) {
@@ -178,7 +183,7 @@ console.log('E. The shortest closure');
 console.log('F. Made-up days');
 {
   // uneven closures, trains in and out, the barrier moving when it likes; the same day with and without the numbers
-  let seed = 7; const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const r = random(7), rnd = n => Math.floor(r() * n);
   let late = 0, order = 0, estim = 0, realDiff = 0, early = 0, moved = 0, looks = 0, given = 0;
   for (let day = 0; day < 40; day++) {
     const mk = () => { let t = at('10:00:00') + rnd(60) * 1000; const l = [];
@@ -221,6 +226,40 @@ console.log('H. The signal not trusted');
   check('not past the next closure, also one beyond those the page asks for', (() => { NOW = at('10:00:00'); const e = lost([P('10:10:00', '10:10:50', [T('1N38', 7)], F), P('10:11:05', '10:13:05', [T('2C40', 9, 'down')], F)]); NOW = at('10:00:00'); return rows(e.getApiState(1)); })(), [['10:10:00', '10:11:05']]);
   check('the estimates\' own closures are never changed', (() => { const e = lost(R), raw = JSON.stringify(e.timing.closurePeriods); page(e, '10:00:00'); return JSON.stringify(e.timing.closurePeriods) === raw; })(), true);
   check('without the numbers: as before', rows(page(lost(R, off), '10:00:00')), [['10:10:00', '10:09:50'], ['10:14:00', '10:16:30']]);
+}
+
+console.log('I. Between two updates, and as the barrier drops');
+{
+  const F = { closeConfirmed: false }, M = { ...F, closeMin: true };
+  // the page `age` seconds after an update (shared/predict.js slideMinimums): a time marked as moving on has moved with the clock
+  const after = (p, age) => [RealDate.parse(p.predictedStart) + (p.closeMin ? age * 1000 : 0), RealDate.parse(p.end) + (p.openMin ? age * 1000 : 0)];
+  const row = (list, age, i = 0) => { const e = engine(list); trustedUp(e); return after(served(e, '10:00:00')[i], age).map(hms); };
+  check('its barrier-down moves on, the next closure\'s doesn\'t, 12 s apart: 25 s later it still opens after it closes', row([P('10:10:00', '10:09:50', [T('1N38', 7)], M), P('10:10:12', '10:13:00', [T('2C40', 9, 'down')], F)], 25), ['10:10:25', '10:10:37']);
+  check('the same where the estimate already ends past the next closure\'s barrier-down', row([P('10:10:00', '10:10:20', [T('1N38', 7)], M), P('10:10:12', '10:13:00', [T('2C40', 9, 'down')], F)], 25), ['10:10:25', '10:10:45']);
+  check('85 s or more, and one whose barrier-down stands still: not marked', [[P('10:10:00', '10:12:00', [T('1N38', 7)], M)], [P('10:10:00', '10:10:50', [T('1N38', 7)], F)]].map(l => { const e = engine(l); trustedUp(e); return !!served(e, '10:00:00')[0].openMin; }), [false, false]);
+  const drop = (list, s, looks = []) => { const e = engine(list); trustedUp(e); for (const l of looks) served(e, l); feed(e, MID, s); return served(e, s).filter(p => p.barrier === 'down').map(p => [hms(p.predictedStart), hms(p.end)])[0]; };
+  check('drops with 7 s of a new time left that lies past the estimate\'s own barrier-up: DOWN at once', drop([P('10:00:00', '10:00:20', [T('1N38', 7)], F)], '10:00:18', ['09:59:50', '10:00:00']), ['10:00:18', '10:00:20']);
+  check('drops with 8 s left of an estimate that opens before it closes: DOWN at once', drop([P('10:00:10', '10:00:05', [T('1N38', 7)], F)], '10:00:02'), ['10:00:02', '10:00:05']);
+  check('any other countdown under 10 s still finishes first', drop([P('10:00:10', '10:02:30', [T('1N38', 7)], F)], '10:00:02'), ['10:00:10', '10:02:30']);
+
+  // uneven lists of closures to come (not held), up to 30 s between updates, looked at every second; then the barrier drops
+  const r = random(23), ri = (a, b) => Math.floor(a + r() * (b - a + 1)), T0 = at('10:00:00');
+  let bad = 0, badDrop = 0, capped = 0, fin = 0, fixedNext = 0;
+  const e = engine([]); trustedUp(e);
+  for (let n = 0; n < 20000; n++) {
+    let s = T0 + ri(-40, 200) * 1000; const l = [];
+    for (let k = ri(1, 4); k--;) { const struck = r() < 0.3, moves = !struck && r() < 0.4; l.push({ ...P('10:00:00', '10:00:00', [T(`1N${10 + k}`, n * 4 + k)], { closeConfirmed: struck, ...(moves ? { closeMin: true } : {}), ...(r() < 0.2 ? { openMin: true } : {}) }), start: iso(s), predictedStart: iso(s), end: iso(s + ri(-60, 200) * 1000) }); s += r() < 0.25 ? 0 : ri(1, 200) * 1000; }
+    NOW = T0; e.barrier.state = 'up'; e.real = null; e.timing.closurePeriods = l;
+    const v = e._served(NOW), gap = ri(1, 30);
+    v.forEach((p, i) => { if (p.closeMin && v[i + 1] && !v[i + 1].closeMin && RealDate.parse(v[i + 1].predictedStart) - RealDate.parse(p.predictedStart) < 30e3) fixedNext++;
+      for (let a = 0; a <= gap; a++) { const [c, o] = after(p, a); if (o <= c) { bad++; break; } } });
+    NOW = T0 + ri(0, 30) * 1000; for (let t = T0; t < NOW; t += 1000) e._served(t);
+    const before = e._countdowns(NOW); e.barrier.state = 'down'; e._barrierDown(NOW, before); if (e.real.start > NOW) fin++;
+    for (let a = 0; a < 15; a++) { const p = e._served(NOW + a * 1000).find(q => q.barrier === 'down'); if (p && !p.openUnknown && RealDate.parse(p.end) <= RealDate.parse(p.predictedStart)) { badDrop++; break; } }
+  }
+  check(`the lists do hold the hard cases (${fixedNext} moving up to a fixed one, ${fin} countdowns finishing)`, [fixedNext > 500, fin > 500], [true, true]);
+  check('20,000 made-up lists, up to 30 s between updates: never opens before it closes', bad, 0);
+  check('...nor when the barrier drops on any second', badDrop, 0);
 }
 
 console.log('G. The numbers');

@@ -79,17 +79,24 @@ class StillToCome {
   _lengthen(p, later, off = false) {
     if ((p.barrier !== 'awaiting' && !off) || p.closePending || p.holdingOpen) return p;
     const s = closeOf(p), e = Date.parse(p.end);
-    if (e - s >= this.shortestMs || (p.closeConfirmed && e > s)) return p;
+    if (e - s >= this.shortestMs) return p;
+    // A barrier-down that moves on with the clock takes its barrier-up with it: the page moves it on itself until the next
+    // update (up to 25 s, Yapton), so a barrier-up that stood still, at the next closure's barrier-down, was passed by it.
+    const withClose = x => (p.closeMin && !x.openMin ? { ...x, openMin: true } : x);
+    if (p.closeConfirmed && e > s) return withClose(p);
     // up to the next closure's barrier-down, if that comes first
     let to = s + this.shortestMs, cap = null;
     for (const q of later) { const c = closeOf(q); if (c > s && c < to) { to = c; cap = q; } }
-    if (to <= e) return p;
+    if (to <= e) return withClose(p);
     const q = { ...p, end: iso(to), durationMins: Math.round((to - s) / 60000) };
-    // a barrier-down that moves on with the clock takes its barrier-up with it
     delete q.openMin;
-    if (cap ? cap.closeMin : p.closeMin) q.openMin = true;
-    return q;
+    if (cap && cap.closeMin) q.openMin = true;
+    return withClose(q);
   }
+
+  // The real closure's start as the barrier comes down (engine.js rule 2 lets a countdown with a few seconds left finish).
+  // `end`: its barrier-up by the estimates. The time shown can lie past that; the barrier is down, so then it is down now.
+  downFrom(start, end, now) { return start > now && end != null && end <= start ? now : start; }
 
   _again(p, now, up) {
     if (p.barrier !== 'awaiting' || p.closePending || p.closeMin) return p;
