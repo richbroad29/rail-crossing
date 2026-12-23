@@ -12,7 +12,7 @@
  *   routes      config/crossings/<id>.routes.json (tools/learn-routes.js)
  *   the tool    Rich's saved settings + the tool's data and context files -> the groups block (tools/write-logic.js)
  *   the holds   config/crossings/<id>.holds.json: which trains share a closure, Rich's pick from data Claude presents
- *               (crossing-launch CLOSURE-SHARING.md)
+ *               (crossing-launch CLOSURE-SHARING.md); also, where measured, afterBarrierUp, downGuardSecs and countUnseen
  *
  * Every other setting the engine still reads is worked out here, the same way for every crossing, from those four
  * (each says how in its _comment). They are what the engine falls back on for a train it has no group for yet, so
@@ -191,6 +191,9 @@ function composeDefinition({ id, seed, routes, groups, holds, sources = {} }) {
   timing.mergeOppositeMaxGapSecs = H.mergeOppositeMaxGapSecs;
   timing.sameDirectionShare = H.sameDirectionShare;
   if (H._provenance) timing._comment_mergeOppositeMaxGapSecs = H._provenance;
+  // The measured times between closures, where the holds file has them (the loader checks their shape): how soon the barrier comes
+  // down again (tools/start-settings.js), and until when a booked train not moving yet counts down (crossing-improve measure.js).
+  for (const k of ['afterBarrierUp', 'downGuardSecs', 'countUnseen']) if (H[k] !== undefined) timing[k] = H[k];
 
   // schedule: the station just before the crossing each way, the timing points before it, and the timetable-matching point.
   const station = {}, interp = { _comment: `GUESS (desk fact, seed): ${sched._comment_fraction || 'where the crossing lies between the two timing points'}. ` +

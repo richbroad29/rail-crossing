@@ -70,6 +70,8 @@ console.log('A. Yapton: seed + routes + groups + holds');
   check('timetable: station + points before + the seed\'s GUESS fraction each way', [def.schedule.tiploc_station, def.schedule.interpolation.down],
     [{ up: 'BRHM', down: 'FORD' }, { from: 'FORD', to: 'BRHM', fraction: 0.5 }]);
   check('live barrier + Rich\'s holds', def.liveBarrier, { area: 'BM', crossing: 'YN', holdForNextSecs: { beforeUp: 60, overdue: 90 } });
+  const HB = { ...HOLDS, afterBarrierUp: { waitSecs: 53, shortestSecs: 97 }, countUnseen: { up: 440 } }, tb = composeDefinition({ id: 'yapton', seed: SEED, routes: ROUTES, groups: clone(GROUPS), holds: HB }).def.timing;
+  check('the measured waits from the holds, and none where they have none', [tb.afterBarrierUp, tb.countUnseen, 'downGuardSecs' in tb, 'afterBarrierUp' in def.timing], [{ waitSecs: 53, shortestSecs: 97 }, { up: 440 }, false, false]);
   check('merge gap and same-way sharing from the holds', [def.timing.mergeOppositeMaxGapSecs, def.timing.sameDirectionShare], [20, 'never']);
   check('push, live, presentation from the seed', [def.push, def.live, def.presentation.listed], [true, { ttlSecs: 240 }, SEED.presentation.listed]);
   // Main's page builder refuses a crossing without these two (Rich agreed shared values, 15 Dec 2026).

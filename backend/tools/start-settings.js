@@ -26,6 +26,7 @@
  *             CLEAR_SECS or more (sooner, the last closure decides when it can come down, not the train)
  *   lead      the usual seconds from barrier down to the train crossing, on the same closures
  *   lag       the same way, from the last train's clear step to the barrier fully up
+ *   afterBarrierUp   how soon the barrier comes down again (afterUp below), if it gains; the holds file takes it
  * It is a stand-in to compare settings with. The page's own score comes from a replay (crossing-launch Stage 8).
  */
 const fs = require('fs');
@@ -221,13 +222,27 @@ function judge(D, CX, saved, { from, to }) {
       const before = l => l.filter(it => londonDay(it.start) < from), setOf = (v, l) => { const w = mode === 'close' ? v.close : v.open, b = F.berthPos(D, w.berth); return { b, offset: mode === 'close' ? w.offset : w.lag, to: timesTo(before(l), b, timesTo(before(items), b)) }; };
       const plain = setOf(S, items), at = of ? F.berthPos(D, S[sk].atBerth) : null;
       for (const [g, l] of by) { const v = (of && S[gk][g]) || S, set = of ? setOf(v, l) : plain, pre = of && isDynamic(S[sk].conds ? S[sk].conds[g] : [{ fact: S[sk].fact }]) ? plain : null;
-        for (const it of l) { const d = londonDay(it.start); if (d >= from && d <= to) rows.push({ mode, dir: dir.key, type, sunday: isSunday(it.start), es: errors(it, set, pre, at) }); } }
+        for (const it of l) { const d = londonDay(it.start); if (d >= from && d <= to) rows.push({ it, mode, dir: dir.key, type, sunday: isSunday(it.start), es: errors(it, set, pre, at) }); } }
     } }));
   const pick = (mode, f) => { const r = rows.filter(z => z.mode === mode && f(z)); return { n: r.length, score: points(r, mode) }; };
   return { rows, pick };
 }
 
-module.exports = { start, judge, bestDelay, choose, settle, byRoute, strikesSaid, timesTo };
+// How soon the barrier comes down again (timing.afterBarrierUp, src/berth-first/after-up.js), from judge()'s rows: the wait
+// after a barrier-up whose score is best (the middle of those within WAIT_TIE), if it gains in both halves of the weeks and on
+// Sundays; else null. Both numbers count from the barrier STARTING up, as the engine does. shortestSecs: one in ten
+// one-train closures is shorter.
+const WAIT_TIE = 0.1, WAIT_MAX = 200;
+function afterUp(D, rows) {
+  const rise = (D.generated.barrierRise || {}).secs || 0, cl = rows.filter(r => r.mode === 'close');
+  const at = (l, w) => points(l.map(r => { const gap = r.it.c[7]; return { es: gap == null || gap > 2 * WAIT_MAX ? r.es : r.es.map(e => (e == null ? null : Math.max(e, w - gap))) }; }), 'close');
+  const all = []; for (let w = 0; w <= WAIT_MAX; w++) all.push([w, at(cl, w)]);
+  const top = Math.max(...all.map(z => z[1])), ok = all.filter(z => z[1] >= top - WAIT_TIE), wait = Math.round((ok[0][0] + ok[ok.length - 1][0]) / 2);
+  const gains = [() => true, r => Math.floor(r.it.start / WEEK) % 2 === 0, r => Math.floor(r.it.start / WEEK) % 2 === 1, r => r.sunday].map(f => { const l = cl.filter(f); return l.length ? at(l, wait) - points(l, 'close') : 0; });
+  const one = D.closures.filter(c => c[2] === 1 && !(c[8] & 5)).map(c => c[1] - rise).sort((x, y) => x - y);
+  return { gains, set: gains.every(g => g > 0) ? { waitSecs: wait + rise, shortestSecs: Math.round(q(one, 0.1)) } : null };
+}
+module.exports = { start, judge, afterUp, score: (list, mode) => points(list, mode), bestDelay, choose, settle, byRoute, strikesSaid, timesTo };
 if (require.main === module) {
   const pos = [], opt = {}, a = process.argv.slice(2); for (let i = 0; i < a.length; i++) a[i].startsWith('--') ? opt[a[i].slice(2)] = a[++i] : pos.push(a[i]);
   if (pos.length !== 2 || (!opt.out && !opt.judge)) { console.error('usage: node tools/start-settings.js <data.json> <ctx.json> --out <settings.json> | --judge <settings.json,...>  [--from DATE] [--to DATE] [--report FILE]'); process.exit(2); }
@@ -240,6 +255,8 @@ if (require.main === module) {
     for (const mode of ['close', 'open']) { line('all', mode, () => true); line('Sundays', mode, r => r.sunday); for (const d of D.dirs) for (const t of D.types) line(`${d.key} ${t}`, mode, r => r.dir === d.key && r.type === t); }
   } else {
     const { settings, report } = start(D, CX, opt);
+    const days = D.closures.map(c => londonDay(c[0])), up = afterUp(D, judge(D, CX, settings, { from: opt.from || days[0], to: opt.to || days[days.length - 1] }).rows);
+    if (up.set) settings.afterBarrierUp = up.set;
     fs.writeFileSync(opt.out, JSON.stringify(settings, null, 1)); const lines = [];
     const cond = c => `${c.fact} ${c.bins ? `cut at ${c.bins.join('/')} ` : ''}[${c.keys.slice(0, 6).join(',')}${c.keys.length > 6 ? ',...' : ''}]`;
     for (const r of report) {
@@ -250,6 +267,7 @@ if (require.main === module) {
       for (const l of r.ups) lines.push(`   ${String(l.n).padStart(5)}  up ${l.lag} s after its clear step   ${l.conds.map(cond).join(' & ')}`);
       lines.push(`      tried: ${r.log.join('; ') || 'nothing'}${r.ulog.length ? ` || up: ${r.ulog.join('; ')}` : ''}`);
     }
+    lines.push(`down again after a barrier-up: ${up.set ? `not within ${up.set.waitSecs} s, and for ${up.set.shortestSecs} s or more` : 'no wait kept'} (all, two halves, Sundays: ${up.gains.map(g => (g >= 0 ? '+' : '') + g.toFixed(1)).join(', ')})`);
     if (opt.report) fs.writeFileSync(opt.report, lines.join('\n') + '\n'); console.log(lines.join('\n'));
   }
 }

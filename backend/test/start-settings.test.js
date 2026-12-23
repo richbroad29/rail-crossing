@@ -1,6 +1,6 @@
 'use strict';
 // tools/start-settings.js: a new crossing's starting settings from its closures. Run: node test/start-settings.test.js
-const { start, judge, bestDelay, strikesSaid, timesTo } = require('../tools/start-settings');
+const { start, judge, bestDelay, strikesSaid, timesTo, afterUp } = require('../tools/start-settings');
 let bad = 0; const check = (n, a, e) => { const x = JSON.stringify(a), y = JSON.stringify(e); if (x === y) console.log('  PASS ', n); else { bad++; console.log(`  FAIL  ${n}\n    got ${x}\n    expected ${y}`); } };
 const near = (n, v, want, by) => check(`${n} (${v}, want ${want} within ${by})`, Math.abs(v - want) <= by, true);
 
@@ -41,4 +41,10 @@ check('days outside --from/--to are not read', start(D, null, { from: '2026-07-0
 check('best delay: the middle of the delays that do equally well', bestDelay(Array.from({ length: 50 }, () => [100, 100, 100, 100, 100, 100, 100]), 'open').offset, 100);
 { const a = judge(D, null, settings, { from: '2026-09-28', to: '2026-10-25' }), worse = JSON.parse(JSON.stringify(settings)); for (const g of Object.values(worse.logic.up.stopping.groups)) g.close.offset += 60;
   const b = judge(D, null, worse, { from: '2026-09-28', to: '2026-10-25' }), p = j => j.pick('close', () => true).score; check(`--judge: settings a minute out score lower (${p(a).toFixed(1)} > ${p(b).toFixed(1)})`, p(a) > p(b) + 20, true); }
+{ // One closure in three comes 60 s after the last barrier-up, and the page has it 45 s early: a wait mends those. The barrier takes 8 s to rise.
+  const at = (n, sun) => 1782864000 + n * 86400 + (sun ? 0 : 3600), closures = Array.from({ length: 300 }, (_, i) => [at(i % 100), 100 + (i % 50), 1, 0, 0, 0, 0, i % 3 ? 300 : 60, 0]);
+  const rows = e => closures.map((c, i) => ({ mode: 'close', sunday: i % 7 === 0, es: Array(7).fill(c[7] === 60 ? e : 0), it: { c, start: c[0] } })), G = { generated: { barrierRise: { secs: 8 } }, closures };
+  const u = afterUp(G, rows(-45)); near('wait after a barrier-up, from the barrier starting up', u.set.waitSecs, 68, 15);
+  check('the shortest closure: one in ten one-train closures is shorter', u.set.shortestSecs, 97);
+  check('no gain: no wait', afterUp(G, rows(0)).set, null); }
 console.log(bad ? `${bad} FAILED` : 'all passed'); process.exit(bad ? 1 : 0);
