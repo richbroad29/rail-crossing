@@ -1,0 +1,477 @@
+{
+ "note": "Newhaven Town's timetable entries as schedule-parser.js gives them, unchanged: 24 Nov 2026 2C16 and 2C21; Wednesday 25 Nov 6O93 (two entries, a minute apart) and 6M26 (four). One of each runs.",
+ "days": {
+  "2026-11-24": [
+   {
+    "uid": "W29334",
+    "headcode": "2C16",
+    "category": "OO",
+    "operator": "SN",
+    "trainType": "passenger",
+    "power": "EMU",
+    "direction": "down",
+    "callsAtStation": true,
+    "callsAtApproach": null,
+    "stp": "P",
+    "runsAsRequired": false,
+    "daysPattern": "1111100",
+    "nonRail": false,
+    "estimatedCrossingTime": "09:41",
+    "estimatedCrossingMins": 580.805,
+    "nearFromTiploc": "SESA17",
+    "nearFromTime": "09:35",
+    "nearToTiploc": "NEWHVNT",
+    "nearToTime": "09:41",
+    "origin": "BRGHTN",
+    "destination": "SEAFORD",
+    "source": "schedule",
+    "tt": {
+     "stationMins": 581,
+     "dwellSecs": 60,
+     "line": "SESA17",
+     "platform": null,
+     "origin": "BRGHTN",
+     "dest": "SEAFORD",
+     "calls": [
+      "MLSECMB",
+      "FAMR",
+      "LEWES",
+      "NEWHVNH",
+      "BSSN",
+      "SEAFORD"
+     ],
+     "crossMins": 580.805,
+     "lastCall": {
+      "tiploc": "LEWES",
+      "mins": 571
+     },
+     "before": {
+      "tiploc": "SESA17",
+      "mins": 574.5
+     },
+     "after": {
+      "tiploc": "NEWHVNT",
+      "mins": 581
+     }
+    },
+    "legIndex": 0,
+    "legCount": 1
+   },
+   {
+    "uid": "W29334",
+    "headcode": "2C16",
+    "category": "OO",
+    "operator": "SN",
+    "trainType": "passenger",
+    "power": "EMU",
+    "direction": "down",
+    "callsAtStation": true,
+    "callsAtApproach": null,
+    "stp": "P",
+    "runsAsRequired": false,
+    "daysPattern": "1111100",
+    "nonRail": false,
+    "estimatedCrossingTime": "09:41",
+    "estimatedCrossingMins": 580.805,
+    "nearFromTiploc": "SESA17",
+    "nearFromTime": "09:35",
+    "nearToTiploc": "NEWHVNT",
+    "nearToTime": "09:41",
+    "origin": "BRGHTN",
+    "destination": "SEAFORD",
+    "source": "schedule",
+    "tt": {
+     "stationMins": 581,
+     "dwellSecs": 60,
+     "line": "SESA17",
+     "platform": null,
+     "origin": "BRGHTN",
+     "dest": "SEAFORD",
+     "calls": [
+      "MLSECMB",
+      "FAMR",
+      "LEWES",
+      "NEWHVNH",
+      "BSSN",
+      "SEAFORD"
+     ],
+     "crossMins": 580.805,
+     "lastCall": {
+      "tiploc": "LEWES",
+      "mins": 571
+     },
+     "before": {
+      "tiploc": "SESA17",
+      "mins": 574.5
+     },
+     "after": {
+      "tiploc": "NEWHVNT",
+      "mins": 581
+     }
+    },
+    "legIndex": 0,
+    "legCount": 1,
+    "serviceDate": "2026-11-25"
+   },
+   {
+    "uid": "W29341",
+    "headcode": "2C21",
+    "category": "OO",
+    "operator": "SN",
+    "trainType": "passenger",
+    "power": "EMU",
+    "direction": "up",
+    "callsAtStation": true,
+    "callsAtApproach": null,
+    "stp": "P",
+    "runsAsRequired": false,
+    "daysPattern": "1111100",
+    "nonRail": false,
+    "estimatedCrossingTime": "10:01",
+    "estimatedCrossingMins": 601.135,
+    "nearFromTiploc": "NEWHVNT",
+    "nearFromTime": "10:01",
+    "nearToTiploc": "SESARDM",
+    "nearToTime": "10:06",
+    "origin": "SEAFORD",
+    "destination": "BRGHTN",
+    "source": "schedule",
+    "tt": {
+     "stationMins": 601,
+     "dwellSecs": 60,
+     "line": "NEWHVNH",
+     "platform": null,
+     "origin": "SEAFORD",
+     "dest": "BRGHTN",
+     "calls": [
+      "SEAFORD",
+      "BSSN",
+      "SESARDM",
+      "LEWES",
+      "FAMR",
+      "MLSECMB",
+      "BRGHLRD",
+      "BRGHTN"
+     ],
+     "crossMins": 601.135,
+     "lastCall": {
+      "tiploc": "NEWHVNT",
+      "mins": 601
+     },
+     "before": {
+      "tiploc": "NEWHVNT",
+      "mins": 601
+     },
+     "after": {
+      "tiploc": "SESA20",
+      "mins": 602.5
+     }
+    },
+    "legIndex": 0,
+    "legCount": 1
+   }
+  ],
+  "2026-11-25": [
+   {
+    "uid": "H00133",
+    "headcode": "6M26",
+    "category": "B4",
+    "operator": "ZZ",
+    "trainType": "freight",
+    "power": "D",
+    "direction": "up",
+    "callsAtStation": false,
+    "callsAtApproach": null,
+    "stp": "P",
+    "runsAsRequired": true,
+    "daysPattern": "1111100",
+    "nonRail": false,
+    "estimatedCrossingTime": "10:53",
+    "estimatedCrossingMins": 653.285,
+    "nearFromTiploc": "NEWHVNT",
+    "nearFromTime": "10:53",
+    "nearToTiploc": "STHRHMJ",
+    "nearToTime": "11:03",
+    "origin": "NEWHVMD",
+    "destination": "ACTONTC",
+    "source": "schedule",
+    "tt": {
+     "stationMins": 653,
+     "dwellSecs": null,
+     "line": "NEWHVNH",
+     "platform": null,
+     "origin": "NEWHVMD",
+     "dest": "ACTONTC",
+     "calls": [
+      "NEWHVMD"
+     ],
+     "crossMins": 653.285,
+     "lastCall": {
+      "tiploc": "NEWHVMD",
+      "mins": 649
+     },
+     "before": {
+      "tiploc": "NEWHVNT",
+      "mins": 653
+     },
+     "after": {
+      "tiploc": "SESA20",
+      "mins": 656.5
+     }
+    },
+    "legIndex": 0,
+    "legCount": 1
+   },
+   {
+    "uid": "H00135",
+    "headcode": "6M26",
+    "category": "B4",
+    "operator": "ZZ",
+    "trainType": "freight",
+    "power": "D",
+    "direction": "up",
+    "callsAtStation": false,
+    "callsAtApproach": null,
+    "stp": "P",
+    "runsAsRequired": true,
+    "daysPattern": "1111100",
+    "nonRail": false,
+    "estimatedCrossingTime": "10:53",
+    "estimatedCrossingMins": 653.285,
+    "nearFromTiploc": "NEWHVNT",
+    "nearFromTime": "10:53",
+    "nearToTiploc": "STHRHMJ",
+    "nearToTime": "11:03",
+    "origin": "NEWHVMD",
+    "destination": "LANGREC",
+    "source": "schedule",
+    "tt": {
+     "stationMins": 653,
+     "dwellSecs": null,
+     "line": "NEWHVNH",
+     "platform": null,
+     "origin": "NEWHVMD",
+     "dest": "LANGREC",
+     "calls": [
+      "NEWHVMD"
+     ],
+     "crossMins": 653.285,
+     "lastCall": {
+      "tiploc": "NEWHVMD",
+      "mins": 649
+     },
+     "before": {
+      "tiploc": "NEWHVNT",
+      "mins": 653
+     },
+     "after": {
+      "tiploc": "SESA20",
+      "mins": 656.5
+     }
+    },
+    "legIndex": 0,
+    "legCount": 1
+   },
+   {
+    "uid": "H00134",
+    "headcode": "6M26",
+    "category": "B4",
+    "operator": "ZZ",
+    "trainType": "freight",
+    "power": "D",
+    "direction": "up",
+    "callsAtStation": false,
+    "callsAtApproach": null,
+    "stp": "P",
+    "runsAsRequired": true,
+    "daysPattern": "1111100",
+    "nonRail": false,
+    "estimatedCrossingTime": "10:53",
+    "estimatedCrossingMins": 653.33,
+    "nearFromTiploc": "NEWHVNT",
+    "nearFromTime": "10:53",
+    "nearToTiploc": "STHRHMJ",
+    "nearToTime": "11:04",
+    "origin": "NEWHVMD",
+    "destination": "CRKLDBC",
+    "source": "schedule",
+    "tt": {
+     "stationMins": 653,
+     "dwellSecs": null,
+     "line": "NEWHVNH",
+     "platform": null,
+     "origin": "NEWHVMD",
+     "dest": "CRKLDBC",
+     "calls": [
+      "NEWHVMD"
+     ],
+     "crossMins": 653.33,
+     "lastCall": {
+      "tiploc": "NEWHVMD",
+      "mins": 649
+     },
+     "before": {
+      "tiploc": "NEWHVNT",
+      "mins": 653
+     },
+     "after": {
+      "tiploc": "SESA20",
+      "mins": 656.5
+     }
+    },
+    "legIndex": 0,
+    "legCount": 1
+   },
+   {
+    "uid": "H55823",
+    "headcode": "6M26",
+    "category": "B4",
+    "operator": "ZZ",
+    "trainType": "freight",
+    "power": "D",
+    "direction": "up",
+    "callsAtStation": false,
+    "callsAtApproach": null,
+    "stp": "P",
+    "runsAsRequired": true,
+    "daysPattern": "1111100",
+    "nonRail": false,
+    "estimatedCrossingTime": "10:53",
+    "estimatedCrossingMins": 653.33,
+    "nearFromTiploc": "NEWHVNT",
+    "nearFromTime": "10:53",
+    "nearToTiploc": "STHRHMJ",
+    "nearToTime": "11:04",
+    "origin": "NEWHVMD",
+    "destination": "NEASDGS",
+    "source": "schedule",
+    "tt": {
+     "stationMins": 653,
+     "dwellSecs": null,
+     "line": "NEWHVNH",
+     "platform": null,
+     "origin": "NEWHVMD",
+     "dest": "NEASDGS",
+     "calls": [
+      "NEWHVMD"
+     ],
+     "crossMins": 653.33,
+     "lastCall": {
+      "tiploc": "NEWHVMD",
+      "mins": 649
+     },
+     "before": {
+      "tiploc": "NEWHVNT",
+      "mins": 653
+     },
+     "after": {
+      "tiploc": "SESA20",
+      "mins": 656.5
+     }
+    },
+    "legIndex": 0,
+    "legCount": 1
+   },
+   {
+    "uid": "H57639",
+    "headcode": "6O93",
+    "category": "B4",
+    "operator": "ZZ",
+    "trainType": "freight",
+    "power": "D",
+    "direction": "down",
+    "callsAtStation": false,
+    "callsAtApproach": null,
+    "stp": "P",
+    "runsAsRequired": false,
+    "daysPattern": "1110100",
+    "nonRail": false,
+    "estimatedCrossingTime": "11:18",
+    "estimatedCrossingMins": 677.82,
+    "nearFromTiploc": "SESA17",
+    "nearFromTime": "11:12",
+    "nearToTiploc": "NEWHVNT",
+    "nearToTime": "11:18",
+    "origin": "ACTONTC",
+    "destination": "NEWHVMD",
+    "source": "schedule",
+    "tt": {
+     "stationMins": 678,
+     "dwellSecs": null,
+     "line": "SESA17",
+     "platform": null,
+     "origin": "ACTONTC",
+     "dest": "NEWHVMD",
+     "calls": [
+      "NEWHVMD"
+     ],
+     "crossMins": 677.82,
+     "lastCall": {
+      "tiploc": "SCROYDN",
+      "mins": 583.5
+     },
+     "before": {
+      "tiploc": "SESA17",
+      "mins": 672
+     },
+     "after": {
+      "tiploc": "NEWHVNT",
+      "mins": 678
+     }
+    },
+    "legIndex": 0,
+    "legCount": 1
+   },
+   {
+    "uid": "H56940",
+    "headcode": "6O93",
+    "category": "B4",
+    "operator": "ZZ",
+    "trainType": "freight",
+    "power": "D",
+    "direction": "down",
+    "callsAtStation": false,
+    "callsAtApproach": null,
+    "stp": "P",
+    "runsAsRequired": false,
+    "daysPattern": "0010000",
+    "nonRail": false,
+    "estimatedCrossingTime": "11:19",
+    "estimatedCrossingMins": 678.805,
+    "nearFromTiploc": "SESA17",
+    "nearFromTime": "11:13",
+    "nearToTiploc": "NEWHVNT",
+    "nearToTime": "11:19",
+    "origin": "CRAWFYO",
+    "destination": "NEWHVMD",
+    "source": "schedule",
+    "tt": {
+     "stationMins": 679,
+     "dwellSecs": null,
+     "line": "SESA17",
+     "platform": null,
+     "origin": "CRAWFYO",
+     "dest": "NEWHVMD",
+     "calls": [
+      "NEWHVMD"
+     ],
+     "crossMins": 678.805,
+     "lastCall": {
+      "tiploc": "CRAWFYO",
+      "mins": 631
+     },
+     "before": {
+      "tiploc": "SESA17",
+      "mins": 672.5
+     },
+     "after": {
+      "tiploc": "NEWHVNT",
+      "mins": 679
+     }
+    },
+    "legIndex": 0,
+    "legCount": 1
+   }
+  ]
+ }
+}
