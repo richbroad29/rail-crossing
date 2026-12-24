@@ -1,5 +1,5 @@
 {
- "note": "Newhaven Town's timetable entries as schedule-parser.js gives them, unchanged: 24 Nov 2026 2C16 and 2C21; Wednesday 25 Nov 6O93 (two entries, a minute apart) and 6M26 (four). One of each runs.",
+ "note": "Newhaven Town's timetable entries as schedule-parser.js gives them, unchanged: 24 Nov 2026 2C16, 2C21 and 3S94 (out and back); Wednesday 25 Nov 6O93 (two entries, a minute apart) and 6M26 (four). One of each runs.",
  "days": {
   "2026-11-24": [
    {
@@ -169,6 +169,108 @@
     },
     "legIndex": 0,
     "legCount": 1
+   },
+   {
+    "uid": "G25610",
+    "headcode": "3S94",
+    "category": "DD",
+    "operator": "ZZ",
+    "trainType": "test",
+    "power": "D",
+    "direction": "down",
+    "callsAtStation": false,
+    "callsAtApproach": null,
+    "stp": "P",
+    "runsAsRequired": true,
+    "daysPattern": "1111100",
+    "nonRail": false,
+    "estimatedCrossingTime": "18:29",
+    "estimatedCrossingMins": 1108.79,
+    "nearFromTiploc": "SESA17",
+    "nearFromTime": "18:22",
+    "nearToTiploc": "NEWHVNT",
+    "nearToTime": "18:29",
+    "origin": "HORSHUS",
+    "destination": "HORSHUS",
+    "source": "schedule",
+    "tt": {
+     "stationMins": 1109,
+     "dwellSecs": null,
+     "line": "SESA17",
+     "platform": null,
+     "origin": "HORSHUS",
+     "dest": "HORSHUS",
+     "calls": [
+      "NEWHVNH",
+      "SEAFORD"
+     ],
+     "crossMins": 1108.79,
+     "lastCall": {
+      "tiploc": "THBDGS",
+      "mins": 1058.5
+     },
+     "before": {
+      "tiploc": "SESA17",
+      "mins": 1102
+     },
+     "after": {
+      "tiploc": "NEWHVNT",
+      "mins": 1109
+     }
+    },
+    "legIndex": 0,
+    "legCount": 2
+   },
+   {
+    "uid": "G25610",
+    "headcode": "3S94",
+    "category": "DD",
+    "operator": "ZZ",
+    "trainType": "test",
+    "power": "D",
+    "direction": "up",
+    "callsAtStation": false,
+    "callsAtApproach": null,
+    "stp": "P",
+    "runsAsRequired": true,
+    "daysPattern": "1111100",
+    "nonRail": false,
+    "estimatedCrossingTime": "18:43",
+    "estimatedCrossingMins": 1123.375,
+    "nearFromTiploc": "NEWHVNT",
+    "nearFromTime": "18:43",
+    "nearToTiploc": "STHRHMJ",
+    "nearToTime": "18:56",
+    "origin": "HORSHUS",
+    "destination": "HORSHUS",
+    "source": "schedule",
+    "tt": {
+     "stationMins": 1123,
+     "dwellSecs": null,
+     "line": "NEWHVNH",
+     "platform": null,
+     "origin": "HORSHUS",
+     "dest": "HORSHUS",
+     "calls": [
+      "NEWHVNH",
+      "SEAFORD"
+     ],
+     "crossMins": 1123.375,
+     "lastCall": {
+      "tiploc": "SEAFORD",
+      "mins": 1118
+     },
+     "before": {
+      "tiploc": "NEWHVNT",
+      "mins": 1123
+     },
+     "after": {
+      "tiploc": "SESA20",
+      "mins": 1127
+     }
+    },
+    "legIndex": 1,
+    "legCount": 2
    }
   ],
   "2026-11-25": [
