@@ -1,14 +1,16 @@
 'use strict';
 // Newhaven Town, 24 Dec 2026: two fixes of the shared engine, each on only where a definition names it (engineFixes).
 //
-//   newNumber   The single line to Seaford (X7:1588) is where trains go AND where trains back start. 2C16, 24 Nov: crosses towards
+//   comingBack   The single line to Seaford (X7:1588) is where trains go AND where trains back start. 2C16, 24 Nov: crosses towards
 //               Seaford 09:40:58, into 1588 at 09:44:28, is given its return number 2C21 there at 09:45:37, moves off 09:54:32 and
 //               crosses back 10:01:14. It is not on its way back as 2C16; it is as 2C21, standing there, 9 min before it moves.
 //               (Before: the learned up routes began on the line out, so every such train was listed coming back 4 min after it
 //               crossed, 36 a day; with the routes right and no fix, 2C21 was not seen until it moved.)
+//               3S94, rail cleaning, keeps its number: the timetable has its way back, so it is on it from 1588 (18:05:11), not
+//               from when it moves off (18:11:56). Found on 13 days: with new numbers only, it was listed up to 7 min late, daily.
 //   oneListing  The timetable holds one train several times over (Wednesday 25 Nov: 6O93 twice, 6M26 four times). It is listed once,
 //               and not again once it is under way or has crossed.
-// usage: node test/new-number.test.js
+// usage: node test/coming-back.test.js
 const fs = require('fs'), os = require('os'), path = require('path');
 const RealDate = Date; let NOW = 0;
 class FakeDate extends RealDate { constructor(...a) { if (a.length === 0) super(NOW); else super(...a); } static now() { return NOW; } }
@@ -19,15 +21,15 @@ const { BerthFirstEngine } = quiet(() => require('../src/berth-first/engine'));
 const { framesFromLines } = require('../tools/lib/replay-feed');
 const FIX = path.join(__dirname, 'fixtures', 'berth-first'), read = f => fs.readFileSync(path.join(FIX, f), 'utf8');
 const def = JSON.parse(read('newhaven-town-def-2026-12-24.json')), routes = require('../config/crossings/newhaven-town.routes.json');
-const TT = JSON.parse(read('new-number-one-listing-timetable.json')).days;
-const BOTH = ['aheadGone', 'bookedMade', 'newNumber', 'oneListing'], WITHOUT = f => BOTH.filter(x => x !== f);
+const TT = JSON.parse(read('coming-back-one-listing-timetable.json')).days;
+const BOTH = ['aheadGone', 'bookedMade', 'comingBack', 'oneListing'], WITHOUT = f => BOTH.filter(x => x !== f);
 
 let pass = 0, fail = 0;
 function check(label, actual, expected) {
   const a = JSON.stringify(actual), e = JSON.stringify(expected);
   if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
 }
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'new-number-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'coming-back-'));
 td._setLogFilesForTest({ td: a => path.join(tmp, `td-${a}.jsonl`), cclass: a => path.join(tmp, `cc-${a}.jsonl`), survey: () => path.join(tmp, 'survey.jsonl'), tdAll: () => path.join(tmp, 'td-all.jsonl') });
 td._setCrossingAreasForTest(routes.areas);
 let current = null;
@@ -57,21 +59,37 @@ function replay({ day, file, entries, from, to, fixes }, look) {
   current = null;
 }
 
-console.log('newNumber: 2C16 to Seaford comes back as 2C21');
+console.log('comingBack: 2C16 to Seaford comes back as 2C21');
 {
   const run = fixes => {
     const back = [], seen = []; let crossedBack = null;
-    replay({ day: '2026-11-24', file: 'new-number-2C16-2C21-2026-11-24.jsonl', entries: TT['2026-11-24'], from: '09:00:00', to: '10:04:00', fixes }, (t, rows) => {
+    replay({ day: '2026-11-24', file: 'coming-back-2C16-2C21-2026-11-24.jsonl', entries: TT['2026-11-24'].filter(e => e.headcode !== '3S94'), from: '09:00:00', to: '10:04:00', fixes }, (t, rows) => {
       if (rows.some(r => r.hc === '2C16' && r.dir === 'up')) back.push(hms(t));
       if (rows.some(r => r.hc === '2C21' && r.dir === 'up' && r.row === 'closure')) seen.push(hms(t));
     });
     return { back, first: seen[0], last: seen[seen.length - 1], gaps: seen.filter((s, i) => i && RealDate.parse(`2026-11-24T${s}Z`) - RealDate.parse(`2026-11-24T${seen[i - 1]}Z`) > 5000).length };
   };
-  const on = run(BOTH), off = run(WITHOUT('newNumber'));
+  const on = run(BOTH), off = run(WITHOUT('comingBack'));
   check('2C16 is never listed as coming back', on.back, []);
   check('2C21 is listed from its new number (09:45:37), standing there, without a gap', [on.first, on.gaps], ['09:45:40', 0]);
   check('...until its barrier is up after it crosses back (10:01:14)', on.last > '10:01:14' && on.last < '10:02:30', true);
   check('without the fix it is not listed until it moves off (09:54:32)', off.first, '09:54:35');
+}
+
+console.log('comingBack: 3S94 to Seaford and back under one number');
+{
+  const first = (fixes, entries) => {
+    let up = null;
+    replay({ day: '2026-11-24', file: 'coming-back-3S94-2026-11-24.jsonl', entries, from: '17:30:00', to: '18:19:00', fixes }, (t, rows) => {
+      if (!up && hms(t) > '17:54:30' && rows.some(r => r.hc === '3S94' && r.dir === 'up' && r.row === 'closure')) up = hms(t);
+    });
+    return up;
+  };
+  const own = TT['2026-11-24'].filter(e => e.headcode === '3S94');
+  check('it is booked out and back in one run', [own.length, new Set(own.map(e => e.uid)).size, own.map(e => e.direction).sort()], [2, 1, ['down', 'up']]);
+  check('listed coming back from the single line (1588, 18:05:11)', first(BOTH, own), '18:05:15');
+  check('without the fix, only once it moves off (18:11:56)', first(WITHOUT('comingBack'), own), '18:12:00');
+  check('not booked back: only once it moves off', first(BOTH, own.filter(e => e.direction === 'down')), '18:12:00');
 }
 
 console.log('oneListing: Wednesday\'s 6O93 (two entries) and 6M26 (four)');
@@ -100,8 +118,8 @@ console.log('\nOff everywhere else');
 {
   const { loadCrossings, definitionProblems } = require('../src/crossing-definitions');
   const live = quiet(() => loadCrossings());
-  check('no other crossing has either fix', Object.keys(live).filter(id => id !== 'newhaven-town' && (live[id].engineFixes || []).some(f => ['newNumber', 'oneListing'].includes(f))), []);
-  check('both names are accepted', definitionProblems({ ...live.polegate, engineFixes: ['newNumber', 'oneListing'] }).filter(p => /engineFixes/.test(p)), []);
+  check('no other crossing has either fix', Object.keys(live).filter(id => id !== 'newhaven-town' && (live[id].engineFixes || []).some(f => ['comingBack', 'oneListing'].includes(f))), []);
+  check('both names are accepted', definitionProblems({ ...live.polegate, engineFixes: ['comingBack', 'oneListing'] }).filter(p => /engineFixes/.test(p)), []);
 }
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n${pass} passed, ${fail} failed`);
