@@ -31,7 +31,10 @@
     "BOGNS14": "Bognor Regis",
     "GTWKACS": "Gatwick Airport Sidings",
     "HYWRDSN": "Haywards Heath Sidings",
-    "WILDJN": "Hampden Park"
+    "WILDJN": "Hampden Park",
+    "STLNDEM": "St Leonards Depot",
+    "WOKIUSG": "Woking Sidings",
+    "EBOUOTM": "Eastbourne Sidings"
   },
   "kept": [
     "LOVRSWS",
@@ -47,6 +50,8 @@
     "SNSTJN",
     "OXTEUSD",
     "STHRHMJ",
-    "EBOUSID"
+    "EBOUSID",
+    "OREESDG",
+    "DOLMORS"
   ]
 }
