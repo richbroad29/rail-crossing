@@ -233,7 +233,7 @@
   },
   "feedbackUrl": "https://script.google.com/macros/s/AKfycbysyTa8ic8nSz2_-_wBKnrzss2DsNAnlIrFKYa9H_We1QrxRVXl1iKh6MvWSNdE7XjbAw/exec",
   "presentation": {
-    "listed": false,
+    "listed": true,
     "appName": "Pevensey Crossing",
     "appShortName": "Crossing",
     "stationName": "Pevensey",
@@ -260,7 +260,7 @@
     "_comment": "Written by tools/write-logic.js from the logic tool's saved settings and data file — never edit by hand (rerun it). Read by src/groups/logic.js (checks) and src/berth-first/groups.js (each train's group, at every berth).",
     "format": 2,
     "written": {
-      "at": "2026-12-23T19:13:36.549Z",
+      "at": "2026-12-25T21:10:02.660Z",
       "by": "tools/write-logic.js",
       "settings": {
         "crossing": {

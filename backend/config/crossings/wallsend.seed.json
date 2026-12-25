@@ -91,7 +91,7 @@
     "ttlSecs": 240
   },
   "presentation": {
-    "listed": false,
+    "listed": true,
     "appName": "Wallsend Crossing",
     "appShortName": "Crossing",
     "stationName": "Wallsend",
