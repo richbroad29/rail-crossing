@@ -1,4 +1,40 @@
 {
+  "pevensey": {
+    "_generated": "From backend/config/crossings/pevensey.json by scripts/build-crossings.js. Do not edit; edit the definition and rebuild.",
+    "name": "Pevensey Level Crossing",
+    "road": "Eastbourne Road",
+    "station": null,
+    "closeBefore": {
+      "down": 2.5,
+      "up": 1.2
+    },
+    "openAfter": {
+      "down": 0.7,
+      "up": 0.4
+    },
+    "directions": {
+      "down": {
+        "arrow": "→",
+        "marker": "▶",
+        "colour": "#38BDF8",
+        "boardTime": "arrival"
+      },
+      "up": {
+        "arrow": "←",
+        "marker": "◀",
+        "colour": "#FB923C",
+        "boardTime": "departure"
+      }
+    },
+    "feedbackUrl": "https://script.google.com/macros/s/AKfycbysyTa8ic8nSz2_-_wBKnrzss2DsNAnlIrFKYa9H_We1QrxRVXl1iKh6MvWSNdE7XjbAw/exec",
+    "push": true,
+    "confidenceWindows": {
+      "schedule_secs": 120,
+      "ldb_near_secs": 90,
+      "td_approach_secs": 60,
+      "td_protecting_secs": 30
+    }
+  },
   "polegate": {
     "_generated": "From backend/config/crossings/polegate.json by scripts/build-crossings.js. Do not edit; edit the definition and rebuild.",
     "name": "Polegate Level Crossing",
@@ -134,6 +170,42 @@
     },
     "feedbackUrl": "https://script.google.com/macros/s/AKfycbysyTa8ic8nSz2_-_wBKnrzss2DsNAnlIrFKYa9H_We1QrxRVXl1iKh6MvWSNdE7XjbAw/exec",
     "_comment_confidenceWindows": "Heuristic defaults — to be calibrated against empirical TD event logs once sufficient data is collected",
+    "confidenceWindows": {
+      "schedule_secs": 120,
+      "ldb_near_secs": 90,
+      "td_approach_secs": 60,
+      "td_protecting_secs": 30
+    }
+  },
+  "wallsend": {
+    "_generated": "From backend/config/crossings/wallsend.json by scripts/build-crossings.js. Do not edit; edit the definition and rebuild.",
+    "name": "Wallsend Level Crossing",
+    "road": "Wallsend Road",
+    "station": null,
+    "closeBefore": {
+      "down": 2.1,
+      "up": 1.8
+    },
+    "openAfter": {
+      "down": 0.2,
+      "up": 0.5
+    },
+    "directions": {
+      "down": {
+        "arrow": "→",
+        "marker": "▶",
+        "colour": "#38BDF8",
+        "boardTime": "departure"
+      },
+      "up": {
+        "arrow": "←",
+        "marker": "◀",
+        "colour": "#FB923C",
+        "boardTime": "arrival"
+      }
+    },
+    "feedbackUrl": "https://script.google.com/macros/s/AKfycbysyTa8ic8nSz2_-_wBKnrzss2DsNAnlIrFKYa9H_We1QrxRVXl1iKh6MvWSNdE7XjbAw/exec",
+    "push": true,
     "confidenceWindows": {
       "schedule_secs": 120,
       "ldb_near_secs": 90,
