@@ -1,0 +1,2380 @@
+{
+  "_comment": "Written by tools/write-definition.js from newhaven-town.seed.json (desk facts), newhaven-town.routes.json, the logic tool (settings v4 saved 2026-12-24T06:41:59.164Z, data b5af740bb1f45eb8613c0dcc3369d566fc8f4751872039a00377445d889fbb62) and newhaven-town.holds.json (Rich's holds). Never edit by hand: change the input and rerun it.",
+  "name": "Newhaven Town Level Crossing",
+  "road": "Drove Road",
+  "crossingNumber": 2083,
+  "crossingType": "MCB-CCTV",
+  "engine": "berth-first",
+  "directions": {
+    "down": {
+      "line": "down",
+      "boardTime": "arrival",
+      "placesBeyond": [
+        "Newhaven Harbour",
+        "Bishopstone",
+        "Seaford"
+      ]
+    },
+    "up": {
+      "line": "up",
+      "boardTime": "departure",
+      "placesBeyond": [
+        "Southease",
+        "Lewes",
+        "Falmer",
+        "Moulsecoomb",
+        "Brighton"
+      ]
+    }
+  },
+  "td": {
+    "area": "X7",
+    "down": {
+      "classRule": "stopping",
+      "approach": {
+        "from": "0017",
+        "to": "1573"
+      },
+      "clear": {
+        "from": "1577",
+        "to": "1579"
+      },
+      "approachChain": [
+        "T701",
+        "T705",
+        "T709",
+        "0005",
+        "0007",
+        "0009",
+        "0013",
+        "0015",
+        "0017",
+        "1573",
+        "1577"
+      ]
+    },
+    "_comment_chain": "approachChain: the busiest learned route's berths in the area up to the clear step, nearest last, with each type trigger off that route put in before its route joins (tools/write-definition.js). approach: the busiest type's trigger and the berth after it.",
+    "up": {
+      "classRule": "stopping",
+      "approach": {
+        "from": "1580",
+        "to": "1578"
+      },
+      "clear": {
+        "from": "1578",
+        "to": "0020"
+      },
+      "approachChain": [
+        "1588",
+        "1586",
+        "1584",
+        "1580",
+        "1578"
+      ]
+    }
+  },
+  "schedule": {
+    "tiploc_station": "NEWHVNT",
+    "tiplocsBefore": {
+      "down": [
+        "LEWES",
+        "STHRHMJ",
+        "SESA17",
+        "SESARDM"
+      ],
+      "up": [
+        "SEAFORD",
+        "BSSN",
+        "NEWHVNM",
+        "NEWHVMD",
+        "NEWHVNH",
+        "NEWHVNT"
+      ]
+    },
+    "interpolation": {
+      "_comment": "GUESS (desk fact, seed): GUESS: where the crossing lies between the two timing points, from the map; used only to pick the timetable entry nearest the clear step.. Used only to pick the timetable entry nearest the clear step; the timing uses each group's measured crossing point.",
+      "down": {
+        "from": "SESA17",
+        "to": "NEWHVNT",
+        "fraction": 0.97
+      },
+      "up": {
+        "from": "NEWHVNT",
+        "to": "STHRHMJ",
+        "fraction": 0.03
+      }
+    }
+  },
+  "timing": {
+    "_comment": "The fallbacks for a train with no group yet, from the settings Rich locked per train TYPE in the logic tool (classes: stopping <- stopping, fast <- passing, freight <- freight, ecs <- ecs; lead and lags from the busiest types). Every grouped train uses its group's own.",
+    "closeBefore": {
+      "down": 2.4,
+      "up": 2.9
+    },
+    "openAfter": {
+      "down": 0.9,
+      "up": 0.5
+    },
+    "openAfterSecs": {
+      "_comment": "bestTime + these when no clear step yet: the passenger barrier-up lag.",
+      "crossingAnchored": {
+        "down": 54,
+        "up": 25
+      },
+      "stationAnchored": {
+        "down": 54,
+        "up": 25
+      }
+    },
+    "openLagSecs": {
+      "_comment": "Barrier up (the barrier STARTS rising) after the last train's clear step: the busiest passenger type's lag and the freight type's, as written into the groups block.",
+      "down": {
+        "passenger": 54,
+        "freight": 73
+      },
+      "up": {
+        "passenger": 25,
+        "freight": 41
+      }
+    },
+    "closeTrigger": {
+      "down": {
+        "_comment": "crossingLeadSecs = the lead of down's busiest type (stopping, 4414 closures), used before a train with no group strikes its trigger; safetyNetSecs the same: the backstop for a train that never strikes it (the engine clamps it to the predicted close).",
+        "classes": {
+          "stopping": {
+            "berth": "0017",
+            "offsetSecs": 195,
+            "_from": "tool type stopping (4414 closures)"
+          },
+          "fast": {
+            "berth": "0017",
+            "offsetSecs": 195,
+            "_from": "tool type passing (0 closures)"
+          },
+          "freight": {
+            "berth": "1573",
+            "offsetSecs": 129,
+            "_from": "tool type freight (34 closures)"
+          },
+          "ecs": {
+            "berth": "1573",
+            "offsetSecs": 114,
+            "_from": "tool type ecs (269 closures)"
+          }
+        },
+        "crossingLeadSecs": 143,
+        "minAfterStrikeSecs": 10,
+        "safetyNetSecs": 143
+      },
+      "up": {
+        "_comment": "crossingLeadSecs = the lead of up's busiest type (stopping, 4855 closures), used before a train with no group strikes its trigger; safetyNetSecs the same: the backstop for a train that never strikes it (the engine clamps it to the predicted close).",
+        "classes": {
+          "stopping": {
+            "berth": "1580",
+            "offsetSecs": 50,
+            "_from": "tool type stopping (4855 closures)"
+          },
+          "fast": {
+            "berth": "1580",
+            "offsetSecs": 50,
+            "_from": "tool type passing (0 closures)"
+          },
+          "freight": {
+            "berth": "1580",
+            "offsetSecs": 80,
+            "_from": "tool type freight (61 closures)"
+          },
+          "ecs": {
+            "berth": "1580",
+            "offsetSecs": 37,
+            "_from": "tool type ecs (125 closures)"
+          }
+        },
+        "crossingLeadSecs": 171,
+        "minAfterStrikeSecs": 10,
+        "safetyNetSecs": 171
+      }
+    },
+    "mergeOppositeMaxGapSecs": 54,
+    "sameDirectionShare": "never",
+    "_comment_mergeOppositeMaxGapSecs": "Rich agreed 25 Dec 2026 (21:06 UTC), the amended proposal of 24 Dec: Newhaven Town 50% right in all seven barrier-down windows against Yapton live's 30% on the same 13 days, 62% against 63% for barrier-up, none missed. He accepted launch check 3 as not met (still down over 10 s: 5.6% in the last minute against 4.0%, 20.6% in the minute before against 13.3%), barrier-down right as it happens for 42% of closures towards Seaford against 72% towards Lewes, the full 90 s warning for 48% (Yapton 58%), and 10 trains in 13 days wrongly shown as closing. No afterBarrierUp: with it barrier-up was worse here (24 Dec, waitsd v waitsn). Values: tools/closure-sharing.js (sharing), the real barrier's own gaps, and the trains it came down for unseen (countUnseen), build days only.",
+    "countUnseen": {
+      "down": 501
+    }
+  },
+  "_comment_facts": "Network Rail crossing list (scripts/crossing-list.csv on main): crossing 2083, Drove Road.",
+  "liveBarrier": {
+    "area": "X7",
+    "crossing": "NHT",
+    "holdForNextSecs": {
+      "beforeUp": 54,
+      "overdue": 74
+    },
+    "_comment_holdForNextSecs": "Rich agreed 25 Dec 2026 (21:06 UTC), the amended proposal of 24 Dec: Newhaven Town 50% right in all seven barrier-down windows against Yapton live's 30% on the same 13 days, 62% against 63% for barrier-up, none missed. He accepted launch check 3 as not met (still down over 10 s: 5.6% in the last minute against 4.0%, 20.6% in the minute before against 13.3%), barrier-down right as it happens for 42% of closures towards Seaford against 72% towards Lewes, the full 90 s warning for 48% (Yapton 58%), and 10 trains in 13 days wrongly shown as closing. No afterBarrierUp: with it barrier-up was worse here (24 Dec, waitsd v waitsn). Values: tools/closure-sharing.js (sharing), the real barrier's own gaps, and the trains it came down for unseen (countUnseen), build days only."
+  },
+  "push": true,
+  "live": {
+    "ttlSecs": 240
+  },
+  "feedbackUrl": "https://script.google.com/macros/s/AKfycbysyTa8ic8nSz2_-_wBKnrzss2DsNAnlIrFKYa9H_We1QrxRVXl1iKh6MvWSNdE7XjbAw/exec",
+  "presentation": {
+    "listed": false,
+    "appName": "Newhaven Town Crossing",
+    "appShortName": "Crossing",
+    "stationName": "Newhaven Town",
+    "directions": {
+      "down": {
+        "arrow": "↓",
+        "marker": "▼",
+        "colour": "#38BDF8"
+      },
+      "up": {
+        "arrow": "↑",
+        "marker": "▲",
+        "colour": "#FB923C"
+      }
+    },
+    "confidenceWindows": {
+      "schedule_secs": 120,
+      "ldb_near_secs": 90,
+      "td_approach_secs": 60,
+      "td_protecting_secs": 30
+    }
+  },
+  "groups": {
+    "_comment": "Written by tools/write-logic.js from the logic tool's saved settings and data file — never edit by hand (rerun it). Read by src/groups/logic.js (checks) and src/berth-first/groups.js (each train's group, at every berth).",
+    "format": 2,
+    "written": {
+      "at": "2026-12-25T21:07:04.834Z",
+      "by": "tools/write-logic.js",
+      "settings": {
+        "crossing": {
+          "id": "newhaven-town",
+          "name": "newhaven-town",
+          "road": null
+        },
+        "version": 4,
+        "savedAt": "2026-12-24T06:41:59.164Z",
+        "data": {
+          "builtAt": "2026-12-24T06:41:41.096Z",
+          "contentSha256": "b5af740bb1f45eb8613c0dcc3369d566fc8f4751872039a00377445d889fbb62",
+          "from": "2026-06-30",
+          "to": "2026-12-02"
+        }
+      },
+      "data": {
+        "crossing": {
+          "id": "newhaven-town",
+          "name": "newhaven-town",
+          "road": null
+        },
+        "from": "2026-06-30",
+        "to": "2026-12-02",
+        "contentSha256": "b5af740bb1f45eb8613c0dcc3369d566fc8f4751872039a00377445d889fbb62",
+        "routesLearned": {
+          "at": "2026-12-24T06:30:25.381Z",
+          "commit": "ad10a06",
+          "window": {
+            "from": "2026-08-23",
+            "to": "2026-12-02"
+          }
+        }
+      }
+    },
+    "closureSecs": 210,
+    "barrierRise": {
+      "secs": 9,
+      "p05": 8,
+      "p95": 10,
+      "n": 9952
+    },
+    "holidays": [
+      "2026-08-31",
+      "2026-12-25",
+      "2026-12-28",
+      "2027-01-01",
+      "2027-03-26",
+      "2027-03-29",
+      "2027-05-03",
+      "2027-05-31",
+      "2027-08-30",
+      "2027-12-27",
+      "2027-12-28",
+      "2028-01-03",
+      "2028-04-14",
+      "2028-04-17",
+      "2028-05-01",
+      "2028-05-29",
+      "2028-08-28",
+      "2028-12-25",
+      "2028-12-26",
+      "2029-01-01",
+      "2029-03-30",
+      "2029-04-02",
+      "2029-05-07",
+      "2029-05-28",
+      "2029-08-27",
+      "2029-12-25",
+      "2029-12-26"
+    ],
+    "dirs": {
+      "down": {
+        "toClearMs": {
+          "X7:T705": 1727000,
+          "X7:T709": 1539000,
+          "X7:0005": 1323000,
+          "X7:0007": 1165000,
+          "X7:0009": 1041000,
+          "X7:0013": 519000,
+          "X7:0015": 432000,
+          "X7:0017": 368000,
+          "X7:1573": 310000,
+          "X7:1577": 34000,
+          "X7:1579": 0,
+          "X7:T701": 1913000,
+          "X7:T641": 1626000,
+          "X7:T643": 1491000,
+          "X7:T645": 1349000,
+          "X7:0095": 1232000,
+          "X7:0093": 1138000,
+          "X7:0091": 1022000,
+          "X7:0001": 914000,
+          "X7:0003": 766000,
+          "X7:0016": 1161000,
+          "X7:0014": 1121000,
+          "X7:0012": 1151000,
+          "X7:0011": 1521000,
+          "X7:1366": 1983000,
+          "X7:1364": 1914000,
+          "X7:1360": 1827000,
+          "X7:1358": 1764000,
+          "X7:1354": 1672000,
+          "X7:0040": 1265000
+        },
+        "types": {
+          "stopping": {
+            "close": {
+              "berth": "X7:0017",
+              "offset": 195
+            },
+            "lead": 143,
+            "open": {
+              "berth": "X7:1579",
+              "lag": 54,
+              "toolLag": 63
+            },
+            "trains": 4414,
+            "timings": {
+              "down": {
+                "to": "X7:0017",
+                "berths": {
+                  "X7:T701": [
+                    1597,
+                    188
+                  ],
+                  "X7:T705": [
+                    1405,
+                    190
+                  ],
+                  "X7:0011": [
+                    1281,
+                    1131
+                  ],
+                  "X7:T709": [
+                    1216,
+                    219
+                  ],
+                  "X7:T641": [
+                    1179,
+                    127
+                  ],
+                  "X7:T643": [
+                    1047,
+                    130
+                  ],
+                  "X7:0005": [
+                    997,
+                    155
+                  ],
+                  "X7:T645": [
+                    905,
+                    94
+                  ],
+                  "X7:0007": [
+                    838,
+                    121
+                  ],
+                  "X7:0095": [
+                    800,
+                    104
+                  ],
+                  "X7:0009": [
+                    714,
+                    556
+                  ],
+                  "X7:0093": [
+                    693,
+                    130
+                  ],
+                  "X7:0091": [
+                    547,
+                    101
+                  ],
+                  "X7:0001": [
+                    444,
+                    123
+                  ],
+                  "X7:0003": [
+                    297,
+                    87
+                  ],
+                  "X7:0013": [
+                    154,
+                    93
+                  ],
+                  "X7:0015": [
+                    61,
+                    61
+                  ]
+                },
+                "board": {
+                  "SESARDM": -366,
+                  "LEWES": 155
+                },
+                "boardFrom": {
+                  "SESARDM": "group",
+                  "LEWES": "group"
+                },
+                "crossing": {
+                  "share": 0.89,
+                  "before": "SESARDM",
+                  "after": "NEWHVNT"
+                },
+                "after": {
+                  "X7:1573": 222,
+                  "X7:1577": -34
+                },
+                "from": {
+                  "closures": 962,
+                  "days": 30,
+                  "berths": {
+                    "group": 9,
+                    "all": 8
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1579",
+                "berths": {
+                  "X7:T701": [
+                    1963,
+                    188
+                  ],
+                  "X7:T705": [
+                    1769,
+                    190
+                  ],
+                  "X7:T641": [
+                    1593,
+                    124
+                  ],
+                  "X7:T709": [
+                    1580,
+                    219
+                  ],
+                  "X7:0011": [
+                    1574,
+                    1127
+                  ],
+                  "X7:T643": [
+                    1456,
+                    131
+                  ],
+                  "X7:0005": [
+                    1359,
+                    155
+                  ],
+                  "X7:T645": [
+                    1342,
+                    94
+                  ],
+                  "X7:0095": [
+                    1211,
+                    107
+                  ],
+                  "X7:0007": [
+                    1203,
+                    121
+                  ],
+                  "X7:0093": [
+                    1117,
+                    130
+                  ],
+                  "X7:0009": [
+                    1080,
+                    552
+                  ],
+                  "X7:0091": [
+                    1006,
+                    98
+                  ],
+                  "X7:0001": [
+                    897,
+                    116
+                  ],
+                  "X7:0003": [
+                    766,
+                    83
+                  ],
+                  "X7:0013": [
+                    522,
+                    92,
+                    {
+                      "down": 394
+                    }
+                  ],
+                  "X7:0015": [
+                    434,
+                    60,
+                    {
+                      "down": 333
+                    }
+                  ],
+                  "X7:0017": [
+                    374,
+                    54,
+                    {
+                      "down": 279
+                    }
+                  ],
+                  "X7:1573": [
+                    321,
+                    289,
+                    {
+                      "down": 155
+                    }
+                  ],
+                  "X7:1577": [
+                    34,
+                    34,
+                    {
+                      "down": 48
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 1039,
+                  "days": 30,
+                  "berths": {
+                    "group": 12,
+                    "all": 8
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "ecs": {
+            "close": {
+              "berth": "X7:1573",
+              "offset": 114
+            },
+            "lead": 134,
+            "open": {
+              "berth": "X7:1579",
+              "lag": 47,
+              "toolLag": 56
+            },
+            "trains": 269,
+            "timings": {
+              "down": {
+                "to": "X7:1573",
+                "berths": {
+                  "X7:0011": [
+                    1314,
+                    1114
+                  ],
+                  "X7:T641": [
+                    1266,
+                    127
+                  ],
+                  "X7:T643": [
+                    1135,
+                    130
+                  ],
+                  "X7:T645": [
+                    1014,
+                    94
+                  ],
+                  "X7:0095": [
+                    905,
+                    104
+                  ],
+                  "X7:T701": [
+                    904,
+                    121
+                  ],
+                  "X7:0093": [
+                    809,
+                    130
+                  ],
+                  "X7:T705": [
+                    785,
+                    85
+                  ],
+                  "X7:T709": [
+                    699,
+                    101
+                  ],
+                  "X7:0091": [
+                    656,
+                    101
+                  ],
+                  "X7:0005": [
+                    598,
+                    143
+                  ],
+                  "X7:0001": [
+                    549,
+                    123
+                  ],
+                  "X7:0007": [
+                    448,
+                    124
+                  ],
+                  "X7:0003": [
+                    391,
+                    87
+                  ],
+                  "X7:0009": [
+                    323,
+                    108
+                  ],
+                  "X7:0013": [
+                    212,
+                    93
+                  ],
+                  "X7:0015": [
+                    121,
+                    64
+                  ],
+                  "X7:0017": [
+                    55,
+                    55
+                  ]
+                },
+                "board": {
+                  "SESARDM": -311,
+                  "LEWES": 210
+                },
+                "boardFrom": {
+                  "SESARDM": "all",
+                  "LEWES": "all"
+                },
+                "crossing": {
+                  "share": 0.56,
+                  "before": "SESA17",
+                  "after": "NEWHVNH"
+                },
+                "after": {
+                  "X7:1577": -34
+                },
+                "from": {
+                  "closures": 56,
+                  "days": 30,
+                  "berths": {
+                    "all": 9,
+                    "group": 9
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1579",
+                "berths": {
+                  "X7:T641": [
+                    1593,
+                    124
+                  ],
+                  "X7:0011": [
+                    1562,
+                    1114
+                  ],
+                  "X7:T643": [
+                    1456,
+                    131
+                  ],
+                  "X7:T645": [
+                    1342,
+                    94
+                  ],
+                  "X7:0095": [
+                    1211,
+                    107
+                  ],
+                  "X7:T701": [
+                    1173,
+                    120
+                  ],
+                  "X7:0093": [
+                    1117,
+                    130
+                  ],
+                  "X7:T705": [
+                    1048,
+                    85
+                  ],
+                  "X7:0091": [
+                    1006,
+                    98
+                  ],
+                  "X7:T709": [
+                    960,
+                    101
+                  ],
+                  "X7:0001": [
+                    897,
+                    116
+                  ],
+                  "X7:0005": [
+                    855,
+                    143
+                  ],
+                  "X7:0003": [
+                    766,
+                    83
+                  ],
+                  "X7:0007": [
+                    708,
+                    123
+                  ],
+                  "X7:0009": [
+                    580,
+                    108
+                  ],
+                  "X7:0013": [
+                    471,
+                    93,
+                    {
+                      "down": 396
+                    }
+                  ],
+                  "X7:0015": [
+                    373,
+                    64,
+                    {
+                      "down": 333
+                    }
+                  ],
+                  "X7:0017": [
+                    312,
+                    55,
+                    {
+                      "down": 289
+                    }
+                  ],
+                  "X7:1573": [
+                    250,
+                    216,
+                    {
+                      "down": 143
+                    }
+                  ],
+                  "X7:1577": [
+                    35,
+                    35,
+                    {
+                      "down": 48
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 60,
+                  "days": 30,
+                  "berths": {
+                    "all": 9,
+                    "group": 11
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "freight": {
+            "close": {
+              "berth": "X7:1573",
+              "offset": 129
+            },
+            "lead": 244,
+            "open": {
+              "berth": "X7:1579",
+              "lag": 73,
+              "toolLag": 82
+            },
+            "trains": 34,
+            "timings": {
+              "down": {
+                "to": "X7:1573",
+                "berths": {
+                  "X7:T701": [
+                    1641,
+                    187
+                  ],
+                  "X7:T705": [
+                    1451,
+                    189
+                  ],
+                  "X7:T641": [
+                    1328,
+                    136
+                  ],
+                  "X7:0011": [
+                    1314,
+                    1114
+                  ],
+                  "X7:T709": [
+                    1261,
+                    218
+                  ],
+                  "X7:T643": [
+                    1167,
+                    134
+                  ],
+                  "X7:0005": [
+                    1039,
+                    155
+                  ],
+                  "X7:T645": [
+                    985,
+                    94
+                  ],
+                  "X7:0007": [
+                    880,
+                    121
+                  ],
+                  "X7:0095": [
+                    848,
+                    105
+                  ],
+                  "X7:0009": [
+                    757,
+                    550
+                  ],
+                  "X7:0093": [
+                    745,
+                    131
+                  ],
+                  "X7:0091": [
+                    607,
+                    95
+                  ],
+                  "X7:0001": [
+                    514,
+                    144
+                  ],
+                  "X7:0003": [
+                    371,
+                    82
+                  ],
+                  "X7:0013": [
+                    284,
+                    92
+                  ],
+                  "X7:0015": [
+                    190,
+                    108
+                  ],
+                  "X7:0017": [
+                    73,
+                    73
+                  ]
+                },
+                "board": {
+                  "SESARDM": -311,
+                  "LEWES": 210
+                },
+                "boardFrom": {
+                  "SESARDM": "all",
+                  "LEWES": "all"
+                },
+                "crossing": {
+                  "share": 0.882,
+                  "before": "SESA17",
+                  "after": "NEWHVNT"
+                },
+                "after": {
+                  "X7:1577": -59
+                },
+                "from": {
+                  "closures": 7,
+                  "days": 30,
+                  "berths": {
+                    "all": 7,
+                    "group, all days": 11
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1579",
+                "berths": {
+                  "X7:T701": [
+                    1948,
+                    187
+                  ],
+                  "X7:T705": [
+                    1760,
+                    189
+                  ],
+                  "X7:T641": [
+                    1607,
+                    136
+                  ],
+                  "X7:T709": [
+                    1569,
+                    218
+                  ],
+                  "X7:0011": [
+                    1562,
+                    1114
+                  ],
+                  "X7:T643": [
+                    1491,
+                    134
+                  ],
+                  "X7:T645": [
+                    1353,
+                    94
+                  ],
+                  "X7:0005": [
+                    1350,
+                    155
+                  ],
+                  "X7:0095": [
+                    1228,
+                    105
+                  ],
+                  "X7:0007": [
+                    1194,
+                    121
+                  ],
+                  "X7:0093": [
+                    1122,
+                    132
+                  ],
+                  "X7:0009": [
+                    1067,
+                    544
+                  ],
+                  "X7:0091": [
+                    1006,
+                    95
+                  ],
+                  "X7:0001": [
+                    898,
+                    142
+                  ],
+                  "X7:0003": [
+                    766,
+                    82
+                  ],
+                  "X7:0013": [
+                    679,
+                    91,
+                    {
+                      "down": 396
+                    }
+                  ],
+                  "X7:0015": [
+                    586,
+                    113,
+                    {
+                      "down": 333
+                    }
+                  ],
+                  "X7:0017": [
+                    467,
+                    75,
+                    {
+                      "down": 289
+                    }
+                  ],
+                  "X7:1573": [
+                    395,
+                    350,
+                    {
+                      "down": 260
+                    }
+                  ],
+                  "X7:1577": [
+                    42,
+                    42,
+                    {
+                      "down": 48
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 8,
+                  "days": 30,
+                  "berths": {
+                    "all": 7,
+                    "group, all days": 13
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "test": {
+            "close": {
+              "berth": "X7:1573",
+              "offset": 137
+            },
+            "lead": 253,
+            "open": {
+              "berth": "X7:1579",
+              "lag": 46,
+              "toolLag": 55
+            },
+            "trains": 54,
+            "timings": {
+              "down": {
+                "to": "X7:1573",
+                "berths": {
+                  "X7:T701": [
+                    1468,
+                    138
+                  ],
+                  "X7:0011": [
+                    1314,
+                    1114
+                  ],
+                  "X7:T705": [
+                    1307,
+                    129
+                  ],
+                  "X7:T641": [
+                    1266,
+                    117
+                  ],
+                  "X7:T643": [
+                    1135,
+                    133
+                  ],
+                  "X7:T709": [
+                    1091,
+                    167
+                  ],
+                  "X7:T645": [
+                    1014,
+                    102
+                  ],
+                  "X7:0095": [
+                    905,
+                    112
+                  ],
+                  "X7:0005": [
+                    858,
+                    250
+                  ],
+                  "X7:0093": [
+                    788,
+                    143
+                  ],
+                  "X7:0007": [
+                    681,
+                    221
+                  ],
+                  "X7:0091": [
+                    651,
+                    104
+                  ],
+                  "X7:0001": [
+                    525,
+                    120
+                  ],
+                  "X7:0009": [
+                    409,
+                    112
+                  ],
+                  "X7:0003": [
+                    377,
+                    82
+                  ],
+                  "X7:0013": [
+                    255,
+                    86
+                  ],
+                  "X7:0015": [
+                    168,
+                    87
+                  ],
+                  "X7:0017": [
+                    70,
+                    70
+                  ]
+                },
+                "board": {
+                  "SESARDM": -311,
+                  "LEWES": 210
+                },
+                "boardFrom": {
+                  "SESARDM": "all",
+                  "LEWES": "all"
+                },
+                "crossing": {
+                  "share": 0.765,
+                  "before": "SESA17",
+                  "after": "NEWHVNH"
+                },
+                "after": {
+                  "X7:1577": -40
+                },
+                "from": {
+                  "closures": 39,
+                  "days": 30,
+                  "berths": {
+                    "group": 17,
+                    "all": 1
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1579",
+                "berths": {
+                  "X7:T701": [
+                    1859,
+                    140
+                  ],
+                  "X7:T705": [
+                    1698,
+                    129
+                  ],
+                  "X7:T641": [
+                    1632,
+                    118
+                  ],
+                  "X7:0011": [
+                    1562,
+                    1114
+                  ],
+                  "X7:T709": [
+                    1521,
+                    171
+                  ],
+                  "X7:T643": [
+                    1498,
+                    138
+                  ],
+                  "X7:T645": [
+                    1352,
+                    102
+                  ],
+                  "X7:0005": [
+                    1297,
+                    244
+                  ],
+                  "X7:0095": [
+                    1248,
+                    116
+                  ],
+                  "X7:0093": [
+                    1124,
+                    140
+                  ],
+                  "X7:0007": [
+                    1058,
+                    227
+                  ],
+                  "X7:0091": [
+                    1003,
+                    103
+                  ],
+                  "X7:0001": [
+                    891,
+                    116
+                  ],
+                  "X7:0009": [
+                    821,
+                    112
+                  ],
+                  "X7:0003": [
+                    728,
+                    82
+                  ],
+                  "X7:0013": [
+                    637,
+                    81,
+                    {
+                      "down": 396
+                    }
+                  ],
+                  "X7:0015": [
+                    550,
+                    87,
+                    {
+                      "down": 333
+                    }
+                  ],
+                  "X7:0017": [
+                    463,
+                    69,
+                    {
+                      "down": 289
+                    }
+                  ],
+                  "X7:1573": [
+                    389,
+                    344,
+                    {
+                      "down": 236
+                    }
+                  ],
+                  "X7:1577": [
+                    41,
+                    41,
+                    {
+                      "down": 48
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 41,
+                  "days": 30,
+                  "berths": {
+                    "group": 19,
+                    "all": 1
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "none": {
+            "close": {
+              "berth": "X7:1573",
+              "offset": 160
+            },
+            "lead": 214,
+            "open": {
+              "berth": "X7:1579",
+              "lag": 69,
+              "toolLag": 78
+            },
+            "trains": 33,
+            "timings": {
+              "down": {
+                "to": "X7:1573",
+                "berths": {
+                  "X7:T701": [
+                    1641,
+                    187
+                  ],
+                  "X7:T705": [
+                    1451,
+                    189
+                  ],
+                  "X7:0011": [
+                    1314,
+                    1114
+                  ],
+                  "X7:T641": [
+                    1288,
+                    137
+                  ],
+                  "X7:T709": [
+                    1261,
+                    218
+                  ],
+                  "X7:T643": [
+                    1149,
+                    121
+                  ],
+                  "X7:0005": [
+                    1039,
+                    155
+                  ],
+                  "X7:T645": [
+                    1017,
+                    73
+                  ],
+                  "X7:0095": [
+                    936,
+                    86
+                  ],
+                  "X7:0007": [
+                    880,
+                    121
+                  ],
+                  "X7:0093": [
+                    833,
+                    104
+                  ],
+                  "X7:0009": [
+                    757,
+                    550
+                  ],
+                  "X7:0091": [
+                    674,
+                    81
+                  ],
+                  "X7:0001": [
+                    574,
+                    164
+                  ],
+                  "X7:0003": [
+                    378,
+                    86
+                  ],
+                  "X7:0013": [
+                    273,
+                    88
+                  ],
+                  "X7:0015": [
+                    185,
+                    106
+                  ],
+                  "X7:0017": [
+                    71,
+                    71
+                  ]
+                },
+                "board": {
+                  "SESARDM": -311,
+                  "LEWES": 210
+                },
+                "boardFrom": {
+                  "SESARDM": "all",
+                  "LEWES": "all"
+                },
+                "crossing": {
+                  "share": 2.554,
+                  "before": "SESA17",
+                  "after": "NEWHVNH"
+                },
+                "after": {
+                  "X7:1577": -1
+                },
+                "from": {
+                  "closures": 6,
+                  "days": 30,
+                  "berths": {
+                    "all": 7,
+                    "group, all days": 11
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1579",
+                "berths": {
+                  "X7:T701": [
+                    1948,
+                    187
+                  ],
+                  "X7:T705": [
+                    1760,
+                    189
+                  ],
+                  "X7:T641": [
+                    1732,
+                    138
+                  ],
+                  "X7:T643": [
+                    1592,
+                    121
+                  ],
+                  "X7:T709": [
+                    1569,
+                    218
+                  ],
+                  "X7:0011": [
+                    1562,
+                    1114
+                  ],
+                  "X7:T645": [
+                    1443,
+                    73
+                  ],
+                  "X7:0095": [
+                    1372,
+                    86
+                  ],
+                  "X7:0005": [
+                    1350,
+                    155
+                  ],
+                  "X7:0093": [
+                    1275,
+                    108
+                  ],
+                  "X7:0007": [
+                    1194,
+                    121
+                  ],
+                  "X7:0091": [
+                    1161,
+                    84
+                  ],
+                  "X7:0001": [
+                    1072,
+                    186
+                  ],
+                  "X7:0009": [
+                    1067,
+                    544
+                  ],
+                  "X7:0003": [
+                    775,
+                    86
+                  ],
+                  "X7:0013": [
+                    663,
+                    89,
+                    {
+                      "down": 396
+                    }
+                  ],
+                  "X7:0015": [
+                    576,
+                    105,
+                    {
+                      "down": 333
+                    }
+                  ],
+                  "X7:0017": [
+                    461,
+                    71,
+                    {
+                      "down": 289
+                    }
+                  ],
+                  "X7:1573": [
+                    381,
+                    341,
+                    {
+                      "down": 226
+                    }
+                  ],
+                  "X7:1577": [
+                    40,
+                    40,
+                    {
+                      "down": 48
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 4,
+                  "days": 30,
+                  "berths": {
+                    "all": 7,
+                    "group, all days": 13
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "passing": {
+            "close": {
+              "berth": "X7:0017",
+              "offset": 195
+            },
+            "lead": 143,
+            "open": {
+              "berth": "X7:1579",
+              "lag": 54,
+              "toolLag": 63
+            },
+            "trains": 0,
+            "timings": {
+              "down": {
+                "to": "X7:0017",
+                "berths": {
+                  "X7:T701": [
+                    1584,
+                    187
+                  ],
+                  "X7:T705": [
+                    1397,
+                    189
+                  ],
+                  "X7:0011": [
+                    1259,
+                    1114
+                  ],
+                  "X7:T709": [
+                    1204,
+                    218
+                  ],
+                  "X7:T641": [
+                    1179,
+                    127
+                  ],
+                  "X7:T643": [
+                    1047,
+                    130
+                  ],
+                  "X7:0005": [
+                    982,
+                    155
+                  ],
+                  "X7:T645": [
+                    905,
+                    94
+                  ],
+                  "X7:0007": [
+                    826,
+                    121
+                  ],
+                  "X7:0095": [
+                    800,
+                    104
+                  ],
+                  "X7:0009": [
+                    703,
+                    550
+                  ],
+                  "X7:0093": [
+                    693,
+                    130
+                  ],
+                  "X7:0091": [
+                    547,
+                    101
+                  ],
+                  "X7:0001": [
+                    444,
+                    123
+                  ],
+                  "X7:0003": [
+                    297,
+                    87
+                  ],
+                  "X7:0013": [
+                    155,
+                    92
+                  ],
+                  "X7:0015": [
+                    61,
+                    61
+                  ]
+                },
+                "board": {
+                  "SESARDM": -366,
+                  "LEWES": 155
+                },
+                "boardFrom": {
+                  "SESARDM": "all",
+                  "LEWES": "all"
+                },
+                "crossing": {
+                  "share": 0.882,
+                  "before": "SESA17",
+                  "after": "NEWHVNT"
+                },
+                "after": {
+                  "X7:1573": 224,
+                  "X7:1577": -36
+                },
+                "from": {
+                  "closures": 0,
+                  "days": 30,
+                  "berths": {
+                    "all": 17
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:1579",
+                "berths": {
+                  "X7:T701": [
+                    1948,
+                    187
+                  ],
+                  "X7:T705": [
+                    1760,
+                    189
+                  ],
+                  "X7:T641": [
+                    1593,
+                    124
+                  ],
+                  "X7:T709": [
+                    1569,
+                    218
+                  ],
+                  "X7:0011": [
+                    1562,
+                    1114
+                  ],
+                  "X7:T643": [
+                    1456,
+                    131
+                  ],
+                  "X7:0005": [
+                    1350,
+                    155
+                  ],
+                  "X7:T645": [
+                    1342,
+                    94
+                  ],
+                  "X7:0095": [
+                    1211,
+                    107
+                  ],
+                  "X7:0007": [
+                    1194,
+                    121
+                  ],
+                  "X7:0093": [
+                    1117,
+                    130
+                  ],
+                  "X7:0009": [
+                    1067,
+                    544
+                  ],
+                  "X7:0091": [
+                    1006,
+                    98
+                  ],
+                  "X7:0001": [
+                    897,
+                    116
+                  ],
+                  "X7:0003": [
+                    766,
+                    83
+                  ],
+                  "X7:0013": [
+                    523,
+                    92,
+                    {
+                      "down": 396
+                    }
+                  ],
+                  "X7:0015": [
+                    434,
+                    61,
+                    {
+                      "down": 333
+                    }
+                  ],
+                  "X7:0017": [
+                    374,
+                    55,
+                    {
+                      "down": 289
+                    }
+                  ],
+                  "X7:1573": [
+                    321,
+                    288,
+                    {
+                      "down": 155
+                    }
+                  ],
+                  "X7:1577": [
+                    34,
+                    34,
+                    {
+                      "down": 48
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 0,
+                  "days": 30,
+                  "berths": {
+                    "all": 20
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "up": {
+        "toClearMs": {
+          "X7:STOP": 513000,
+          "X7:1582": 671000,
+          "X7:1580": 225000,
+          "X7:1578": 106000,
+          "X7:0020": 0,
+          "X7:1588": 1016000,
+          "X7:1586": 472000,
+          "X7:1584": 293000,
+          "X7:1579": 1128000,
+          "X7:1581": 1086000
+        },
+        "types": {
+          "stopping": {
+            "close": {
+              "berth": "X7:1580",
+              "offset": 50
+            },
+            "lead": 171,
+            "open": {
+              "berth": "X7:0020",
+              "lag": 25,
+              "toolLag": 34
+            },
+            "trains": 4855,
+            "timings": {
+              "down": {
+                "to": "X7:1580",
+                "berths": {
+                  "X7:1588": [
+                    782,
+                    530
+                  ],
+                  "X7:1582": [
+                    262,
+                    262
+                  ],
+                  "X7:1586": [
+                    249,
+                    179
+                  ],
+                  "X7:1584": [
+                    69,
+                    69
+                  ]
+                },
+                "board": {
+                  "NEWHVNT": -125
+                },
+                "boardFrom": {
+                  "NEWHVNT": "group"
+                },
+                "crossing": {
+                  "share": 0.729,
+                  "before": "NEWHVNH",
+                  "after": "SESA20"
+                },
+                "after": {
+                  "X7:1578": -17
+                },
+                "from": {
+                  "closures": 1073,
+                  "days": 30,
+                  "berths": {
+                    "group": 3,
+                    "group, all days": 1
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:0020",
+                "berths": {
+                  "X7:1588": [
+                    1000,
+                    533
+                  ],
+                  "X7:1582": [
+                    820,
+                    262
+                  ],
+                  "X7:1586": [
+                    470,
+                    179,
+                    {
+                      "down": 328
+                    }
+                  ],
+                  "X7:1584": [
+                    293,
+                    69,
+                    {
+                      "down": 269
+                    }
+                  ],
+                  "X7:1580": [
+                    225,
+                    124,
+                    {
+                      "down": 176
+                    }
+                  ],
+                  "X7:1578": [
+                    105,
+                    105,
+                    {
+                      "down": 97
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 990,
+                  "days": 30,
+                  "berths": {
+                    "group": 5,
+                    "group, all days": 1
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "ecs": {
+            "close": {
+              "berth": "X7:1580",
+              "offset": 37
+            },
+            "lead": 76,
+            "open": {
+              "berth": "X7:0020",
+              "lag": 18,
+              "toolLag": 27
+            },
+            "trains": 125,
+            "timings": {
+              "down": {
+                "to": "X7:1580",
+                "berths": {
+                  "X7:1588": [
+                    622,
+                    452
+                  ],
+                  "X7:1582": [
+                    298,
+                    298
+                  ],
+                  "X7:1586": [
+                    170,
+                    107
+                  ],
+                  "X7:1584": [
+                    66,
+                    66
+                  ]
+                },
+                "board": {
+                  "NEWHVNT": -125
+                },
+                "boardFrom": {
+                  "NEWHVNT": "all"
+                },
+                "crossing": {
+                  "share": 1.317,
+                  "before": "NEWHVNH",
+                  "after": "SESA20"
+                },
+                "after": {
+                  "X7:1578": -26
+                },
+                "from": {
+                  "closures": 30,
+                  "days": 30,
+                  "berths": {
+                    "group": 3,
+                    "all": 1
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:0020",
+                "berths": {
+                  "X7:1588": [
+                    743,
+                    452
+                  ],
+                  "X7:1582": [
+                    674,
+                    312
+                  ],
+                  "X7:1586": [
+                    290,
+                    107,
+                    {
+                      "down": 309
+                    }
+                  ],
+                  "X7:1584": [
+                    185,
+                    66,
+                    {
+                      "down": 151
+                    }
+                  ],
+                  "X7:1580": [
+                    120,
+                    78,
+                    {
+                      "down": 88
+                    }
+                  ],
+                  "X7:1578": [
+                    39,
+                    39,
+                    {
+                      "down": 97
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 30,
+                  "days": 30,
+                  "berths": {
+                    "group": 5,
+                    "all": 1
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "freight": {
+            "close": {
+              "berth": "X7:1580",
+              "offset": 80
+            },
+            "lead": 113,
+            "open": {
+              "berth": "X7:0020",
+              "lag": 41,
+              "toolLag": 50
+            },
+            "trains": 61,
+            "timings": {
+              "down": {
+                "to": "X7:1580",
+                "berths": {
+                  "X7:1588": [
+                    775,
+                    525
+                  ],
+                  "X7:1582": [
+                    711,
+                    711
+                  ],
+                  "X7:1586": [
+                    248,
+                    179
+                  ],
+                  "X7:1584": [
+                    69,
+                    69
+                  ]
+                },
+                "board": {
+                  "NEWHVNT": -125
+                },
+                "boardFrom": {
+                  "NEWHVNT": "all"
+                },
+                "crossing": {
+                  "share": 0.729,
+                  "before": "NEWHVNH",
+                  "after": "SESA20"
+                },
+                "after": {
+                  "X7:1578": 11
+                },
+                "from": {
+                  "closures": 11,
+                  "days": 30,
+                  "berths": {
+                    "all": 3,
+                    "group": 1
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:0020",
+                "berths": {
+                  "X7:1588": [
+                    992,
+                    526
+                  ],
+                  "X7:1582": [
+                    810,
+                    606
+                  ],
+                  "X7:1586": [
+                    467,
+                    178,
+                    {
+                      "down": 309
+                    }
+                  ],
+                  "X7:1584": [
+                    291,
+                    69,
+                    {
+                      "down": 239
+                    }
+                  ],
+                  "X7:1580": [
+                    184,
+                    117,
+                    {
+                      "down": 121
+                    }
+                  ],
+                  "X7:1578": [
+                    71,
+                    71,
+                    {
+                      "down": 97
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 12,
+                  "days": 30,
+                  "berths": {
+                    "all": 3,
+                    "group": 3
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "test": {
+            "close": {
+              "berth": "X7:1580",
+              "offset": 42
+            },
+            "lead": 79,
+            "open": {
+              "berth": "X7:0020",
+              "lag": 18,
+              "toolLag": 27
+            },
+            "trains": 50,
+            "timings": {
+              "down": {
+                "to": "X7:1580",
+                "berths": {
+                  "X7:1588": [
+                    601,
+                    387
+                  ],
+                  "X7:1586": [
+                    211,
+                    118
+                  ],
+                  "X7:1582": [
+                    148,
+                    148
+                  ],
+                  "X7:1584": [
+                    93,
+                    93
+                  ]
+                },
+                "board": {
+                  "NEWHVNT": -125
+                },
+                "boardFrom": {
+                  "NEWHVNT": "all"
+                },
+                "crossing": {
+                  "share": 0.411,
+                  "before": "NEWHVNH",
+                  "after": "SESA20"
+                },
+                "after": {
+                  "X7:1578": -1
+                },
+                "from": {
+                  "closures": 35,
+                  "days": 30,
+                  "berths": {
+                    "group": 4
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:0020",
+                "berths": {
+                  "X7:1588": [
+                    743,
+                    396
+                  ],
+                  "X7:1586": [
+                    337,
+                    122,
+                    {
+                      "down": 309
+                    }
+                  ],
+                  "X7:1582": [
+                    272,
+                    84
+                  ],
+                  "X7:1584": [
+                    213,
+                    93,
+                    {
+                      "down": 239
+                    }
+                  ],
+                  "X7:1580": [
+                    121,
+                    83,
+                    {
+                      "down": 80
+                    }
+                  ],
+                  "X7:1578": [
+                    37,
+                    37,
+                    {
+                      "down": 97
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 36,
+                  "days": 30,
+                  "berths": {
+                    "group": 5,
+                    "group, all days": 1
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "none": {
+            "close": {
+              "berth": "X7:1580",
+              "offset": 69
+            },
+            "lead": 125,
+            "open": {
+              "berth": "X7:0020",
+              "lag": 26,
+              "toolLag": 35
+            },
+            "trains": 17,
+            "timings": {
+              "down": {
+                "to": "X7:1580",
+                "berths": {
+                  "X7:1588": [
+                    882,
+                    642
+                  ],
+                  "X7:1582": [
+                    298,
+                    298
+                  ],
+                  "X7:1586": [
+                    245,
+                    177
+                  ],
+                  "X7:1584": [
+                    67,
+                    67
+                  ]
+                },
+                "board": {
+                  "NEWHVNT": -125
+                },
+                "boardFrom": {
+                  "NEWHVNT": "all"
+                },
+                "crossing": {
+                  "share": 0.729,
+                  "before": "NEWHVNH",
+                  "after": "SESA20"
+                },
+                "after": {
+                  "X7:1578": -13
+                },
+                "from": {
+                  "closures": 3,
+                  "days": 30,
+                  "berths": {
+                    "group, all days": 3,
+                    "all": 1
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:0020",
+                "berths": {
+                  "X7:1588": [
+                    1148,
+                    671
+                  ],
+                  "X7:1582": [
+                    674,
+                    312
+                  ],
+                  "X7:1586": [
+                    475,
+                    177,
+                    {
+                      "down": 309
+                    }
+                  ],
+                  "X7:1584": [
+                    300,
+                    67,
+                    {
+                      "down": 239
+                    }
+                  ],
+                  "X7:1580": [
+                    224,
+                    127,
+                    {
+                      "down": 186
+                    }
+                  ],
+                  "X7:1578": [
+                    108,
+                    108,
+                    {
+                      "down": 97
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 2,
+                  "days": 30,
+                  "berths": {
+                    "group, all days": 5,
+                    "all": 1
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          },
+          "passing": {
+            "close": {
+              "berth": "X7:1580",
+              "offset": 50
+            },
+            "lead": 171,
+            "open": {
+              "berth": "X7:0020",
+              "lag": 25,
+              "toolLag": 34
+            },
+            "trains": 0,
+            "timings": {
+              "down": {
+                "to": "X7:1580",
+                "berths": {
+                  "X7:1588": [
+                    775,
+                    525
+                  ],
+                  "X7:1582": [
+                    298,
+                    298
+                  ],
+                  "X7:1586": [
+                    248,
+                    179
+                  ],
+                  "X7:1584": [
+                    69,
+                    69
+                  ]
+                },
+                "board": {
+                  "NEWHVNT": -125
+                },
+                "boardFrom": {
+                  "NEWHVNT": "all"
+                },
+                "crossing": {
+                  "share": 0.729,
+                  "before": "NEWHVNH",
+                  "after": "SESA20"
+                },
+                "after": {
+                  "X7:1578": -17
+                },
+                "from": {
+                  "closures": 0,
+                  "days": 30,
+                  "berths": {
+                    "all": 4
+                  },
+                  "switched": 0
+                }
+              },
+              "up": {
+                "to": "X7:0020",
+                "berths": {
+                  "X7:1588": [
+                    992,
+                    526
+                  ],
+                  "X7:1582": [
+                    674,
+                    312
+                  ],
+                  "X7:1586": [
+                    467,
+                    178,
+                    {
+                      "down": 309
+                    }
+                  ],
+                  "X7:1584": [
+                    291,
+                    69,
+                    {
+                      "down": 239
+                    }
+                  ],
+                  "X7:1580": [
+                    222,
+                    122,
+                    {
+                      "down": 173
+                    }
+                  ],
+                  "X7:1578": [
+                    104,
+                    104,
+                    {
+                      "down": 97
+                    }
+                  ]
+                },
+                "from": {
+                  "closures": 0,
+                  "days": 30,
+                  "berths": {
+                    "all": 6
+                  },
+                  "switched": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "engineFixes": [
+    "aheadGone",
+    "bookedMade",
+    "comingBack",
+    "oneListing"
+  ]
+}
