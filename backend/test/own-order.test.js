@@ -105,14 +105,6 @@ function world(list) {
   const never = world([leg('9Z99', 'N1', 'down', '05:00')]);
   check('a number that has not crossed is never "nothing left"', never.left('9Z99', 'up', '05:00'), false);
 }
-// A train with nothing left on its list says nothing about trains the timetable doesn't know (unlinked.js, type share).
-{
-  const { BerthFirstEngine } = quiet(() => require('../src/berth-first/engine')), routes = require('../config/crossings/yapton.routes.json');
-  const rec = done => { const e = quiet(() => new BerthFirstEngine('yapton', { ...def, engineFixes: ['inOrder'] }, routes)), out = []; e.runLog = r => out.push(r);
-    e.view = [{ id: 7, dir: 'up', state: 'possible', berth: 'BM:H392', headcode: '2Y13', label: '2Y13', entry: { enteredAt: at('09:05') }, ...(done ? { done } : {}) }];
-    e._noteRuns(at('09:05')); e.view = []; e.flushRuns(at('10:05'), true); return [out[0].off, e.history.share.size]; };
-  check('its run is left out of the share; any other unmatched train counts', [rec(true), rec(false)], [[true, 0], [false, 2]]);
-}
 // On other work hours before its next crossing: not on its way yet.
 {
   const L = [leg('3S93', 'G1', 'up', '07:31'), leg('3S93', 'G1', 'down', '13:20')], w = world(L); w.cross(L[0], '3S93', 'up', '07:50');
@@ -123,7 +115,7 @@ function world(list) {
   const { BerthFirstEngine } = quiet(() => require('../src/berth-first/engine')), routes = require('../config/crossings/yapton.routes.json');
   const eng = fixes => quiet(() => new BerthFirstEngine('yapton', { ...def, engineFixes: fixes }, routes));
   const same = { headcode: '2Q53', labels: ['2Q53'], labelAt: [1000], crossedAt: { down: 5000 }, path: [] }, renamed = { ...same, headcode: '2S81', labels: ['1S62', '2S81'], labelAt: [1000, 9000] };
-  check('with the fix it can be matched by the number it kept, and a renamed one only by its new number', [eng(['inOrder'])._linkNames(same, 'down'), eng(['inOrder'])._linkNames(renamed, 'down')], [['2Q53'], ['2S81']]);
+  check('with the fix it can be matched by the number it kept, and a renamed one only by its new number', [same, renamed].map(e => { const g = eng(['inOrder']), n = g._linkNames(e, 'down'); return [n, g._byKeptName(e, n)]; }), [[[], true], [['2S81'], false]]);
   check('...without it, not by the number it crossed under, as before', [eng(undefined)._linkNames(same, 'down'), eng(undefined)._linkNames(renamed, 'down')], [[], ['2S81']]);
 }
 // Off unless asked for.

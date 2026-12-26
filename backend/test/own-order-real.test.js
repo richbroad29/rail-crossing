@@ -42,6 +42,7 @@ async function run(hc, days, fixes) {
     const start = Math.floor(frames[0].ms / 10e3) * 10e3 - 60e3, end = frames[frames.length - 1].ms + 40 * 60e3;
     NOW = start;
     const e = new BerthFirstEngine('yapton', { ...JSON.parse(JSON.stringify(def)), engineFixes: fixes }, routes);
+    const runs = []; e.runLog = r => runs.push([r.dir, r.berths[0][2], r.berths.length, r.crossedAs, r.linked, r.off]);
     e.restoreFromLog([]); e.loadRunHistory(lines(`runs-in-order-${hc}.jsonl`));
     let base = null, loads = days.map(d => ({ ms: Math.max(T0(d) + (4 * 60 + 2) * 60e3, 0), d })), i = 0, n = 0;
     const publish = () => { const y = berthFirstTimetables(base, vstp.list(), { yapton: def }).byCrossing.yapton; e.updateScheduleTrains(y.trains, y.days); };
@@ -67,7 +68,7 @@ async function run(hc, days, fixes) {
     }
     e.flushRuns(end, true); current = null;
     for (const s of spells) { const c = crossed.find(x => x.dir === s.dir && x.ms >= s.from - 10e3 && x.ms <= s.to + 60e3); s.came = !!c; s.mins = Math.round(((c ? c.ms : s.to) - s.from) / 60e3); }
-    return { crossed: crossed.map(c => [c.dir, hm(c.ms)]), spells, rows };
+    return { crossed: crossed.map(c => [c.dir, hm(c.ms)]), spells, rows, runs };
   } finally { un(); }
 }
 const ms = w => RealDate.parse(`2026-${w.slice(0, 2) === '01' ? '12' : '11'}-${w.slice(0, 2)}T${w.slice(3)}:00Z`);
@@ -80,7 +81,8 @@ const most = r => Math.max(...r.spells.map(s => s.most));
 module.exports = { run, never, warned, hm };
 
 if (require.main === module) (async () => {
-  const two = async (hc, days) => [await run(hc, days, []), await run(hc, days, ['inOrder'])];
+  const evidence = {};
+  const two = async (hc, days) => { const r = [await run(hc, days, []), await run(hc, days, ['inOrder'])]; evidence[hc] = r.map(x => x.runs); return r; };
   const kept = (a, b) => warned(b).every((w, i) => w[2] >= warned(a)[i][2] - 1);   // to the minute
   // 3S93, rail cleaning, 1 Dec: down 12:18 (booked 13:32), up 12:46, then in and out of Barnham.
   let [a, b] = await two('3S93', ['2026-12-01']);
@@ -101,6 +103,8 @@ if (require.main === module) (async () => {
   // 1S70: a different train with the same number the next morning.
   [a, b] = await two('1S70', ['2026-11-21', '2026-11-22']);
   check("1S70: the next morning's train is another one, listed exactly as before", [b.crossed, JSON.stringify(a.spells) === JSON.stringify(b.spells)], [[['down', '21 22:59'], ['down', '22 08:17']], true]);
+  // What each run says about OTHER trains (unlinked.js, type share) is the same with the fix as without: 2Y43, 28 Nov.
+  for (const [hc, [x, y]] of Object.entries(evidence)) check(`${hc}: its runs are the same evidence for other trains, with the fix or without (${x.length})`, y, x);
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -580,12 +580,14 @@ class BerthFirstEngine {
       if (this.routes.clears.some(c => c.dir === d && p[i][0] === c.to && p[i - 1][0] === c.from)) at = p[i][1];
     }
     if (at === null) return undefined;
-    const since = e.labelAt ? [...new Set(e.labels.filter((l, k) => e.labelAt[k] > at && isHeadcode(l)).reverse())] : [];
-    // With the fix inOrder, also by the number it still carries: the crossings made under it are ticked off, so only one still
-    // to come can match (2Q53, 26 Nov: over Yapton six times in 2 h 15 under one number).
-    if (this.order && !since.length && e.headcode) since.push(e.headcode);
-    return since;
+    if (!e.labelAt) return [];
+    return [...new Set(e.labels.filter((l, k) => e.labelAt[k] > at && isHeadcode(l)).reverse())];
   }
+
+  // With the fix inOrder a train that has crossed that way (names = _linkNames' answer, none taken since) may also be linked by the
+  // number it still carries: the crossings made under it are ticked off, so only one still to come can match (2Q53, 26 Nov: over
+  // Yapton six times in 2 h 15).
+  _byKeptName(e, names) { return !!(this.order && names && !names.length && e.headcode); }
 
   // Each train's latest crossing each way, kept on it for as long as it is tracked: its path keeps only the last 90 min
   // (tracker.js PATH_KEEP_MS), and a Portsmouth Harbour turn-round is back at Littlehampton later than that (1C62 crossed
@@ -654,8 +656,9 @@ class BerthFirstEngine {
         // Past its typical time in this berth, the estimate is "now + the rest of the route": it moves on with the clock
         // while the train stays put, a minimum rather than a time (served as closeMin/openMin, which the page slides itself).
         const overdue = secs !== null && secs <= this.routes.secsToClear(pick.d, e.key, 1e9);
+        const names = this._linkNames(e, pick.d), keptName = this._byKeptName(e, names);
         out.push({ id: e.id, entry: e, headcode: e.headcode || null, headcodes: [...new Set(e.labels.filter(isHeadcode).reverse())], label: e.label, dir: pick.d, state,
-          linkNames: this._linkNames(e, pick.d), berth: e.key, toCrossing: pick.n, inBerthSecs: Math.round(inBerth), expectedMs: secs === null ? null : t + secs * 1000, overdue,
+          linkNames: keptName ? [e.headcode] : names, keptName, berth: e.key, toCrossing: pick.n, inBerthSecs: Math.round(inBerth), expectedMs: secs === null ? null : t + secs * 1000, overdue,
           ranThrough: this._ranThrough(pick.d, e.path) });
         continue;
       }
@@ -708,8 +711,9 @@ class BerthFirstEngine {
     this.view = this._classify(now);
     this.viewById = new Map(this.view.map(v => [v.id, v]));
     const timed = this.view.filter(v => v.state === 'approaching' || v.state === 'crossed');
+    if (this.order) this.usual = new Set();       // the trains the usual rules have an entry for (link.js), for _noteRuns
     this.links = linkEntries(timed, this.timing.ldbTrains, this.timing.scheduleTrains, { had: this.linkedKeys, returns: this.fixes.has('earlyReturn') ? this._returnLegs(timed, now) : null,
-      order: this.order ? { rule: (e, dir) => this.order.rule(e, dir, now), twin: (rec, dir) => this.timing._boardTwin(rec, dir) } : null });
+      order: this.order ? { rule: (e, dir) => this.order.rule(e, dir, now), twin: (rec, dir) => this.timing._boardTwin(rec, dir), usual: this.usual } : null });
     // Remember every entry each train is linked to (a crossed train keeps only these); forget trains no longer in view.
     const inView = new Set(this.view.map(v => v.id));
     for (const id of [...this.linkedKeys.keys()]) if (!inView.has(id)) this.linkedKeys.delete(id);
@@ -729,7 +733,6 @@ class BerthFirstEngine {
       // else it is only POSSIBLE (step 4): TB's main line carries every train for Brighton, few of which come to Portslade.
       if (v.state === 'approaching' && !this.routes.isCertain(v.dir, v.berth)) {
         const done = this.order ? this.order.nothingLeft(v, now) : this.fixes.has('bookedMade') && this._bookedAllMade(v, now);
-        if (done && this.order) v.done = true;
         const d = done ? null : this._decideUnlinked(v, now);
         if (d && d.timed) v.timedBy = d.by; else v.state = 'possible';
       }
@@ -791,10 +794,11 @@ class BerthFirstEngine {
       let r = this.runs.get(key);
       if (!r) { r = { crossing: this.id, day: londonDateStamp(new Date(nowMs)), dir: v.dir, id: v.id, berths: [], crossedAt: null, crossedAs: null, linked: false, off: false, lastSeen: nowMs }; this.runs.set(key, r); }
       r.lastSeen = nowMs;
-      if (v.linked) r.linked = true;
-      // Taken off by its timetable, or (inOrder) with nothing left on it: no evidence for the type share, which is for trains the
-      // timetable says nothing of. Counted there, the daily 2Y13, 2Y57 and 2Y61 took single trains' warnings away (2Y43, 28 Nov).
-      if (v.state === 'off' || v.done) r.off = true;
+      // The share is of trains the timetable has nothing for about then. inOrder must not change who is in it: a train counts as
+      // linked where the usual rules would link it, not where only its own list does or doesn't. The returns (3S93, 3S97) are most
+      // of the few such trains near Yapton; without them single trains lost 3-7 min of warning (2Y43, 5E90 28 Nov; 1C33, 5N69).
+      if (this.order ? this.usual.has(v.id) : v.linked) r.linked = true;
+      if (v.state === 'off') r.off = true;
       if (v.state === 'crossed') {
         if (r.crossedAt == null && Number.isFinite(v.expectedMs)) { r.crossedAt = v.expectedMs; r.crossedAs = v.headcode || v.label; }
       } else if (!this.routes.isCertain(v.dir, v.berth) && !r.berths.some(b => b[0] === v.berth)) {

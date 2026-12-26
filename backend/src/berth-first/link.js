@@ -53,7 +53,8 @@ const entryKey = (rec, kind) => `${kind}|${rec.uid || ''}|${rec.headcode}|${rec.
 
 // opts.had: Map(train id → Set of entryKey) — the entries each train was linked to before. A train whose state is
 // 'crossed' is linked only to one of those.
-// opts.order: the train's own list, followed in order (own-order.js rule(entry, direction); engine fix inOrder), or absent.
+// opts.order: the train's own list, followed in order (own-order.js rule(entry, direction); engine fix inOrder), or absent. Its
+// `usual` set is filled with the trains the rules without it have an entry for.
 // opts.returns: Set of the timetable entries that are the way back of a run whose way out has been crossed (engine _returnLegs).
 function linkEntries(trains, ldb, cif, opts = {}) {
   const had = opts.had || null;
@@ -75,6 +76,9 @@ function linkEntries(trains, ldb, cif, opts = {}) {
         if (had && tr.state === 'crossed' && !(had.get(tr.id) || new Set()).has(entryKey(rec, kind))) continue;
         const at = entryTime(rec, kind);
         if (at === null || tr.expectedMs === null) continue;
+        const late = tr.expectedMs - at;                 // + = the train is behind its entry's time
+        const usual = late <= LATE_MS && late >= -(opts.returns && opts.returns.has(rec) ? EARLY_RETURN_MS : EARLY_MS);
+        if (usual && opts.order && opts.order.usual && !tr.keptName) opts.order.usual.add(tr.id);
         // A train the crossing sees more than once (own-order.js): never an entry it has used; its next one however late, and up to
         // LATE_MS before it is expected (real ones: 156 of 157 within that). Earlier than that it is passing by on other work: 3S93,
         // 1 Dec 2026, was in a far-out berth of the way in at 08:33 and came over at 12:18, expected 13:20.
@@ -85,8 +89,7 @@ function linkEntries(trains, ldb, cif, opts = {}) {
           if (r && r.at - tr.expectedMs <= LATE_MS) own = r.at;
         }
         if (own !== null) { pairs.push({ tr, rec, fit: Math.min(Math.abs(tr.expectedMs - own), Math.abs(tr.expectedMs - at)) + rank * 6 * 3600e3 }); continue; }
-        const late = tr.expectedMs - at;                 // + = the train is behind its entry's time
-        if (late > LATE_MS || late < -(opts.returns && opts.returns.has(rec) ? EARLY_RETURN_MS : EARLY_MS)) continue;
+        if (!usual) continue;
         // An earlier name fits only after every later one: rank it behind them.
         pairs.push({ tr, rec, fit: Math.abs(late) + rank * 6 * 3600e3 });
       }
