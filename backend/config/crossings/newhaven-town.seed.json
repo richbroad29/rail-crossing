@@ -97,7 +97,7 @@
     "ttlSecs": 240
   },
   "presentation": {
-    "listed": false,
+    "listed": true,
     "appName": "Newhaven Town Crossing",
     "appShortName": "Crossing",
     "stationName": "Newhaven Town",

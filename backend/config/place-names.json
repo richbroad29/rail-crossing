@@ -34,7 +34,12 @@
     "WILDJN": "Hampden Park",
     "STLNDEM": "St Leonards Depot",
     "WOKIUSG": "Woking Sidings",
-    "EBOUOTM": "Eastbourne Sidings"
+    "EBOUOTM": "Eastbourne Sidings",
+    "NEWHVMD": "Newhaven Aggregates Terminal",
+    "TONBDWG": "Tonbridge West Yard",
+    "NEASDGS": "Neasden Sidings",
+    "CRAWFYO": "Crawley Freight Yard",
+    "CRKLDBC": "Cricklewood Aggregates"
   },
   "kept": [
     "LOVRSWS",
@@ -52,6 +57,8 @@
     "STHRHMJ",
     "EBOUSID",
     "OREESDG",
-    "DOLMORS"
+    "DOLMORS",
+    "ACTONTC",
+    "LANGREC"
   ]
 }
