@@ -173,12 +173,28 @@ console.log('\nRow layout: an upcoming closure\n');
   const row = C.rowHtml(upcoming[0], new Date(T0));
   check('the time it closes on the left', /cr-when">(\d\d:\d\d)</.test(row), true);
   check('how long underneath, with the card\'s own formatter', /cr-under">Closed for ([^<]*)</.exec(row)[1],
-        P.fmtDownFor(upcoming[0].end - (upcoming[0].predictedStart || upcoming[0].start)));
+        P.fmtLength(upcoming[0].end - (upcoming[0].predictedStart || upcoming[0].start), upcoming[0].predictedStart - T0));
   check('how soon in the pill, fmtWhen capitalised', /cr-pill">([^<]*)</.exec(row)[1],
         (s => s.charAt(0).toUpperCase() + s.slice(1))(P.fmtWhen(upcoming[0].predictedStart - T0, upcoming[0].window.halfWidthSecs >= 60)));
   check('no direction arrow before the origin', /cr-train">A → B</.test(row), true);
   check('listHtml picks rows only when asked', /cr-row/.test(C.listHtml(upcoming, new Date(T0), 3, T0)), false);
   check('...and rows when asked', /cr-row/.test(C.listHtml(upcoming, new Date(T0), 3, T0, { layout: 'rows' })), true);
+}
+
+console.log('\nAn hour or more: hours and minutes, no seconds (Rich, 26 Dec 2026)\n');
+{
+  const S = 1000, M = 60 * S, H = 60 * M;
+  [[59 * M + 59 * S, '59m 59s'], [H, '1h 0m'], [H + 29 * S, '1h 0m'], [H + 30 * S, '1h 1m'], [2 * H - 20 * S, '2h 0m'],
+   [824 * M + 28 * S, '13h 44m'], [827 * M + 39 * S, '13h 48m'], [1402 * M, '23h 22m']]
+    .forEach(([ms, want]) => check('countdown, ' + ms / S + ' s', P.fmtCountdown(ms), want));
+  [[59 * M, 'in 59 min'], [59 * M + 40 * S, 'in 60 min'], [H, 'in 1h 0m'], [824 * M + 28 * S, 'in 13h 44m'], [927 * M, 'in 15h 27m']]
+    .forEach(([ms, want]) => check('rounded pill, ' + ms / S + ' s', P.fmtWhen(ms, true), want));
+  // "Closed for" / "Open for" on the public pages: [length, how far off its event is, wanted]. Nearer than an hour, the
+  // same words as before (fmtDownFor); an hour or more, to the nearest minute.
+  [[190 * S, H - S, '3m 10s'], [20 * S, 5 * M, '20 secs'], [190 * S, H, '3 mins'], [110 * S, 5 * H, '2 mins'], [80 * S, 5 * H, '1 min'],
+   [30 * S, 5 * H, '1 min'], [29 * S, 5 * H, 'under a minute'], [59 * M + 30 * S, 5 * H, '1h 0m'], [59 * M + 50 * S, 10 * M, '59m 50s'],
+   [99 * M + 50 * S, 5 * H, '1h 40m'], [99 * M + 50 * S, 10 * M, '1h 40m'], [99 * M + 26 * S, 10 * M, '1h 39m']]
+    .forEach(([ms, away, want]) => check('length, ' + ms / S + ' s, event ' + away / S + ' s off', P.fmtLength(ms, away), want));
 }
 
 console.log();

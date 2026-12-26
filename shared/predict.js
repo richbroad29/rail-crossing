@@ -26,8 +26,16 @@
   // ---- formatters -----------------------------------------------------------------
   function fmtTime(d) { if (!d) return '--:--'; return d.toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
   function fmtShort(d) { if (!d) return ''; return d.toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit'}); }
+  // An hour or more is hours and minutes, to the nearest minute, no seconds: "13h 44m" (Rich, 26 Dec 2026). The pages list
+  // the next morning's first trains all night since 23 Dec, and "824m 28s" is not a time anyone can read.
+  var HOUR_MS = 3600000;
+  function fmtHours(ms) {
+    var m = Math.round(ms / 60000);
+    return Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
+  }
   function fmtCountdown(ms) {
     if (ms <= 0) return 'NOW';
+    if (ms >= HOUR_MS) return fmtHours(ms);
     var s = Math.floor(ms / 1000), m = Math.floor(s / 60), sec = s % 60;
     return m > 0 ? m + 'm ' + sec + 's' : sec + 's';
   }
@@ -37,7 +45,7 @@
   }
   function fmtCountdownRough(ms) {
     var m = Math.round(ms / 60000);
-    return m <= 0 ? 'now' : m + ' min';
+    return m <= 0 ? 'now' : ms >= HOUR_MS ? fmtHours(ms) : m + ' min';
   }
   // The "when" half of a closure pill, as a phrase rather than a bare value — the
   // template used to prefix "in " unconditionally, so a countdown sitting at or past
@@ -85,12 +93,24 @@
   // spells its unit out — "3m" alone was easy to scan as seconds. Mixed values stay
   // compact ("2m 40s"); spelling those out overflows the card. Same 10 s rounding, so
   // the card and the pill can never disagree.
+  // An hour or more is hours and minutes: "1h 40m".
   function fmtDownFor(ms) {
     var s = Math.max(10, Math.round(ms / 10000) * 10);
+    if (ms >= HOUR_MS) return fmtHours(ms);
     if (s < 60) return s + ' secs';
     var m = Math.floor(s / 60), sec = s % 60;
     if (sec === 0) return m + (m === 1 ? ' min' : ' mins');
     return m + 'm ' + sec + 's';
+  }
+
+  // "Closed for" / "Open for" on the public pages, boxes and rows alike. `awayMs` is how far off the event it belongs to
+  // is: an hour or more, and its countdown has no seconds, so its length has none either, to the nearest minute ("3 mins";
+  // "under a minute", never "0 mins"). Nearer than that it is fmtDownFor, as ever: Rich, 26 Dec 2026, nothing under an
+  // hour changes.
+  function fmtLength(ms, awayMs) {
+    if (!(awayMs >= HOUR_MS)) return fmtDownFor(ms);
+    var m = Math.round(ms / 60000);
+    return m < 1 ? 'under a minute' : m >= 60 ? fmtHours(ms) : m + (m === 1 ? ' min' : ' mins');
   }
 
   // ---- closure mapping ------------------------------------------------------------
@@ -832,7 +852,7 @@
     fmtHeld: fmtHeld, fmtEta: fmtEta, heldRef: heldRef, barrierCurrent: barrierCurrent, slideMinimums: slideMinimums,
     NOT_SEEN_MS: NOT_SEEN_MS, parseForecast: parseForecast, slideForecast: slideForecast, forecastLook: forecastLook,
     forecastNext: forecastNext, forecastFirst: forecastFirst, forecastOverdue: forecastOverdue,
-    fmtDuration: fmtDuration, fmtDownFor: fmtDownFor,
+    fmtDuration: fmtDuration, fmtDownFor: fmtDownFor, fmtLength: fmtLength,
     buildClosures: buildClosures, getWindowTier: getWindowTier, parseTrains: parseTrains,
     derive: derive, stateLabel: stateLabel,
     proximity: proximity, etaToCrossing: etaToCrossing, eta: eta,

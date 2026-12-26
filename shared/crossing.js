@@ -101,7 +101,7 @@ function addAsApp() {
 // was split to prevent.
 var fmtTime = PREDICT.fmtTime, fmtShort = PREDICT.fmtShort, fmtCountdown = PREDICT.fmtCountdown,
     fmtWhen = PREDICT.fmtWhen, fmtSoon = PREDICT.fmtSoon,
-    fmtDuration = PREDICT.fmtDuration, fmtDownFor = PREDICT.fmtDownFor;
+    fmtDuration = PREDICT.fmtDuration, fmtLength = PREDICT.fmtLength;
 // How long the crossing stays clear from `time`: the gap from it to the EARLIEST predicted
 // close still to come, excluding the period that ends at `time` itself. Walks the period list
 // rather than reading derive(), which surfaces only the FIRST upcoming closure — while the
@@ -150,7 +150,8 @@ var cardShiftEnd = 0;      // while now < this, an animation owns the DOM; don't
 var cardShiftId = 0;       // the slide a waiting animation frame belongs to; the snap-back moves it on
 
 // One card = one upcoming event: when it happens, over how long the state it starts lasts.
-function buildEventCard(kind, pr, closedForMs, openForMs) {
+// `t` (now): an event an hour or more away has its length in whole minutes (PREDICT.fmtLength).
+function buildEventCard(kind, pr, closedForMs, openForMs, t) {
   // The next close is a forecast train (design §6): no open time is known after it, and the close is a clock time
   // "around" it, or "Not yet seen".
   if (pr.fc && kind === 'open' && pr.status !== 'CLOSED') return { kind: 'open', at: null };
@@ -161,12 +162,12 @@ function buildEventCard(kind, pr, closedForMs, openForMs) {
     return { kind: 'open', at: pr.nextOpenTime, held: pr.openHeld, awaiting: pr.openAwaiting, unknown: pr.openUnknown,
              sub: pr.openHeld ? ''
                               : pr.openUntilFc ? 'Open until around ' + PREDICT.fmtShort(pr.openUntilFc.f.at)
-                              : (openForMs > 0 ? 'Open for ' + fmtDownFor(openForMs) : '') };
+                              : (openForMs > 0 ? 'Open for ' + fmtLength(openForMs, pr.nextOpenTime - t) : '') };
   }
   // The real barrier: the close estimate has passed and it is not down yet -> "Overdue".
   return { kind: 'close', at: pr.nextCloseTime, held: pr.closeHeld, behind: pr.closeBehind, awaiting: pr.closeAwaiting,
            sub: pr.closeHeld ? ''
-                             : (closedForMs > 0 ? 'Closed for ' + fmtDownFor(closedForMs) : '') };
+                             : (closedForMs > 0 ? 'Closed for ' + fmtLength(closedForMs, pr.nextCloseTime - t) : '') };
 }
 
 // A held value (a minimum) is its figure in grey with "or more" on the line under it, never a countdown: "More than 2m 2s"
@@ -224,8 +225,8 @@ function fillEventCard(slot, ev, t, heldT) {
 function renderEventCards(pr, t, closedForMs, openForMs) {
   var heldT = pr.heldRef;
   var kinds = pr.status === 'CLOSED' ? ['open', 'close'] : ['close', 'open'];
-  var evs = [buildEventCard(kinds[0], pr, closedForMs, openForMs),
-             buildEventCard(kinds[1], pr, closedForMs, openForMs)];
+  var evs = [buildEventCard(kinds[0], pr, closedForMs, openForMs, t),
+             buildEventCard(kinds[1], pr, closedForMs, openForMs, t)];
   var track = $('cardsTrack');
   // Mid-animation: leave the DOM alone. The shifted strip is showing slots 1 and 2, which
   // ARE the current pair, so arriving here late costs nothing but a second of countdown.
