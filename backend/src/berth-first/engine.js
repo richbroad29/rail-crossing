@@ -729,6 +729,7 @@ class BerthFirstEngine {
       // else it is only POSSIBLE (step 4): TB's main line carries every train for Brighton, few of which come to Portslade.
       if (v.state === 'approaching' && !this.routes.isCertain(v.dir, v.berth)) {
         const done = this.order ? this.order.nothingLeft(v, now) : this.fixes.has('bookedMade') && this._bookedAllMade(v, now);
+        if (done && this.order) v.done = true;
         const d = done ? null : this._decideUnlinked(v, now);
         if (d && d.timed) v.timedBy = d.by; else v.state = 'possible';
       }
@@ -791,7 +792,9 @@ class BerthFirstEngine {
       if (!r) { r = { crossing: this.id, day: londonDateStamp(new Date(nowMs)), dir: v.dir, id: v.id, berths: [], crossedAt: null, crossedAs: null, linked: false, off: false, lastSeen: nowMs }; this.runs.set(key, r); }
       r.lastSeen = nowMs;
       if (v.linked) r.linked = true;
-      if (v.state === 'off') r.off = true;
+      // Taken off by its timetable, or (inOrder) with nothing left on it: no evidence for the type share, which is for trains the
+      // timetable says nothing of. Counted there, the daily 2Y13, 2Y57 and 2Y61 took single trains' warnings away (2Y43, 28 Nov).
+      if (v.state === 'off' || v.done) r.off = true;
       if (v.state === 'crossed') {
         if (r.crossedAt == null && Number.isFinite(v.expectedMs)) { r.crossedAt = v.expectedMs; r.crossedAs = v.headcode || v.label; }
       } else if (!this.routes.isCertain(v.dir, v.berth) && !r.berths.some(b => b[0] === v.berth)) {

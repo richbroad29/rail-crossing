@@ -105,6 +105,14 @@ function world(list) {
   const never = world([leg('9Z99', 'N1', 'down', '05:00')]);
   check('a number that has not crossed is never "nothing left"', never.left('9Z99', 'up', '05:00'), false);
 }
+// A train with nothing left on its list says nothing about trains the timetable doesn't know (unlinked.js, type share).
+{
+  const { BerthFirstEngine } = quiet(() => require('../src/berth-first/engine')), routes = require('../config/crossings/yapton.routes.json');
+  const rec = done => { const e = quiet(() => new BerthFirstEngine('yapton', { ...def, engineFixes: ['inOrder'] }, routes)), out = []; e.runLog = r => out.push(r);
+    e.view = [{ id: 7, dir: 'up', state: 'possible', berth: 'BM:H392', headcode: '2Y13', label: '2Y13', entry: { enteredAt: at('09:05') }, ...(done ? { done } : {}) }];
+    e._noteRuns(at('09:05')); e.view = []; e.flushRuns(at('10:05'), true); return [out[0].off, e.history.share.size]; };
+  check('its run is left out of the share; any other unmatched train counts', [rec(true), rec(false)], [[true, 0], [false, 2]]);
+}
 // On other work hours before its next crossing: not on its way yet.
 {
   const L = [leg('3S93', 'G1', 'up', '07:31'), leg('3S93', 'G1', 'down', '13:20')], w = world(L); w.cross(L[0], '3S93', 'up', '07:50');
