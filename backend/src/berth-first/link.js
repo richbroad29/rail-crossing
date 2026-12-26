@@ -75,12 +75,14 @@ function linkEntries(trains, ldb, cif, opts = {}) {
         if (had && tr.state === 'crossed' && !(had.get(tr.id) || new Set()).has(entryKey(rec, kind))) continue;
         const at = entryTime(rec, kind);
         if (at === null || tr.expectedMs === null) continue;
-        // A train the crossing sees more than once (own-order.js): never an entry it has used; its next one whenever it comes.
+        // A train the crossing sees more than once (own-order.js): never an entry it has used; its next one however late, and up to
+        // LATE_MS before it is expected (real ones: 156 of 157 within that). Earlier than that it is passing by on other work: 3S93,
+        // 1 Dec 2026, was in a far-out berth of the way in at 08:33 and came over at 12:18, expected 13:20.
         let own = null;
         if (opts.order && tr.state !== 'crossed') {
           const e = kind === 'cif' ? rec : opts.order.twin(rec, tr.dir), r = e ? opts.order.rule(e, tr.dir) : undefined;
           if (r === null) continue;
-          if (r) own = r.at;
+          if (r && r.at - tr.expectedMs <= LATE_MS) own = r.at;
         }
         if (own !== null) { pairs.push({ tr, rec, fit: Math.min(Math.abs(tr.expectedMs - own), Math.abs(tr.expectedMs - at)) + rank * 6 * 3600e3 }); continue; }
         const late = tr.expectedMs - at;                 // + = the train is behind its entry's time

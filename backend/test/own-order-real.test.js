@@ -81,7 +81,7 @@ module.exports = { run, never, warned, hm };
 
 if (require.main === module) (async () => {
   const two = async (hc, days) => [await run(hc, days, []), await run(hc, days, ['inOrder'])];
-  const kept = (a, b) => warned(b).every((w, i) => w[2] >= warned(a)[i][2]);
+  const kept = (a, b) => warned(b).every((w, i) => w[2] >= warned(a)[i][2] - 1);   // to the minute
   // 3S93, rail cleaning, 1 Dec: down 12:18 (booked 13:32), up 12:46, then in and out of Barnham.
   let [a, b] = await two('3S93', ['2026-12-01']);
   check('3S93: without the fix, counted down twice more after its last crossing', never(a), [['down', '01 12:51', 15], ['down', '01 13:37', 3]]);
@@ -97,7 +97,7 @@ if (require.main === module) (async () => {
   [a, b] = await two('3S97', ['2026-11-21', '2026-11-22']);
   check('3S97: the third and fourth crossings of the night are still listed', [b.crossed.slice(2, 4), kept(a, b)], [[['down', '21 23:42'], ['up', '21 23:53']], true]);
   check('...counted down again after midnight without the fix, not with it', [never(a).filter(s => s[1] < '22 06').length, never(b).filter(s => s[1] < '22 06').length], [2, 0]);
-  check("...on the 22nd it was booked back at 18:55 and did not come: that countdown is its timetable's and stays", never(b).map(s => s[1]), ['22 18:36', '22 18:47']);
+  check("...on the 22nd it was booked back at 18:55, headed that way and did not come: that countdown is its timetable's and stays", never(b).map(s => s[1]), ['22 18:27', '22 18:47']);
   // 1S70: a different train with the same number the next morning.
   [a, b] = await two('1S70', ['2026-11-21', '2026-11-22']);
   check("1S70: the next morning's train is another one, listed exactly as before", [b.crossed, JSON.stringify(a.spells) === JSON.stringify(b.spells)], [[['down', '21 22:59'], ['down', '22 08:17']], true]);

@@ -105,6 +105,19 @@ function world(list) {
   const never = world([leg('9Z99', 'N1', 'down', '05:00')]);
   check('a number that has not crossed is never "nothing left"', never.left('9Z99', 'up', '05:00'), false);
 }
+// On other work hours before its next crossing: not on its way yet.
+{
+  const L = [leg('3S93', 'G1', 'up', '07:31'), leg('3S93', 'G1', 'down', '13:20')], w = world(L); w.cross(L[0], '3S93', 'up', '07:50');
+  check('in a far-out berth 4 h before its next crossing: not matched to it; an hour before: matched', [w.match('3S93', 'down', '09:18', '08:33'), w.match('3S93', 'down', '12:18', '11:44')], [null, 'G1 13:20']);
+}
+// The engine: a train that has crossed one way and comes that way again under the number it kept.
+{
+  const { BerthFirstEngine } = quiet(() => require('../src/berth-first/engine')), routes = require('../config/crossings/yapton.routes.json');
+  const eng = fixes => quiet(() => new BerthFirstEngine('yapton', { ...def, engineFixes: fixes }, routes));
+  const same = { headcode: '2Q53', labels: ['2Q53'], labelAt: [1000], crossedAt: { down: 5000 }, path: [] }, renamed = { ...same, headcode: '2S81', labels: ['1S62', '2S81'], labelAt: [1000, 9000] };
+  check('with the fix it can be matched by the number it kept, and a renamed one only by its new number', [eng(['inOrder'])._linkNames(same, 'down'), eng(['inOrder'])._linkNames(renamed, 'down')], [['2Q53'], ['2S81']]);
+  check('...without it, not by the number it crossed under, as before', [eng(undefined)._linkNames(same, 'down'), eng(undefined)._linkNames(renamed, 'down')], [[], ['2S81']]);
+}
 // Off unless asked for.
 {
   const L = [leg('3S93', 'G1', 'down', '13:32'), leg('3S93', 'G1', 'up', '16:00')], T = quiet(() => new Timing('yapton', def)); T.scheduleTrains = L;

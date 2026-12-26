@@ -580,8 +580,11 @@ class BerthFirstEngine {
       if (this.routes.clears.some(c => c.dir === d && p[i][0] === c.to && p[i - 1][0] === c.from)) at = p[i][1];
     }
     if (at === null) return undefined;
-    if (!e.labelAt) return [];
-    return [...new Set(e.labels.filter((l, k) => e.labelAt[k] > at && isHeadcode(l)).reverse())];
+    const since = e.labelAt ? [...new Set(e.labels.filter((l, k) => e.labelAt[k] > at && isHeadcode(l)).reverse())] : [];
+    // With the fix inOrder, also by the number it still carries: the crossings made under it are ticked off, so only one still
+    // to come can match (2Q53, 26 Nov: over Yapton six times in 2 h 15 under one number).
+    if (this.order && !since.length && e.headcode) since.push(e.headcode);
+    return since;
   }
 
   // Each train's latest crossing each way, kept on it for as long as it is tracked: its path keeps only the last 90 min
@@ -918,6 +921,7 @@ class BerthFirstEngine {
     this.forecast = [];
     const waiting = merged.filter(m => m.bfId == null), board = waiting.filter(m => m.source === 'ldbsv');
     for (const m of waiting) {
+      if (this.order && m.entry && this.order.rule(m.entry, m.direction, now) === null) continue;   // a crossing its run has made or gone past
       // the timetable's copy of a train the board has, or the board's copy of one under way (as above, not linked)
       if ((m.source === 'ldbsv' ? kept : kept.concat(board)).some(o => (o.source === 'ldbsv') !== (m.source === 'ldbsv') && sameTrain(o, m))) continue;
       const f = this._forecastRow(m, now);

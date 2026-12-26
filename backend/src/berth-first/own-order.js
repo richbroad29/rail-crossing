@@ -11,7 +11,7 @@
 // So: each crossing is ticked off as the train makes it, against the entry it was linked to (`tick`). Once a run has
 // started,
 //   - an entry ticked off, or booked before the last one ticked off, is never used again;
-//   - the next entry on the run's list is its train's however early or late it comes, and is expected at the last crossing
+//   - the next entry on the run's list is its train's however late it comes, and up to two hours early (link.js), and is expected at the last crossing
 //     + the booked gap between the two while it runs early (`next`, `_expect`);
 //   - one further on is not, unless the next is the other way (then a crossing was missed, and the usual rules apply);
 //   - with nothing left to come, a train seen on an approach again is not counted down to until it has passed the last place
@@ -92,7 +92,7 @@ class OwnOrder {
   }
 
   // For link.js: may a train coming to the crossing on `dir` be this entry's? null = no; { at } = yes, whatever its booked
-  // time says, and it should cross at `at`; undefined = by the usual rules.
+  // time says: it should cross at `at`; undefined = by the usual rules.
   rule(entry, dir, now) {
     const o = this.read(now);
     if (o.made.has(entry) || o.over.has(entry)) return null;
