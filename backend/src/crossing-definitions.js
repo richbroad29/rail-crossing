@@ -166,6 +166,7 @@ function definitionProblems(def) {
 // with (earlyReturn made Polegate worse: 3S93 goes back past it to Eastbourne first). Absent = off, as before the fix.
 const ENGINE_FIXES = {
   aheadGone: 'a train in front counts only if it will still be there when this one reaches the point the groups read (groups/facts.js; Polegate)',
+  inOrder: 'a train that crosses more than once follows its own timetable in order: each crossing ticked off, the next one expected however early or late, none left = not counted down (own-order.js; Yapton)',
   bookedMade: 'a train that has made every crossing it is booked for one way is only possible when seen on that approach again (engine.js _bookedAllMade; Wallsend, Pevensey)',
   earlyReturn: 'a train on its way back is matched to its booked return up to 8 h early once the way out is crossed (engine.js _returnLegs, link.js; Wallsend, Pevensey)'
 };

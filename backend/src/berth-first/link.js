@@ -53,6 +53,7 @@ const entryKey = (rec, kind) => `${kind}|${rec.uid || ''}|${rec.headcode}|${rec.
 
 // opts.had: Map(train id → Set of entryKey) — the entries each train was linked to before. A train whose state is
 // 'crossed' is linked only to one of those.
+// opts.order: the train's own list, followed in order (own-order.js rule(entry, direction); engine fix inOrder), or absent.
 // opts.returns: Set of the timetable entries that are the way back of a run whose way out has been crossed (engine _returnLegs).
 function linkEntries(trains, ldb, cif, opts = {}) {
   const had = opts.had || null;
@@ -74,6 +75,14 @@ function linkEntries(trains, ldb, cif, opts = {}) {
         if (had && tr.state === 'crossed' && !(had.get(tr.id) || new Set()).has(entryKey(rec, kind))) continue;
         const at = entryTime(rec, kind);
         if (at === null || tr.expectedMs === null) continue;
+        // A train the crossing sees more than once (own-order.js): never an entry it has used; its next one whenever it comes.
+        let own = null;
+        if (opts.order && tr.state !== 'crossed') {
+          const e = kind === 'cif' ? rec : opts.order.twin(rec, tr.dir), r = e ? opts.order.rule(e, tr.dir) : undefined;
+          if (r === null) continue;
+          if (r) own = r.at;
+        }
+        if (own !== null) { pairs.push({ tr, rec, fit: Math.min(Math.abs(tr.expectedMs - own), Math.abs(tr.expectedMs - at)) + rank * 6 * 3600e3 }); continue; }
         const late = tr.expectedMs - at;                 // + = the train is behind its entry's time
         if (late > LATE_MS || late < -(opts.returns && opts.returns.has(rec) ? EARLY_RETURN_MS : EARLY_MS)) continue;
         // An earlier name fits only after every later one: rank it behind them.
