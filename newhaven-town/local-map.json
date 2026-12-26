@@ -1,6 +1,6 @@
 {
   "_generated": "scripts/render-local-maps.mjs; do not edit",
-  "made": "2026-11-24",
+  "made": "2026-12-26",
   "zoom": 15,
   "widthMetres": 550,
   "stations": [
@@ -10,7 +10,12 @@
     {
       "name": "KFC",
       "kind": "takeaway",
-      "metres": 147
+      "metres": 145
+    },
+    {
+      "name": "The Sidings",
+      "kind": "community centre",
+      "metres": 167
     }
   ]
 }
