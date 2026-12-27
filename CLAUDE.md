@@ -151,9 +151,13 @@ the changed ones (the index last, per the type's own instructions).
 Seventeen interface skills by Emil Kowalski, in `.claude/skills/` (MIT; the exact version is in `skills-lock.json`). The
 ones that suit this site: `emil-design-eng` and `improve-animations` (movement), `fix-layout-shift`, `mobile-native`,
 `break-ui` (worst-case data), `prototype`. `animate-expo`, `write-swift`, `ask-sonner` and `pick-ui-library` are for other
-kinds of project. **Where a skill and the design system disagree, the design system wins**: press is a background change
-here, never the skills' `scale(0.97)`; the countdown slide keeps its own curve. Update them with
-`npx skills update --project`, then read the diff.
+kinds of project. **Where a skill and the design system disagree, the design system wins**: the countdown slide keeps its
+own curve, for example. Update the skills with `npx skills update --project`, then read the diff.
+
+**The press (Rich, 2026-12-27):** buttons and list rows shrink 3% (`scale(.97)`) as well as changing colour. It is one rule
+in `shared/menu.css`: a `<button>` gets it by itself; a new link drawn as a button or a row has to be named there. Its
+`::after` keeps the full size pressable, because a click on the very edge of a shrunken button is otherwise lost. The
+Nearby cards change colour only: shrinking one makes their swipeable strip jump 4px sideways.
 
 Movement on the public pages (2026-12-27): only an answer to a tap, or the barrier itself, moves. Things that open also
 close (menu, pop-ups, the map's card), as CSS transitions on the `hidden` attribute (`transition-behavior:allow-discrete`,

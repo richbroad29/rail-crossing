@@ -103,6 +103,17 @@ button,summary,.pm-row,.pm-item,.pm-seemore,.setup-btn,.feedback-link,.soon-btn,
 /* Keyboard focus: one ring everywhere, sea blue on the page and sand on the sea-blue header. */
 :focus-visible{outline:2px solid var(--rc-accent);outline-offset:2px}
 .top :focus-visible{outline-color:var(--rc-on-hero)}
+/* Pressed (Rich, 2026-12-27): every button and every list row shrinks 3% under the finger as its colour changes. One
+   rule for the whole site, so a new button gets it by being a <button>; a link drawn as a button or a row is named
+   here. Colour only: the Nearby cards (shrinking one makes the browser re-snap the strip, which slides 4px sideways),
+   the questions, which open where they are, and the map library's own + and −. */
+@media (prefers-reduced-motion:no-preference){
+  :where(button:not([class*="maplibregl"]),.setup-btn,.feedback-link,.soon-btn,.hp-btn,.pm-seemore,.pm-link,.pm-item,a.pm-row){transition:transform .16s var(--rc-ease-out)}
+  :where(button:not([class*="maplibregl"]),.setup-btn,.feedback-link,.soon-btn,.hp-btn,.pm-seemore,.pm-link,.pm-item,a.pm-row):active:not(:disabled){transform:scale(.97)}
+  /* It still catches the press over its full size: a click right on the edge would otherwise land beside the shrunk
+     button on release, and do nothing. */
+  :where(button:not([class*="maplibregl"]),.setup-btn,.feedback-link,.soon-btn,.hp-btn,.pm-seemore,.pm-link,.pm-item,a.pm-row):active:not(:disabled)::after{content:'';position:absolute;inset:-3px -2%;z-index:-1}
+}
 /* A question's answer unfolds with its chevron, where the browser can animate the native <details> (Chrome and Edge,
    Dec 2026); elsewhere it opens at once, as before. No script: find-in-page still opens a closed one. */
 @supports (interpolate-size:allow-keywords){
