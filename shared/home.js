@@ -701,6 +701,9 @@
     return { evaluate: evaluate };
   })();
 
+  // iPhones show a pressed control's :active colour only on a page that listens for touches, so this does, and no more.
+  document.addEventListener('touchstart', function () {}, { passive: true });
+
   // ---- Add as app (the homepage's own copy of the crossing page's logic in shared/crossing.js) ---
   var installPrompt = null;
   var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -735,9 +738,13 @@
         t = 'Add to your home screen';
         body = '<p>Open railcrossing.uk on your phone, then use your browser’s menu: <strong>Add to Home Screen</strong> (iPhone: Share → Add to Home Screen).</p>';
       }
-      $('appModalTitle').textContent = t; $('appModalBody').innerHTML = body; $('appModal').hidden = false;
+      $('appModalTitle').textContent = t; $('appModalBody').innerHTML = body;
+      appModalFrom = b; $('appModal').hidden = false; $('appModalBox').focus();
     });
   });
-  $('appModalClose').addEventListener('click', function () { $('appModal').hidden = true; });
-  $('appModal').addEventListener('click', function (e) { if (e.target === $('appModal')) $('appModal').hidden = true; });
+  var appModalFrom = null;   // the button that opened it: closing puts the keyboard back there
+  function closeAppModal() { $('appModal').hidden = true; if (appModalFrom) appModalFrom.focus(); appModalFrom = null; }
+  $('appModalClose').addEventListener('click', closeAppModal);
+  $('appModal').addEventListener('click', function (e) { if (e.target === $('appModal')) closeAppModal(); });
+  $('appModal').addEventListener('keydown', function (e) { if (e.key === 'Escape') closeAppModal(); });
 })();
