@@ -22,7 +22,7 @@ body.pm-lock{overflow:hidden}
 .pm-warn{color:var(--pm-warn)}
 .pm-note ol.loc-steps{margin:8px 0 8px 18px;padding:0;display:flex;flex-direction:column;gap:5px;color:var(--pm-fg)}
 .pm-note ol.loc-steps strong{color:var(--rc-strong)}
-.pm-eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--pm-dim);padding:10px 12px 4px}
+.pm-eyebrow{font-size:12px;font-weight:600;color:var(--pm-dim);padding:10px 12px 4px}
 .pm-nearest-live{border-top:1px solid var(--pm-line);margin-top:4px}
 .pm-seemore,.pm-link{display:block;width:100%;text-align:center;padding:10px;font:inherit;font-size:13px;font-weight:600;color:var(--pm-accent);text-decoration:none;background:none;border:0;border-radius:10px;cursor:pointer}
 .pm-seemore:active,.pm-link:active{background:var(--pm-raise)}
