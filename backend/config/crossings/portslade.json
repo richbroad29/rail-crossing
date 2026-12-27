@@ -319,6 +319,8 @@
     },
     "_comment_countUnseen": "A booked train not moving yet (standing at Brighton) counts down from the departure board or timetable until this many seconds before it crosses, then goes back to \"Expected around\" (src/berth-first/engine.js _countsDown). 98% of trains are moving by then: east 451 s, west 297 s, 1,375 trains, 2-8 Dec 2026, from the signalling log. Rich agreed 22 Dec 2026."
   },
+  "_comment_push": "The page takes changes from the server as they happen (GET /crossing/portslade/stream, src/push.js), as Yapton's and Polegate's do, instead of asking every 10 s (Rich agreed 27 Dec 2026). Read by scripts/build-crossings.js on main; the server streams every crossing whether or not this is set.",
+  "push": true,
   "live": {
     "ttlSecs": 240
   },
