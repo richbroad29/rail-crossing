@@ -155,7 +155,7 @@
   <div class="section section-plain">
     <div class="section-hdr">
       <h2 class="sec-h2">Upcoming closures</h2>
-      <button class="refresh-btn" id="refreshBtn" type="button" aria-label="Refresh live times" data-track="refresh: {{id}} page" onclick="refreshData()"></button>
+      <button class="refresh-btn" id="refreshBtn" type="button" aria-label="Refresh live times" data-track="refresh: {{id}} page" onclick="refreshData(true)"></button>
     </div>
     <!-- Placeholder cards the size of real ones, so the list doesn't push the page down when the
          first closures arrive (that shift was 0.09 CLS on a phone; Google's limit is 0.1). The usual
@@ -232,8 +232,9 @@
   </div>
 </nav>
 
-<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
-  <div class="modal" onclick="event.stopPropagation()">
+<!-- Escape is caught here, not on the document, so it closes the pop-up and leaves the menu under it open. -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)" onkeydown="if(event.key==='Escape')closeModal(event)">
+  <div class="modal" id="modalBox" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1" onclick="event.stopPropagation()">
     <h3 id="modalTitle"></h3>
     <div id="modalBody"></div>
     <button class="modal-close" onclick="closeModal()">Got it</button>

@@ -347,9 +347,13 @@ function buildClosuresFromVps(closures) { return PREDICT.buildClosures(closures,
 var refreshSvgArrow = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 8a6 6 0 11-1.5-4"/><path d="M14 2v4h-4"/></svg>';
 var refreshSvgTick = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8.5l3.5 3.5 6.5-8"/></svg>';
 
+// The arrow turns and becomes a tick only for a refresh somebody asked for. The page fetches by itself every 10 s;
+// until 2026-12-27 each of those spun it too, the only thing moving on a page where nothing had changed.
+var refreshTickTimer = null;
 function setRefreshState(state) {
   var btn = $('refreshBtn');
   if (!btn) return;
+  if (refreshTickTimer) { clearTimeout(refreshTickTimer); refreshTickTimer = null; }
   if (state === 'loading') {
     btn.classList.remove('refresh-done');
     btn.innerHTML = refreshSvgArrow;
@@ -360,27 +364,30 @@ function setRefreshState(state) {
     btn.classList.remove('refreshing');
     btn.classList.add('refresh-done');
     btn.innerHTML = refreshSvgTick;
-    setTimeout(function() { setRefreshState('idle'); }, 1500);
+    refreshTickTimer = setTimeout(function() { setRefreshState('idle'); }, 1500);
   } else {
     btn.classList.remove('refreshing', 'refresh-done');
     btn.innerHTML = refreshSvgArrow;
   }
 }
 
-async function refreshData() {
+// byHand: the refresh button, whose icon answers (setRefreshState). Not the page's own 10 s poll.
+async function refreshData(byHand) {
+  if (!CFG) return;   // no settings file yet: initCrossing is retrying, and there is nothing to draw the answer with
   try {
-    setRefreshState('loading');
-    $('errorBox').classList.add('hidden');
+    if (byHand) setRefreshState('loading');
     var liveTrains = await fetchNationalRail();
+    $('errorBox').classList.add('hidden');   // only now, so a message still true does not blink at every poll
     useTrains(liveTrains);
-    setRefreshState('done');
+    updateStatus();   // at once, as the stream does, not up to a second later: the barrier is what people came for
+    if (byHand) setRefreshState(liveData === 'failed' ? 'idle' : 'done');
   } catch(e) {
     // A fault in drawing the page, not in reaching the data (fetchNationalRail catches its own). The reason is for
     // the console; the visitor gets what to do.
     console.error('Refresh error:', e);
     $('errorBox').textContent = 'Something went wrong showing the times. Reload the page to try again.';
     $('errorBox').classList.remove('hidden');
-    setRefreshState('idle');
+    if (byHand) setRefreshState('idle');
   }
 }
 
@@ -399,17 +406,16 @@ function useTrains(liveTrains) {
     var cutoff = new Date(new Date().getTime() - 3600000);
     trainHistory = trainHistory.filter(function(t) { return t.bestTime > cutoff; });
     lastRefreshTs = new Date();
-  } else if (outage) {
-    // The outage message is in the list (renderClosures); nothing to add at the foot of the page.
-    trains = [];
-    $('errorBox').classList.add('hidden');
-  } else if (lastError) {
-    // The poll failed: the status box says so (showNoLiveData) and so does the list (renderClosures). Its reason
-    // ("Failed to fetch") is no use to a visitor and sat at the foot of the page; it is in the console.
+  } else if (outage || liveData === 'failed') {
+    // The outage message is in the list (renderClosures), and a failed poll is said in the status box and the list (its
+    // technical reason, "Failed to fetch", is in the console); nothing to add at the foot of the page.
     trains = [];
     $('errorBox').classList.add('hidden');
   } else {
     trains = [];
+    // The old "Data: LIVE" card is gone — LIVE was the expected state ~always and
+    // told the user nothing. Only the failure cases are worth surfacing, and the
+    // error box already does that; "no data" now gets its own message there.
     $('errorBox').textContent = 'No live data — showing nothing rather than a stale guess.';
     $('errorBox').classList.remove('hidden');
   }
@@ -461,13 +467,25 @@ function shownForecasts() {
   return PREDICT.slideForecast(forecastRows, age);
 }
 
+// The page's placeholder rows (crossing-page template) with a message in the first. No live data is a pause, not an
+// ending: with the room kept, the page below stays put when the data goes and when it comes back (it jumped up by
+// 193px, 0.09 on Google's layout-shift scale where 0.1 fails).
+function waitingRows(text) {
+  function row(t) {
+    return '<div class="cr-row cr-skel"' + (t ? '' : ' aria-hidden="true"') + '><span class="cr-when">&nbsp;</span>' +
+      '<span class="cr-trains"><span class="cr-train">' + (t || '&nbsp;') + '</span></span><span class="cr-under">&nbsp;</span></div>';
+  }
+  return row(text) + row('') + row('') +
+    '<button class="show-more-btn" type="button" tabindex="-1" aria-hidden="true" disabled style="visibility:hidden">Show more closures</button>';
+}
+
 function renderClosures(periods) {
   // Before the first poll returns, leave the page's placeholder cards alone: rendering an empty
   // list then wrote "No upcoming closures" with no data behind it, and collapsed the list so the
   // page jumped when the closures arrived. After a failed poll, say there is no data (see liveData).
   if (liveData === 'loading') return;
   if (liveData === 'failed') {
-    $('closureList').innerHTML = '<div class="empty">No live data right now</div>';
+    $('closureList').innerHTML = waitingRows('No live data right now');
     $('showMoreBtn').classList.add('hidden');
     return;
   }
@@ -526,14 +544,14 @@ function showMoreClosures() {
 // claim about the barrier), no lights, no countdowns.
 // The design's words for an outage (§5.11, agreed with Rich 19 Nov; backend berth-first feed-health.js OUTAGE_MESSAGE).
 var OUTAGE_TEXT = 'Network Rail data is currently unavailable, so we can\u2019t predict closures. We\u2019re working to get this fixed.';
+var boomsPlaced = false;   // the drawing shows a real barrier state (updateStatus)
 function showNoLiveData() {
-  var card = $('statusCard');
-  card.classList.remove('pulse');
+  boomsPlaced = false; $('barrierWrap').classList.remove('bw-moves');   // placed, not swung: the barrier has not moved
   setStatusTone('NONE');
   $('statusTitle').textContent = 'NO LIVE DATA';
   // The backend cannot predict (outage): the same look, its message in the list below (renderClosures).
   $('statusMsg').textContent = outage ? 'Network Rail data is unavailable' : 'Can\u2019t reach the train data. Retrying\u2026';
-  setBarrierTone(null);   // no state class = no booms (crossing.css)
+  setBarrierTone(null);   // no state class = no booms (crossing.css .barrier-arm)
   ['lightA', 'lightB'].forEach(function(id) { $(id).setAttribute('opacity', '0'); $(id).setAttribute('class', ''); });
   for (var i = 0; i < 2; i++) {
     $('c' + i + 'label').textContent = '';
@@ -579,9 +597,7 @@ function updateStatus() {
     else if (pr.openUnknown) { msg = 'No train expected — opening time unknown'; }
     else if (pr.openAwaiting) { msg = 'Opening any moment'; }
     else { msg = openMs <= 0 ? 'Opening soon' : 'Opening in ' + fmtCountdown(openMs); }
-    $('statusCard').classList.add('pulse');
   } else {
-    $('statusCard').classList.remove('pulse');
     if (upcoming) {
       var ms = nextCloseTime.getTime() - t;
       // The heading names the state once; this line says why or when, never the heading's words again (live-crossings
@@ -609,16 +625,14 @@ function updateStatus() {
   // frame when raised (see the note on the svg). Do not reintroduce a scale here: shrinking
   // the boom as it rises keeps it in frame but draws a stubby half-boom, which reads as a
   // broken barrier rather than a raised one.
+  // They swing (crossing.css .bw-moves) only from a state already on the page: the first drawing, on opening the page or
+  // after an outage, puts them where they are. Swinging there showed barriers rising that had been up all along.
+  if (boomsPlaced) $('barrierWrap').classList.add('bw-moves');
+  boomsPlaced = true;
   var deg = status === 'CLOSED' ? 0 : status === 'CLOSING_SOON' ? 55 : 80;
-  // Out of no state (loading, or the data was out) the booms were hidden, so there is no movement to
-  // show: they appear at their angle. Turning there would draw a barrier moving that did not move.
-  var wrap = $('barrierWrap'), armL = $('barrierArmL'), armR = $('barrierArmR');
-  var appearing = !BARRIER_TONES.some(function (c) { return wrap.classList.contains(c); });
-  if (appearing) armL.style.transition = armR.style.transition = 'none';
-  armL.style.transform = 'rotate(-' + deg + 'deg)';
-  armR.style.transform = 'rotate(' + deg + 'deg)';
+  $('barrierArmL').style.transform = 'rotate(-' + deg + 'deg)';
+  $('barrierArmR').style.transform = 'rotate(' + deg + 'deg)';
   setBarrierTone(status);
-  if (appearing) { void wrap.offsetWidth; armL.style.transition = armR.style.transition = ''; }
   // setAttribute('class'), NOT .className: on an SVG element className is a read-only
   // SVGAnimatedString, so `el.className = 'blink-a'` silently does nothing — which is why
   // the wig-wag lights appeared but never actually blinked.
@@ -967,12 +981,17 @@ function showModal(type) {
   }
   $('modalTitle').textContent = title;
   $('modalBody').innerHTML = body;
+  modalFrom = document.activeElement;
   $('modalOverlay').classList.add('show');
+  $('modalBox').focus();
 }
+var modalFrom = null;   // where the keyboard was: closing the pop-up goes back there
 
 function closeModal(e) {
   if (e && e.stopPropagation) e.stopPropagation();
   $('modalOverlay').classList.remove('show');
+  if (modalFrom && modalFrom.focus) modalFrom.focus();
+  modalFrom = null;
 }
 
 async function initCrossing(id) {
@@ -989,7 +1008,12 @@ async function initCrossing(id) {
     PREDICT.setChain(CFG.chain);   // this crossing's berth chain (shared/predict.js setChain)
     PREDICT.setDirections(CFG.directions);   // ...and how each of its directions is drawn
   } catch(e) {
-    $('statusMsg').textContent = 'Failed to load config: ' + e.message;
+    // The settings file didn't arrive (a dropped connection, usually). The same words and look as losing the train data,
+    // and a new try every 10 s: this used to say "Failed to load config" under "Loading" and stop for good.
+    console.error('Settings error:', e);
+    liveData = 'failed';
+    updateStatus();
+    setTimeout(function () { initCrossing(id); }, 10000);
     return;
   }
 
