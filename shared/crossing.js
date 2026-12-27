@@ -398,8 +398,10 @@ async function refreshData(byHand) {
     updateStatus();   // at once, as the stream does, not up to a second later: the barrier is what people came for
     if (byHand) setRefreshState(!liveTrains || liveData === 'failed' ? 'idle' : 'done');   // the tick only for new data
   } catch(e) {
+    // A fault in drawing the page, not in reaching the data (fetchNationalRail catches its own). The reason is for
+    // the console; the visitor gets what to do.
     console.error('Refresh error:', e);
-    $('errorBox').textContent = 'Error: ' + e.message;
+    $('errorBox').textContent = 'Something went wrong showing the times. Reload the page to try again.';
     $('errorBox').classList.remove('hidden');
     if (byHand) setRefreshState('idle');
   }
@@ -562,7 +564,8 @@ function showMoreClosures() {
 }
 
 // No data to describe (see liveData): say so in the status card, and put the rest back to the
-// page's own LOADING look — grey booms as drawn in the markup, no lights, no countdowns.
+// page's own LOADING look — the posts and the road with no booms (a boom, up or down, would be a
+// claim about the barrier), no lights, no countdowns.
 // The design's words for an outage (§5.11, agreed with Rich 19 Nov; backend berth-first feed-health.js OUTAGE_MESSAGE).
 var OUTAGE_TEXT = 'Network Rail data is currently unavailable, so we can\u2019t predict closures. We\u2019re working to get this fixed.';
 var boomsPlaced = false;   // the drawing shows a real barrier state (updateStatus)
@@ -572,9 +575,7 @@ function showNoLiveData() {
   $('statusTitle').textContent = 'NO LIVE DATA';
   // The backend cannot predict (outage): the same look, its message in the list below (renderClosures).
   $('statusMsg').textContent = outage ? 'Network Rail data is unavailable' : 'Can\u2019t reach the train data. Retrying\u2026';
-  $('barrierArmL').style.transform = '';
-  $('barrierArmR').style.transform = '';
-  setBarrierTone(null);
+  setBarrierTone(null);   // no state class = no booms (crossing.css .barrier-arm)
   ['lightA', 'lightB'].forEach(function(id) { $(id).setAttribute('opacity', '0'); $(id).setAttribute('class', ''); });
   for (var i = 0; i < 2; i++) {
     $('c' + i + 'label').textContent = '';
