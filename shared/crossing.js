@@ -543,8 +543,6 @@ function showMoreClosures() {
 var OUTAGE_TEXT = 'Network Rail data is currently unavailable, so we can\u2019t predict closures. We\u2019re working to get this fixed.';
 var boomsPlaced = false;   // the drawing shows a real barrier state (updateStatus)
 function showNoLiveData() {
-  var card = $('statusCard');
-  card.classList.remove('pulse');
   boomsPlaced = false; $('barrierWrap').classList.remove('bw-moves');   // placed, not swung: the barrier has not moved
   setStatusTone('NONE');
   $('statusTitle').textContent = 'NO LIVE DATA';
@@ -598,9 +596,7 @@ function updateStatus() {
     else if (pr.openUnknown) { msg = 'No train expected — opening time unknown'; }
     else if (pr.openAwaiting) { msg = 'Opening any moment'; }
     else { msg = openMs <= 0 ? 'Opening soon' : 'Opening in ' + fmtCountdown(openMs); }
-    $('statusCard').classList.add('pulse');
   } else {
-    $('statusCard').classList.remove('pulse');
     if (upcoming) {
       var ms = nextCloseTime.getTime() - t;
       // The heading names the state once; this line says why or when, never the heading's words again (live-crossings

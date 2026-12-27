@@ -172,11 +172,9 @@ h1.hdr-title{margin:6px 0 0}
 @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
 .blink-a{animation:blink 1s infinite}
 .blink-b{animation:blink 1s infinite .5s}
-@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.02)}}
-.pulse{animation:pulse 2s infinite}
-/* Less movement asked for: the box, the booms and the lamps hold still (the lamps lit), and the words carry the state. */
+/* Less movement asked for: the booms and the lamps hold still (the lamps lit), and the words carry the state. */
 @media (prefers-reduced-motion:reduce){
-  .pulse,.blink-a,.blink-b,.refresh-btn.refreshing svg{animation:none}
+  .blink-a,.blink-b,.refresh-btn.refreshing svg{animation:none}
   .bw-moves g{transition:none}
   .modal,.show .modal{transform:none}
   @starting-style{.show .modal{transform:none}}
