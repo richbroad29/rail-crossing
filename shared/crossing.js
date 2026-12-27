@@ -375,8 +375,10 @@ async function refreshData() {
     useTrains(liveTrains);
     setRefreshState('done');
   } catch(e) {
+    // A fault in drawing the page, not in reaching the data (fetchNationalRail catches its own). The reason is for
+    // the console; the visitor gets what to do.
     console.error('Refresh error:', e);
-    $('errorBox').textContent = 'Error: ' + e.message;
+    $('errorBox').textContent = 'Something went wrong showing the times. Reload the page to try again.';
     $('errorBox').classList.remove('hidden');
     setRefreshState('idle');
   }
@@ -401,14 +403,14 @@ function useTrains(liveTrains) {
     // The outage message is in the list (renderClosures); nothing to add at the foot of the page.
     trains = [];
     $('errorBox').classList.add('hidden');
+  } else if (lastError) {
+    // The poll failed: the status box says so (showNoLiveData) and so does the list (renderClosures). Its reason
+    // ("Failed to fetch") is no use to a visitor and sat at the foot of the page; it is in the console.
+    trains = [];
+    $('errorBox').classList.add('hidden');
   } else {
     trains = [];
-    // The old "Data: LIVE" card is gone — LIVE was the expected state ~always and
-    // told the user nothing. Only the failure cases are worth surfacing, and the
-    // error box already does that; "no data" now gets its own message there.
-    $('errorBox').textContent = lastError
-      ? 'Error: ' + lastError
-      : 'No live data — showing nothing rather than a stale guess.';
+    $('errorBox').textContent = 'No live data — showing nothing rather than a stale guess.';
     $('errorBox').classList.remove('hidden');
   }
   // Render the backend's pre-computed closures — they carry the authoritative,
@@ -520,7 +522,8 @@ function showMoreClosures() {
 }
 
 // No data to describe (see liveData): say so in the status card, and put the rest back to the
-// page's own LOADING look — grey booms as drawn in the markup, no lights, no countdowns.
+// page's own LOADING look — the posts and the road with no booms (a boom, up or down, would be a
+// claim about the barrier), no lights, no countdowns.
 // The design's words for an outage (§5.11, agreed with Rich 19 Nov; backend berth-first feed-health.js OUTAGE_MESSAGE).
 var OUTAGE_TEXT = 'Network Rail data is currently unavailable, so we can\u2019t predict closures. We\u2019re working to get this fixed.';
 function showNoLiveData() {
@@ -530,9 +533,7 @@ function showNoLiveData() {
   $('statusTitle').textContent = 'NO LIVE DATA';
   // The backend cannot predict (outage): the same look, its message in the list below (renderClosures).
   $('statusMsg').textContent = outage ? 'Network Rail data is unavailable' : 'Can\u2019t reach the train data. Retrying\u2026';
-  $('barrierArmL').style.transform = '';
-  $('barrierArmR').style.transform = '';
-  setBarrierTone(null);
+  setBarrierTone(null);   // no state class = no booms (crossing.css)
   ['lightA', 'lightB'].forEach(function(id) { $(id).setAttribute('opacity', '0'); $(id).setAttribute('class', ''); });
   for (var i = 0; i < 2; i++) {
     $('c' + i + 'label').textContent = '';
@@ -609,9 +610,15 @@ function updateStatus() {
   // the boom as it rises keeps it in frame but draws a stubby half-boom, which reads as a
   // broken barrier rather than a raised one.
   var deg = status === 'CLOSED' ? 0 : status === 'CLOSING_SOON' ? 55 : 80;
-  $('barrierArmL').style.transform = 'rotate(-' + deg + 'deg)';
-  $('barrierArmR').style.transform = 'rotate(' + deg + 'deg)';
+  // Out of no state (loading, or the data was out) the booms were hidden, so there is no movement to
+  // show: they appear at their angle. Turning there would draw a barrier moving that did not move.
+  var wrap = $('barrierWrap'), armL = $('barrierArmL'), armR = $('barrierArmR');
+  var appearing = !BARRIER_TONES.some(function (c) { return wrap.classList.contains(c); });
+  if (appearing) armL.style.transition = armR.style.transition = 'none';
+  armL.style.transform = 'rotate(-' + deg + 'deg)';
+  armR.style.transform = 'rotate(' + deg + 'deg)';
   setBarrierTone(status);
+  if (appearing) { void wrap.offsetWidth; armL.style.transition = armR.style.transition = ''; }
   // setAttribute('class'), NOT .className: on an SVG element className is a read-only
   // SVGAnimatedString, so `el.className = 'blink-a'` silently does nothing — which is why
   // the wig-wag lights appeared but never actually blinked.

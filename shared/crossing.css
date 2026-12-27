@@ -10,7 +10,7 @@ h1.hdr-title{margin:6px 0 0}
 
 /* The one call to action in the menu drawer, so it gets the solid accent fill. Sea blue so it
    can't be confused with the red/amber/green barrier states. */
-.add-app-btn{flex-shrink:0;white-space:nowrap;height:40px;padding:0 16px 0 13px;border-radius:20px;border:none;background:var(--rc-accent);color:var(--rc-on-accent);font-family:inherit;font-size:14px;font-weight:650;line-height:1;display:inline-flex;align-items:center;gap:7px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.add-app-btn{flex-shrink:0;white-space:nowrap;height:44px;padding:0 16px 0 13px;border-radius:22px;border:none;background:var(--rc-accent);color:var(--rc-on-accent);font-family:inherit;font-size:14px;font-weight:650;line-height:1;display:inline-flex;align-items:center;gap:7px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .add-app-btn:active{background:var(--rc-accent-press)}
 .add-app-btn.hidden{display:none}
 
@@ -38,6 +38,9 @@ h1.hdr-title{margin:6px 0 0}
 .bw-post{fill:var(--rc-post)}
 .bw-road{stroke:var(--rc-road)}
 #lightA,#lightB{fill:var(--rc-lamp)}
+/* No state class (loading, no live data) = no booms: drawn level they read as "barriers down" */
+.barrier-arm{visibility:hidden;transition:transform 1s ease}
+.bw-closed .barrier-arm,.bw-closing .barrier-arm,.bw-open .barrier-arm{visibility:visible}
 .arm-bar{fill:var(--rc-arm-idle)}
 .stripe{fill:var(--rc-stripe-idle)}
 .bw-closed .arm-bar{fill:var(--rc-arm-closed)}.bw-closed .stripe{fill:var(--rc-stripe-closed)}
@@ -134,8 +137,9 @@ h1.hdr-title{margin:6px 0 0}
 .fb-notsure{width:100%;margin-top:9px;padding:8px;border-radius:8px;border:1px solid var(--rc-line);background:transparent;color:var(--rc-dim);font-size:12px;font-weight:600;cursor:pointer}
 .fb-notsure:active{background:var(--rc-press)}
 .fb-none{font-size:11px;color:var(--rc-dim);padding:6px 0}
-.setup-row{display:flex;gap:8px}
-.setup-btn{flex:1;padding:10px 12px;border-radius:10px;border:1px solid var(--rc-line);background:var(--rc-surface);color:var(--rc-text);font-size:14px;font-weight:650;line-height:1.25;text-align:center;cursor:pointer;display:flex;align-items:center;justify-content:center;min-height:50px}
+/* Side by side where both labels fit on one line, otherwise one above the other at full width */
+.setup-row{display:flex;flex-wrap:wrap;gap:8px}
+.setup-btn{flex:1 1 auto;padding:10px 12px;border-radius:10px;border:1px solid var(--rc-line);background:var(--rc-surface);color:var(--rc-text);font-size:14px;font-weight:650;line-height:1.25;text-align:center;cursor:pointer;display:flex;align-items:center;justify-content:center;min-height:50px}
 .setup-btn:active{background:var(--rc-press)}
 .setup-btn.coffee-btn{background:var(--rc-donate);color:var(--rc-on-donate);border-color:var(--rc-donate)}
 .setup-btn.coffee-btn:active{background:var(--rc-donate-press)}
@@ -156,6 +160,8 @@ h1.hdr-title{margin:6px 0 0}
 .blink-b{animation:blink 1s infinite .5s}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.02)}}
 .pulse{animation:pulse 2s infinite}
+/* Reduced motion: the lamps stay lit without flashing, the box is still and the booms change place at once */
+@media (prefers-reduced-motion:reduce){.pulse,.blink-a,.blink-b,.refresh-btn.refreshing svg{animation:none}.barrier-arm{transition:none}}
 .landing{max-width:480px;margin:0 auto;padding:40px 16px;text-align:center}
 .landing h1{font-size:24px;font-weight:700;margin-bottom:8px}
 .landing p{font-size:13px;color:var(--rc-dim);margin-bottom:24px}
@@ -171,7 +177,7 @@ h1.hdr-title{margin:6px 0 0}
 .dbg-divider{border-top:1px solid var(--rc-debug-line);margin:6px 0}
 
 /* About this crossing, How it works, Quick links: section headings and their content */
-.about-hdr{font-size:19px;font-weight:800;letter-spacing:-.3px;margin:0 0 10px}
+.about-hdr{font-size:19px;font-weight:800;letter-spacing:-.3px;margin:0 0 10px;text-wrap:balance}
 /* Where the About figures come from: one quiet line under the questions (2026-12-13). */
 .about-source{margin:12px 0 0;font-size:12.5px;line-height:1.45;color:var(--rc-dim)}
 .about-source a{color:var(--rc-link)}
@@ -182,7 +188,7 @@ h1.hdr-title{margin:6px 0 0}
 .cq:last-child{border-bottom:0}
 .cq summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:10px 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .cq summary::-webkit-details-marker{display:none}
-.cq summary h3{font-size:15px;line-height:1.35;font-weight:650;color:var(--rc-text-2);margin:0}
+.cq summary h3{font-size:15px;line-height:1.35;font-weight:650;color:var(--rc-text-2);margin:0;text-wrap:balance}
 .cq summary::after{content:'›';flex-shrink:0;width:20px;text-align:center;font-size:22px;line-height:1;color:var(--rc-dim);transform:rotate(90deg);transition:transform .2s ease}
 .cq[open] summary::after{transform:rotate(-90deg)}
 .cq summary:active{background:var(--rc-press)}
@@ -191,8 +197,9 @@ h1.hdr-title{margin:6px 0 0}
 .nowrap{white-space:nowrap}
 .about-map{display:block;margin:0 0 12px}
 .about-map img{display:block;width:100%;height:auto;border-radius:10px;border:1px solid var(--rc-line-soft)}
-.footer-nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 20px;font-size:14px;margin:8px 0 12px}
-.footer-nav a{color:var(--rc-dim);text-decoration:none;display:inline-flex;align-items:center;min-height:32px}
+/* 44px tap targets: the space between the links is inside them */
+.footer-nav{display:flex;flex-wrap:wrap;justify-content:center;font-size:14px;margin:0 0 6px}
+.footer-nav a{color:var(--rc-dim);text-decoration:none;display:inline-flex;align-items:center;min-height:44px;padding:0 10px}
 .footer-nav a:active{color:var(--rc-text)}
 /* Pinch-zoom is allowed (no user-scalable=no): a quick double tap on a control must not zoom instead */
 a,button{touch-action:manipulation}
