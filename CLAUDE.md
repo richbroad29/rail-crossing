@@ -146,6 +146,21 @@ Mac in `~/rc-data/design-system/`. `build-tokens.py` regenerates `tokens.json` f
 session without that folder reads the artifact's files back with the Artifact tool, edits them, and republishes only
 the changed ones (the index last, per the type's own instructions).
 
+### The design skills (emilkowalski/skills, installed 2026-12-27)
+
+Seventeen interface skills by Emil Kowalski, in `.claude/skills/` (MIT; the exact version is in `skills-lock.json`). The
+ones that suit this site: `emil-design-eng` and `improve-animations` (movement), `fix-layout-shift`, `mobile-native`,
+`break-ui` (worst-case data), `prototype`. `animate-expo`, `write-swift`, `ask-sonner` and `pick-ui-library` are for other
+kinds of project. **Where a skill and the design system disagree, the design system wins**: press is a background change
+here, never the skills' `scale(0.97)`; the countdown slide keeps its own curve. Update them with
+`npx skills update --project`, then read the diff.
+
+Movement on the public pages (2026-12-27): only an answer to a tap, or the barrier itself, moves. Things that open also
+close (menu, pop-ups, the map's card), as CSS transitions on the `hidden` attribute (`transition-behavior:allow-discrete`,
+with the old look for browsers without it), so they can be interrupted. The curves are `--rc-ease-out` and
+`--rc-ease-drawer` in theme.css. The booms swing only from a state already drawn (`bw-moves`), and the refresh icon turns
+only for a tap, never for the page's own 10 s poll. Everything has a `prefers-reduced-motion` form that fades instead.
+
 ### The look lives in `shared/theme.css` (2026-11 rebrand, "Seaside")
 
 Every colour on the public pages is a `--rc-*` name in `shared/theme.css`; the stylesheets refer to the names

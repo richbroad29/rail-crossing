@@ -17,7 +17,7 @@ h1.hdr-title{margin:6px 0 0}
 /* The barrier status box, inside the header: what is happening now on the left, the barrier
    drawing on the right. Its tone is a class set by crossing.js (setStatusTone / setBarrierTone)
    so the colours stay in shared/theme.css; no class = the page's own LOADING look. */
-.status-card{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;border-radius:10px;padding:12px 10px 12px 16px;text-align:left;background:var(--rc-status-idle);color:var(--rc-on-hero);transition:all .5s}
+.status-card{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;border-radius:10px;padding:12px 10px 12px 16px;text-align:left;background:var(--rc-status-idle);color:var(--rc-on-hero);transition:background-color .5s,color .5s}
 .status-card.st-closed{background:var(--rc-closed);color:var(--rc-on-closed);box-shadow:var(--rc-closed-glow)}
 .status-card.st-closing{background:var(--rc-closing);color:var(--rc-on-closing);box-shadow:var(--rc-closing-glow)}
 .status-card.st-open{background:var(--rc-open);color:var(--rc-on-open);box-shadow:var(--rc-open-glow)}
@@ -43,6 +43,13 @@ h1.hdr-title{margin:6px 0 0}
 .bw-closed .arm-bar{fill:var(--rc-arm-closed)}.bw-closed .stripe{fill:var(--rc-stripe-closed)}
 .bw-closing .arm-bar{fill:var(--rc-arm-closing)}.bw-closing .stripe{fill:var(--rc-stripe-closing)}
 .bw-open .arm-bar{fill:var(--rc-arm-open)}.bw-open .stripe{fill:var(--rc-stripe-open)}
+/* The booms swing when the barriers do, and only then: bw-moves is not on the drawing until its first state has been
+   drawn (crossing.js updateStatus), so opening the page never shows barriers rising that were already up. */
+.bw-moves g{transition:transform 1s ease}
+/* Narrower phones: "Barriers down" and "Crossing clear" stay on one line beside the drawing, so the box keeps its height
+   as the state changes. Until 2026-12-27 they wrapped below 375px, on 360px Android phones above all: 28px taller. */
+@media (max-width:374px){.barrier-wrap svg{width:112px}}
+@media (max-width:359px){.status-title{font-size:21px;line-height:1.31}.barrier-wrap svg{width:88px}}
 
 /* Two-slot timeline, drawn as two figures side by side with a rule between them. The track
    holds THREE slots — two visible, one waiting off the right edge — and a state change slides
@@ -64,8 +71,9 @@ h1.hdr-title{margin:6px 0 0}
 @media (prefers-reduced-motion:reduce){.cards-track{transition:none}}
 .card{flex:0 0 calc((100% - 28px)/2);position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;min-height:76px;min-width:0}
 .card::after{content:'';position:absolute;top:0;bottom:0;right:-14.5px;width:1px;background:var(--rc-line-soft)}
-/* crossing.js writes "Next Open" / "Next Close"; shown in sentence case. */
-.card-label{font-size:13px;font-weight:600;color:var(--rc-dim);text-transform:lowercase}
+/* crossing.js writes "Next Open" / "Next Close"; shown in sentence case. The line keeps its height while empty (before
+   the first data, and with none), so the figure under it does not drop when the words arrive. */
+.card-label{min-height:1.25em;line-height:1.25;font-size:13px;font-weight:600;color:var(--rc-dim);text-transform:lowercase}
 .card-label::first-letter{text-transform:uppercase}
 .card-value{font-size:30px;font-weight:800;letter-spacing:-.6px;line-height:1.1;font-variant-numeric:tabular-nums}
 .card-value.cv-idle{color:var(--rc-idle-text)}.card-value.cv-open{color:var(--rc-open-text)}
@@ -142,7 +150,17 @@ h1.hdr-title{margin:6px 0 0}
 .feedback-link{display:flex;align-items:center;justify-content:center;min-height:44px;margin-top:12px;padding:8px;border-radius:10px;border:1px solid var(--rc-line);color:var(--rc-text);font-size:14px;font-weight:650;text-align:center;text-decoration:none}
 .feedback-link:active{background:var(--rc-press)}
 .modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:var(--rc-scrim);z-index:100;align-items:center;justify-content:center;padding:20px;display:none}
-.modal-overlay.show{display:flex}.modal{background:var(--rc-surface);border-radius:16px;padding:20px;max-width:400px;width:100%;max-height:80vh;overflow-y:auto}
+.modal-overlay.show{display:flex}
+.modal{background:var(--rc-surface);border-radius:16px;padding:20px;max-width:400px;width:100%;max-height:80vh;max-height:80dvh;overflow-y:auto;overscroll-behavior:contain}
+.modal:focus{outline:none}
+/* Opens and closes as the homepage's pop-up does (home.css .hp-modal): fades, and grows the last 4% into place. */
+@supports (transition-behavior:allow-discrete){
+  .modal-overlay{opacity:0;pointer-events:none;transition:opacity .2s ease,display .2s allow-discrete}
+  .modal{transform:scale(.96);transition:transform .2s var(--rc-ease-out)}
+  .modal-overlay.show{opacity:1;pointer-events:auto;transition-duration:.25s}
+  .show .modal{transform:none;transition-duration:.25s}
+  @starting-style{.modal-overlay.show{opacity:0}.show .modal{transform:scale(.96)}}
+}
 .modal h3{font-size:18px;font-weight:800;margin-bottom:12px}
 .modal p{font-size:14px;color:var(--rc-dim);line-height:1.6;margin-bottom:8px}
 .modal ol{font-size:14px;color:var(--rc-text-2);line-height:1.8;padding-left:20px;margin-bottom:12px}
@@ -156,6 +174,13 @@ h1.hdr-title{margin:6px 0 0}
 .blink-b{animation:blink 1s infinite .5s}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.02)}}
 .pulse{animation:pulse 2s infinite}
+/* Less movement asked for: the box, the booms and the lamps hold still (the lamps lit), and the words carry the state. */
+@media (prefers-reduced-motion:reduce){
+  .pulse,.blink-a,.blink-b,.refresh-btn.refreshing svg{animation:none}
+  .bw-moves g{transition:none}
+  .modal,.show .modal{transform:none}
+  @starting-style{.show .modal{transform:none}}
+}
 .landing{max-width:480px;margin:0 auto;padding:40px 16px;text-align:center}
 .landing h1{font-size:24px;font-weight:700;margin-bottom:8px}
 .landing p{font-size:13px;color:var(--rc-dim);margin-bottom:24px}
@@ -194,8 +219,6 @@ h1.hdr-title{margin:6px 0 0}
 .footer-nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 20px;font-size:14px;margin:8px 0 12px}
 .footer-nav a{color:var(--rc-dim);text-decoration:none;display:inline-flex;align-items:center;min-height:32px}
 .footer-nav a:active{color:var(--rc-text)}
-/* Pinch-zoom is allowed (no user-scalable=no): a quick double tap on a control must not zoom instead */
-a,button{touch-action:manipulation}
 
 /* Coming-soon crossing pages and county lists (scripts/templates/soon-page.html, county-page.html).
    Their rows are the burger menu's (shared/menu.css), so a crossing looks the same everywhere. */
@@ -206,8 +229,9 @@ a,button{touch-action:manipulation}
 .soon-btn:active{background:var(--rc-accent-press)}
 .soon-fund{font-size:13px;color:var(--rc-dim);text-align:center;margin-top:10px}
 .soon-fund a{color:var(--rc-link)}
-.near-list .pm-row,.county-list .pm-row{padding:8px 4px;min-height:46px}
-.county-town{font-size:15px;font-weight:800;letter-spacing:-.2px;color:var(--rc-text);margin:16px 4px 2px}
+/* The rows' words line up with the headings; only their pressed colour reaches out past them. */
+.near-list .pm-row,.county-list .pm-row{padding:8px 4px;min-height:46px;margin-left:-4px;margin-right:-4px}
+.county-town{font-size:15px;font-weight:800;letter-spacing:-.2px;color:var(--rc-text);margin:16px 0 2px}
 .county-town:first-child{margin-top:2px}
 .info-text a{color:var(--rc-link)}
 .footer-credit{margin-top:6px;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
