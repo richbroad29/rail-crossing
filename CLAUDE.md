@@ -124,6 +124,14 @@ behaviour); 0 = never queued. For a new crossing: run the backtest, read N off Â
 
 The **frontend has no build step** â€” edit files, push to `main`, GitHub Pages deploys within ~1 minute.
 
+### When the train data stops arriving (2026-12-27)
+
+`shared/crossing.js` describes the last data for `STALE_MS` (90 s), then says "No live data" and asks again at once. Before
+this, a page whose requests hung, or a phone waking up, ran its old closures out and said "Crossing clear". One lost poll
+changes nothing on the page. A request gets 8 s; an answer that lands after a newer one (poll or stream) is dropped. A
+stream refused with an error (502 while the server restarts) is opened again 20-40 s later: EventSource gives up on those
+for good. Checked by `node .claude/skills/crossing-audit/scripts/stale-data-test.js`.
+
 ### The design system: read it before any design, copy or frontend change (2026-11-25)
 
 The public site's whole look and voice is written up as a design system, **railcrossing.uk Seaside**:

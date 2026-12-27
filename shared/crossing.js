@@ -44,7 +44,13 @@ var liveData = 'n/a';
 // STREAM_QUIET_MS (no connection, a dropped one, a sleeping tab), or when Show More asks for more closures than the
 // stream carries (STREAM_LIMIT, backend push.js).
 var STREAM_LIMIT = 6, STREAM_QUIET_MS = 15000;
-var stream = null, streamState = null, lastStreamAt = 0;
+var stream = null, streamState = null, lastStreamAt = 0, streamRetry = null;
+// How long the last data is still described (27 Dec 2026): past this the page says "No live data". Without a limit the
+// closures it knew of ran out one by one and it said "Crossing clear". The homepage map's rule for its dots, and predict.js's
+// for a held close.
+var STALE_MS = 90000;
+// A request that never answers is given up; an answer that lands after a newer one is dropped (pollSeq asked, takenSeq shown).
+var POLL_TIMEOUT_MS = 8000, pollSeq = 0, takenSeq = 0;
 
 var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPadOS 13+ reports as a Mac
@@ -301,24 +307,32 @@ function getOpenAfter(direction, train) {
   return CFG.openAfter || 0.75;
 }
 
+// The trains, [] with no data to show, or null when what is on the page still stands.
 async function fetchNationalRail() {
-  lastError = '';
-  vpsClosures = [];
+  var seq = ++pollSeq;
+  var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  var timer = ctl ? setTimeout(function () { ctl.abort(); }, POLL_TIMEOUT_MS) : null;
   try {
     // Ask only for as many closures as we can currently display. The default response used
     // to carry the whole day — 22 periods, 18.4 KB measured, of which the page shows three
     // — and that payload was the reason the poll had to be slow. `?limit=` is what makes a
     // 10s refresh cheaper than the old 30s one; Show More raises it (see showMoreClosures).
     var url = API_BASE + '/crossing/' + crossingId + '?limit=' + Math.max(6, closuresVisible + 1);
-    var response = await fetch(url);
+    var response = await fetch(url, ctl ? { signal: ctl.signal } : undefined);
     if (!response.ok) throw new Error('HTTP ' + response.status);
     var data = await response.json();
+    if (seq < takenSeq) return null;
+    takenSeq = seq;
     return takeData(data);
   } catch(e) {
     console.error('VPS API error:', e);
+    if (seq < takenSeq || (liveData === 'ok' && Date.now() - lastPayloadAt <= STALE_MS)) return null;
     lastError = e.message;
     liveData = 'failed';
+    vpsClosures = [];
     return [];
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -377,10 +391,12 @@ async function refreshData(byHand) {
   try {
     if (byHand) setRefreshState('loading');
     var liveTrains = await fetchNationalRail();
-    $('errorBox').classList.add('hidden');   // only now, so a message still true does not blink at every poll
-    useTrains(liveTrains);
+    if (liveTrains) {
+      $('errorBox').classList.add('hidden');   // only now, so a message still true does not blink at every poll
+      useTrains(liveTrains);
+    }
     updateStatus();   // at once, as the stream does, not up to a second later: the barrier is what people came for
-    if (byHand) setRefreshState(liveData === 'failed' ? 'idle' : 'done');
+    if (byHand) setRefreshState(!liveTrains || liveData === 'failed' ? 'idle' : 'done');   // the tick only for new data
   } catch(e) {
     console.error('Refresh error:', e);
     $('errorBox').textContent = 'Error: ' + e.message;
@@ -440,13 +456,21 @@ function startStream() {
       var now = Date.now();
       if (!STREAM.apply(streamState, type, msg, now)) return;
       lastStreamAt = now;
+      takenSeq = pollSeq + 1;   // newer than any poll already asked for
       $('errorBox').classList.add('hidden');
       useTrains(takeData(STREAM.data(streamState)));
       // At once, not at the next second: a barrier coming down shows the moment the server hears of it.
       updateStatus();
     });
   });
-  // EventSource reconnects by itself (retry: 5 s, from the server); the poll covers the gap.
+  // EventSource reconnects by itself after a dropped line (retry: 5 s, from the server), but an error reply (502 while the
+  // server restarts) closes it for good. Then open a new one, 20-40 s on so every page is not back at once. The poll covers the gap.
+  stream.onerror = function () {
+    if (!stream || stream.readyState !== 2) return;
+    stopStream();
+    clearTimeout(streamRetry);
+    streamRetry = setTimeout(startStream, 20000 + Math.random() * 20000);
+  };
 }
 function stopStream() { if (stream) { stream.close(); stream = null; streamState = null; lastStreamAt = 0; } }
 
@@ -569,6 +593,8 @@ function showNoLiveData() {
 
 function updateStatus() {
   if (liveData === 'loading') return;
+  // Too old to describe: the line is lost, or the phone slept. Say so, and ask again now rather than at the next poll.
+  if (liveData === 'ok' && Date.now() - lastPayloadAt > STALE_MS) { liveData = 'failed'; refreshData(); }
   if (liveData === 'failed' || outage) { showNoLiveData(); renderClosures(); return; }
   var now = new Date();
   var t = now.getTime();
