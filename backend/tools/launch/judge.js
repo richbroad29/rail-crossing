@@ -44,7 +44,8 @@ function real(logs, def, day) {
 // ---- one day scored by the schedule, kept beside the replay ----
 function scoreDay({ dir, day, def, routes, logs, pageDir }) {
   const src = path.join(dir, `${day}.page.jsonl.gz`), out = path.join(dir, 'judge', `${day}.json.gz`);
-  if (fs.existsSync(out) && fs.statSync(out).mtimeMs > fs.statSync(src).mtimeMs) return JSON.parse(zlib.gunzipSync(fs.readFileSync(out)));
+  const at = f => (fs.existsSync(f) ? fs.statSync(f).mtimeMs : 0);   // scored again when the day, or the day after it (its closures over midnight), was replayed since
+  if (at(out) > Math.max(at(src), at(path.join(dir, `${shift(day, 1)}.page.jsonl.gz`)))) return JSON.parse(zlib.gunzipSync(fs.readFileSync(out)));
   require('../lib/remember-labels')(); if (!globalThis.PREDICT) require(path.resolve(pageDir, 'predict.js'));
   const read = d => { const f = path.join(dir, `${d}.page.jsonl.gz`); return fs.existsSync(f) ? PD.read(f) : null; };
   const dump = read(day), R = real(logs, def, day), day0 = Date.parse(day + 'T00:00:00Z');

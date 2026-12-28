@@ -55,7 +55,7 @@ const WORDS = /config\/(place-names|station-names|sclass)\.json$|package\.json$/
 function codeFiles(...files) { const all = new Set(), walk = f => { if (!all.has(f) && !WORDS.test(f)) { all.add(f); reads(f).forEach(walk); } }; files.forEach(f => walk(path.isAbsolute(f) ? f : path.join(ROOT, f))); return [...all].sort(); }
 function code(...files) { const key = files.join(); if (!codeSeen.has(key)) codeSeen.set(key, hash(codeFiles(...files).map(fileHash))); return codeSeen.get(key); }
 // a definition without its notes and dates: two that predict the same are the same
-const bare = o => (Array.isArray(o) ? o.map(bare) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([k]) => !/^_|^written$/.test(k)).map(([k, v]) => [k, bare(v)])) : o);
+const bare = o => (Array.isArray(o) ? o.map(bare) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([k]) => !/^_|^(written|provenance)$/.test(k)).map(([k, v]) => [k, bare(v)])) : o);
 const link = (from, to) => { try { fs.unlinkSync(to); } catch (e) { /* not there */ } fs.symlinkSync(from, to); };
 const weekday = d => new Date(d + 'T12:00:00Z').getUTCDay(), span = (a, b) => { const o = []; for (let d = a; d <= b; d = dayShift(d, 1)) o.push(d); return o; };
 
@@ -183,8 +183,8 @@ async function launch(id, opt) {
   const darwinFor = async (name, days) => { const have = days.filter(d => darwinDays.includes(d)); if (!boards || !have.length) return null; const out = w(`darwin-${name}.jsonl.gz`);
     await step(`darwin-${name}`, [have, fileHash(DEF), code('tools/replay/darwin-cut.js')], [out], async () => { await run(`darwin-${name}`, 'replay/darwin-cut.js', [path.join(pack, 'darwin'), `${dayShift(have[0], -1)}T21:00:00Z`, `${dayShift(have[have.length - 1], 1)}T01:00:00Z`, out, DEF]); return `${have.length} days of Darwin`; }); return out; };
 
-  // 6. every replay of one version goes in its own folder: definition + routes + the server's and the page's code
-  const page = path.join(opt.main, 'shared'), version = hash(bare(def), bits, bare(routes.directions), code('tools/replay/replay-day.js'), ['predict.js', 'closure-card.js', 'stream.js'].map(f => fileHash(path.join(page, f)))), dir = w(`replays/${version}`); fs.mkdirSync(dir, { recursive: true });
+  // 6. every replay of one version goes in its own folder: definition + routes + the server's code (its logic: what the test days judge) + the page's code
+  const page = path.join(opt.main, 'shared'), logic = hash(bare(def), bits, bare(routes.directions), code('tools/replay/replay-day.js')), version = hash(logic, ['predict.js', 'closure-card.js', 'stream.js'].map(f => fileHash(path.join(page, f)))), dir = w(`replays/${version}`); fs.mkdirSync(dir, { recursive: true });
   const judge = { dir, def, routes, logs: cut, pageDir: page, defFile: DEF, routesFile: R };
   const replay = async (d, darwin) => { const out = path.join(dir, `${d}.json`), dump = path.join(dir, `${d}.page.jsonl.gz`); if (!(exists(out) && exists(dump))) { const t = path.join(dir, 'work', d); fs.rmSync(t, { recursive: true, force: true }); fs.mkdirSync(t, { recursive: true }); const t0 = Date.now();
       await run(`replay-${d}`, 'replay/replay-day.js', [id, d, path.join(t, `${d}.json`), '--logs', cut, '--tt', tt, '--page', page, '--def', DEF, '--routes', R, '--hist', runs, ...(darwin ? ['--darwin', darwin] : []), '--closures-dump', path.join(t, `${d}.page.jsonl.gz`), '--page-dump', NIGHT.join()], { heavy: 'replay' });
@@ -198,19 +198,19 @@ async function launch(id, opt) {
   await step('faults', [version, faults, fileHash(T('launch/marks.json')), code('tools/launch/judge.js')], [], async () => {
     await pool(order, 3, async d => { await replay(d, dFault); const f = figures([d]);
       if (f.missed.length > 5 || f.never.length > 2 || f.reversedMin > 30) throw new Stop(`broken on its first days (${d}): ${f.missed.length} trains crossed without BARRIERS DOWN, ${f.never.length} closures never shown, ${f.reversedMin.toFixed(0)} min opening before closing`, `look at ${dir}/${d}.json`); });
-    const fig = figures(faults), h = held(fig, 'faults'); writeJ(w('faults.json'), fig); if (h.stop.length) throw new Stop(`${h.stop.length} fault(s) on the fault days: ${h.stop.map(m => `${m.name}: ${typeof m.value === 'number' ? +m.value.toFixed(1) : m.value}`).join('; ')}`, 'find the cause on these days, fix it for every crossing like it, then run this again (crossing-launch, "When it stops")');
+    await J.scoreDays(judge, faults); const fig = figures(faults), h = held(fig, 'faults'); writeJ(w('faults.json'), fig); if (h.stop.length) throw new Stop(`${h.stop.length} fault(s) on the fault days: ${h.stop.map(m => `${m.name}: ${typeof m.value === 'number' ? +m.value.toFixed(1) : m.value}`).join('; ')}`, 'find the cause on these days, fix it for every crossing like it, then run this again (crossing-launch, "When it stops")');
     return `no fault on ${faults.length} days: ${short(fig)}`; });
   if (opt.until === 'faults') return c;
 
   // 8. frozen, then the one look at the test days
   if (!opt['no-commit']) await freeze(c, [seedFile, R, H, DEF]);
-  const last = c.state.looks[c.state.looks.length - 1]; if (last && last.version !== version && last.days.some(d => test.includes(d))) {
+  const last = c.state.looks[c.state.looks.length - 1]; if (last && last.logic !== logic && last.days.some(d => test.includes(d))) {
     throw new Stop(`this version is not the one the test days were looked at with (${last.at.slice(0, 10)}): they can't judge it fairly`, `run again with the days chosen afresh: node tools/launch.js fresh-days ${id}`); }
-  if (!last || last.version !== version) { if (!opt['no-commit']) c.state.looks.push({ at: new Date().toISOString(), version, days: test, commit: head() }); c.save(); say(`the ${test.length} test days are opened for version ${version}`); }
+  if (!last || last.logic !== logic) { if (!opt['no-commit']) c.state.looks.push({ at: new Date().toISOString(), logic, days: test, commit: head() }); c.save(); say(`the ${test.length} test days are opened for version ${logic}`); }
   const hB = await histB; for (const x of hB) if (x.status === 'rejected') throw x.reason; const dTest = await darwinFor('test', test);
   await step('test', [version, test, fileHash(T('launch/marks.json')), code('tools/launch/judge.js')], [w('test.json')], async () => {
     await pool(test, 3, d => replay(d, dTest));
-    const fig = figures(test), h = held(fig, 'test'); fig.gates = gates(c, { def, routes, dir, test, D, CX, cut }); writeJ(w('test.json'), { ...fig, marks: h.r });
+    await J.scoreDays(judge, test); const fig = figures(test), h = held(fig, 'test'); fig.gates = gates(c, { def, routes, dir, test, D, CX, cut }); writeJ(w('test.json'), { ...fig, marks: h.r });
     if (h.stop.length) throw new Stop(`the test days: ${h.stop.map(m => `${m.name}: ${typeof m.value === 'number' ? +m.value.toFixed(1) : m.value}`).join('; ')}`, 'the cause must come from other days (the fault days, or new ones); the fixed version is then tested on new days');
     return `${short(fig)}${h.look.length ? `; to look at: ${h.look.map(m => m.name).join('; ')}` : ''}`; });
   await names; const l = c.state.looks[c.state.looks.length - 1]; if (l && !l.result) l.result = c.state.steps.test.note; c.state.done = new Date().toISOString(); c.state.now = null; c.save(); say('READY for the report: node tools/launch.js report ' + id); return c;
