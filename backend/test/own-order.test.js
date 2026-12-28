@@ -125,7 +125,7 @@ function world(list) {
   const got = linkEntries([{ id: 1, headcode: '3S93', headcodes: ['3S93'], dir: 'down', state: 'approaching', expectedMs: at('13:04') }], [], L, {});
   check('without the fix the engine is as it was: matched to the crossing it has made', got.has(L[0]), true);
   const { loadCrossings } = require('../src/crossing-definitions'), live = loadCrossings();
-  check('no crossing has it yet', Object.keys(live).filter(id => (live[id].engineFixes || []).includes('inOrder')), []);
+  check('only Yapton has it (Rich, 28 Dec 2026)', Object.keys(live).filter(id => (live[id].engineFixes || []).includes('inOrder')), ['yapton']);
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

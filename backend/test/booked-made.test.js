@@ -93,7 +93,7 @@ async function evening(editTimetable, fixes) {
   const [off, one] = [await morning(null, undefined), await evening(null, ['bookedMade'])];
   check('a crossing without the fixes keeps the engine as it was: 3S93 timed for a third crossing, 3S94 listed twice', [off.states, one], [['approaching'], [2]]);
   const { loadCrossings, definitionProblems } = require('../src/crossing-definitions'), live = loadCrossings();
-  check('Yapton and Portslade have none of them; Polegate has two, not the early return', ['yapton', 'portslade', 'polegate'].map(id => (live[id].engineFixes || []).length), [0, 0, 2]);
+  check('Yapton has only its own (inOrder, 28 Dec 2026), Portslade none; Polegate has two, not the early return', ['yapton', 'portslade', 'polegate'].map(id => live[id].engineFixes || []), [['inOrder'], [], ['aheadGone', 'bookedMade']]);
   check('...3S93 is at Eastbourne between crossing Polegate and coming back: an early return would list it there', live.polegate.engineFixes.includes('earlyReturn'), false);
   check('a fix that does not exist is refused', definitionProblems({ ...live.polegate, engineFixes: ['aheadGone', 'nosuch'] }).filter(p => /engineFixes/.test(p)).length, 1);
   console.log(`\n${pass} passed, ${fail} failed`);
