@@ -1,0 +1,18 @@
+{
+  "_comment": "Which trains share a closure, and what the barrier's own record adds. Set with crossing-improve on 30 Jun-19 Nov 2026, chosen on 20 Nov-2 Dec. Read by tools/write-definition.js.",
+  "_provenance": "Rich agreed 23 Dec 2026 (19:13 UTC), one proposal: Pevensey 78% right in all seven barrier-down windows against Yapton live's 30% on the same 13 days, 70% against 63% for barrier-up, none missed. Rich accepted launch check 3 as not met (still down over 10 s: 6.3% in the last minute against 4.0%, 17.1% in the minute before against 13.3%), barrier-down aimed at the real time (42% of closures get the full 90 s), and barrier-up after eastbound trains right 76% as it happens, to be looked into after launch. Values: tools/closure-sharing.js (sharing), the real barrier's own gaps (afterBarrierUp), and the trains it came down for unseen (countUnseen), build days only.",
+  "mergeOppositeMaxGapSecs": 18,
+  "sameDirectionShare": "never",
+  "holdForNextSecs": {
+    "beforeUp": 10,
+    "overdue": 68
+  },
+  "afterBarrierUp": {
+    "waitSecs": 52,
+    "shortestSecs": 94
+  },
+  "countUnseen": {
+    "up": 609,
+    "down": 450
+  }
+}

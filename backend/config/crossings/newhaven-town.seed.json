@@ -10,7 +10,9 @@
   "area": "X7",
   "engineFixes": [
     "aheadGone",
-    "bookedMade"
+    "bookedMade",
+    "comingBack",
+    "oneListing"
   ],
   "_comment_directions": "down = southbound, Lewes -> Newhaven Town (towards Seaford): crosses, then calls at Newhaven Town. up = northbound, leaves Newhaven Town and crosses at once.",
   "directions": {
@@ -34,6 +36,10 @@
         "to": "0020",
         "_provenance": "Measured 30 Jun - 19 Nov 2026 against the barrier's own bits: the barrier rose within 60 s of this step 4,799 of 5,285 (90.8%), median 22 s later (19-25). Found by the barrier train check, 15-20 Dec 2026."
       },
+      "neverStartsIn": [
+        "1581"
+      ],
+      "_comment_neverStartsIn": "1581 is on the line out, just before the single line to Seaford (1588, used both ways). Trains that go to Seaford and back under one number (3S94), and a few given their return number early, made the tool start an up route there; every train towards Seaford then read as coming back 4 min after it crossed (36 a day, replays 20 Nov - 2 Dec 2026).",
       "line": "up",
       "boardTime": "departure",
       "placesBeyond": [
@@ -91,7 +97,7 @@
     "ttlSecs": 240
   },
   "presentation": {
-    "listed": false,
+    "listed": true,
     "appName": "Newhaven Town Crossing",
     "appShortName": "Crossing",
     "stationName": "Newhaven Town",

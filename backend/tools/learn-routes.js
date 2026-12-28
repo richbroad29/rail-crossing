@@ -177,6 +177,11 @@ function pointOf(sched) {
 function loadSpec(id, configDir) {
   const defFile = path.join(configDir, `${id}.json`);
   const seedFile = path.join(configDir, `${id}.seed.json`);
+  // A desk fact of the seed, read with or without a definition: directions.<d>.neverStartsIn, the berths no train on its way in
+  // on d starts from (they are on the line out). Absent: nothing changes.
+  const seedDirs = fs.existsSync(seedFile) ? JSON.parse(fs.readFileSync(seedFile, 'utf8')).directions || {} : {};
+  const neverIn = area => Object.fromEntries(Object.entries(seedDirs).filter(([, v]) => v && v.neverStartsIn)
+    .map(([d, v]) => [d, new Set(v.neverStartsIn.map(b => b.includes(':') ? b : `${area}:${b}`))]));
   if (fs.existsSync(defFile)) {
     const def = JSON.parse(fs.readFileSync(defFile, 'utf8'));
     const area = def.td.area;
@@ -187,7 +192,8 @@ function loadSpec(id, configDir) {
         provenance: `definition td.${d}.clear` })),
       point: pointOf(def.schedule),
       before: def.schedule.tiplocsBefore,
-      barrier: def.sclass && def.sclass.crossing ? { crossing: def.sclass.crossing } : null
+      barrier: def.sclass && def.sclass.crossing ? { crossing: def.sclass.crossing } : null,
+      neverStartsIn: neverIn(area)
     };
   }
   if (fs.existsSync(seedFile)) {
@@ -199,7 +205,8 @@ function loadSpec(id, configDir) {
         to: s.directions[d].clear.to, provenance: s.directions[d].clear._provenance || 'seed' })),
       point: s.schedule.station ? { station: s.schedule.station } : { between: s.schedule.between, fraction: s.schedule.fraction },
       before: s.schedule.before,
-      barrier: s.barrier || null
+      barrier: s.barrier || null,
+      neverStartsIn: neverIn(s.area)
     };
   }
   throw new Error(`no config/crossings/${id}.json or ${id}.seed.json`);
@@ -313,7 +320,7 @@ async function trackPass(spec, cat, dates, areas, sameBerths = []) {
   }
   tracker.flush(lastT);
   process.stderr.write('\n');
-  const stats = { ...tracker.stats, turnedRound: cutTurnbacks(runs) };
+  const stats = { ...tracker.stats, turnedRound: cutTurnbacks(runs) + cutOutward(runs, spec.neverStartsIn) };
   return { runs, ended, occupied, coverage, health, stats, nationalFrom, partialNational, arrivals: tracker.arrivals, sameBerths: tracker.equivalences() };
 }
 
@@ -346,6 +353,24 @@ function cutTurnbacks(runs) {
     // Not a platform start (the first berth may be a running berth, Littlehampton's L062) and its time there is not a
     // running time (it may hold the turn-round, Barnham's BH77).
     r.start = { kind: 'turnedRound', stoppedAt: r.start.kind, key: r.seg[0][0], t: r.seg[0][1] };
+    cut++;
+  }
+  return cut;
+}
+
+// The berths the seed says no train on its way in starts from (directions.<d>.neverStartsIn): cut from the start of every route
+// on d. cutTurnbacks keeps a berth that MIN_ROUTE_RUNS other trains were seen in; at Newhaven Town (24 Dec 2026) a few trains
+// had their return number already in 1581, on the line out, so the "up" route from there read every train stepping 1581 > 1588
+// towards Seaford as one coming back: 36 a day listed the wrong way. Returns how many runs were cut.
+function cutOutward(runs, never = {}) {
+  let cut = 0;
+  for (const r of runs) {
+    const out = never[r.dir]; let i = 0;
+    if (!out) continue;
+    while (i < r.seg.length - 1 && out.has(r.seg[i][0])) i++;
+    if (!i) continue;
+    r.seg = r.seg.slice(i);
+    r.start = { kind: 'turnedRound', stoppedAt: r.start && r.start.kind, key: r.seg[0][0], t: r.seg[0][1] };
     cut++;
   }
   return cut;
@@ -1128,4 +1153,4 @@ function summary(out) {
 
 if (require.main === module) main().catch(e => { console.error(e.stack || e.message); process.exit(1); });
 
-module.exports = { learn, keptAs, MIN_ROUTE_DAYS, MIN_ROUTE_RUNS, platformsOf, loadSpec, trackPass, cutTurnbacks, discover, analyseDirection, buildTrie, clearVsBarrier, unexplained, feedHealth, readBarrier, earlySignalFor, aimReport };
+module.exports = { learn, keptAs, MIN_ROUTE_DAYS, MIN_ROUTE_RUNS, platformsOf, loadSpec, trackPass, cutTurnbacks, cutOutward, discover, analyseDirection, buildTrie, clearVsBarrier, unexplained, feedHealth, readBarrier, earlySignalFor, aimReport };

@@ -22,7 +22,7 @@ const zlib = require('zlib');
 const { learn } = require('../tools/learn-routes');
 const { RouteTracker, countSameSteps, chooseSameBerths } = require('../tools/lib/route-tracker');
 const { loadCif, link } = require('../tools/lib/cif-link');
-const { clearVsBarrier, unexplained, cutTurnbacks } = require('../tools/learn-routes');
+const { clearVsBarrier, unexplained, cutTurnbacks, cutOutward } = require('../tools/learn-routes');
 
 let pass = 0, fail = 0;
 function check(label, actual, expected) {
@@ -304,6 +304,19 @@ fs.writeFileSync(path.join(dirs.sclassDir, 'cclass-AA-2026-11-21.jsonl.gz'), zli
       [n, runs[4].start.kind, runs[4].start.stoppedAt, runs[4].seg.map(s => s[0])], [1, 'turnedRound', 'previousCrossing', ['BM:BH38', 'BM:BH74', 'BM:BH72']]);
     check('...one already on those berths is left alone, and a re-described turnback keeps its own start',
       [runs[5].start.kind, runs[5].seg.length, runs[6].start.kind, runs[6].seg[0][0]], ['previousCrossing', 3, 'turnback', 'BM:BH77']);
+  }
+
+  console.log('\n-- cutOutward: berths the seed says no train on its way in starts from (Newhaven Town, 1581)');
+  {
+    const T = 1e12, seg = keys => keys.map((k, i) => [k, T + i * 60e3]);
+    const mk = () => [{ dir: 'up', start: { kind: 'previousCrossing' }, seg: seg(['X7:1581', 'X7:1588', 'X7:1586', 'X7:1578']) },
+      { dir: 'up', start: { kind: 'interpose' }, seg: seg(['X7:1588', 'X7:1586', 'X7:1578']) },
+      { dir: 'down', start: { kind: 'interpose' }, seg: seg(['X7:1581', 'X7:1588']) }];
+    const runs = mk(), n = cutOutward(runs, { up: new Set(['X7:1581']) });
+    check('the route starts after the outward berth; one already past it and the other direction are left alone',
+      [n, runs[0].start.kind, runs.map(r => r.seg.map(s => s[0].slice(3)).join(' '))], [1, 'turnedRound', ['1588 1586 1578', '1588 1586 1578', '1581 1588']]);
+    const same = mk();
+    check('...a crossing without the fact: nothing cut', [cutOutward(same, {}), cutOutward(same), JSON.stringify(same) === JSON.stringify(mk())], [0, 0, true]);
   }
 
   console.log('\n-- learn(): the planted railway');

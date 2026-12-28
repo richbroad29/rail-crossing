@@ -1,0 +1,13 @@
+{
+  "_comment": "Which trains share a closure, and what the barrier's own record adds. Set with crossing-improve on 30 Jun-19 Nov 2026, chosen on 20 Nov-2 Dec. Read by tools/write-definition.js.",
+  "_provenance": "Rich agreed 25 Dec 2026 (21:06 UTC), the amended proposal of 24 Dec: Newhaven Town 50% right in all seven barrier-down windows against Yapton live's 30% on the same 13 days, 62% against 63% for barrier-up, none missed. He accepted launch check 3 as not met (still down over 10 s: 5.6% in the last minute against 4.0%, 20.6% in the minute before against 13.3%), barrier-down right as it happens for 42% of closures towards Seaford against 72% towards Lewes, the full 90 s warning for 48% (Yapton 58%), and 10 trains in 13 days wrongly shown as closing. No afterBarrierUp: with it barrier-up was worse here (24 Dec, waitsd v waitsn). Values: tools/closure-sharing.js (sharing), the real barrier's own gaps, and the trains it came down for unseen (countUnseen), build days only.",
+  "mergeOppositeMaxGapSecs": 54,
+  "sameDirectionShare": "never",
+  "holdForNextSecs": {
+    "beforeUp": 54,
+    "overdue": 74
+  },
+  "countUnseen": {
+    "down": 501
+  }
+}

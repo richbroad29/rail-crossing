@@ -637,7 +637,8 @@ class BerthFirstEngine {
         // A train that crossed the other way counts for d only once it moves along one of d's routes: standing in a
         // berth a route of d starts from, or stepping onto one from off them, is the train going away, not one coming
         // back (Yapton ticket 28: 1S59, 23 Nov, read as westbound at Ford's eastbound platform a minute after crossing east).
-        if (back && back.dir !== d && !this._movedAlong(d, e.path, back.i)) continue;
+        // With the fix comingBack (Newhaven Town): or once it is known to be its way back, though it has not moved off yet.
+        if (back && back.dir !== d && !this._movedAlong(d, e.path, back.i) && !(this.fixes.has('comingBack') && this._knownBack(e, back.dir, d, now))) continue;
         const heading = last ? this.routes.heading(d, last, e.key) : 0;
         const cand = { d, n, heading };
         // A train moving towards the crossing on d beats one that merely sits on a berth of d.
@@ -741,6 +742,18 @@ class BerthFirstEngine {
     }
     this._noteRuns(now.getTime());
     if (this.groups) this._readGroups(now);
+  }
+
+  // The fix comingBack: a train that crossed on `out` and stands where a route of d starts is on its way back if it has taken a new
+  // number since (2C16 to Seaford, 24 Nov 2026: 2C21 from 09:45:37, off at 09:54:32), or if the timetable has the way back of this
+  // same run still to come under the number it keeps (3S94, rail cleaning: Seaford and back every evening).
+  _knownBack(e, out, d, now) {
+    if ((this._linkNames(e, out) || []).length) return true;
+    const T = this.timing, legs = T.scheduleTrains.filter(t => t.uid && t.headcode === e.headcode && t.direction === d);
+    if (!legs.length) return false;
+    const made = T._crossedAtByEntry(now);
+    return legs.some(t => !made.has(t) && T.scheduleTrains.some(o => o.uid === t.uid && (o.serviceDate || '') === (t.serviceDate || '') &&
+      o.direction === out && o.estimatedCrossingMins < t.estimatedCrossingMins));
   }
 
   // The timetable entries not crossed yet whose run (same uid and date) has crossed the other way, booked before: the way back
@@ -929,14 +942,35 @@ class BerthFirstEngine {
     const due = [];
     this.forecast = [];
     const waiting = merged.filter(m => m.bfId == null && !this._cancelledToday(m)), board = waiting.filter(m => m.source === 'ldbsv');
+    const made = this.fixes.has('oneListing') ? this.timing._crossedAtByEntry(now) : null;
     for (const m of waiting) {
       if (this.order && m.entry && this.order.rule(m.entry, m.direction, now) === null) continue;   // a crossing its run has made or gone past
+      if (made && this._spareCopy(m, kept, waiting, made)) continue;
       // the timetable's copy of a train the board has, or the board's copy of one under way (as above, not linked)
       if ((m.source === 'ldbsv' ? kept : kept.concat(board)).some(o => (o.source === 'ldbsv') !== (m.source === 'ldbsv') && sameTrain(o, m))) continue;
       const f = this._forecastRow(m, now);
       if (f && this._countsDown(m, f, kept, now)) due.push(m); else if (f) this.forecast.push(f);
     }
     return due.length ? kept.concat(due) : kept;
+  }
+
+  // The fix oneListing (Newhaven Town): the timetable can hold one train several times over, the same number the same way within
+  // minutes, a path for each place it may come from or go to; one of them runs (Wednesdays' 6O93: H57639 and H56940, a minute
+  // apart; 6M26 four times over). A train not under way is a spare copy when its train is under way, has crossed as another
+  // copy, or waits here as a better one: booked before "if required", the oftener run, the earlier, then by uid.
+  _spareCopy(m, kept, waiting, made) {
+    if (m.source === 'ldbsv' || !m.entry) return false;
+    if (kept.some(k => sameTrain(k, m))) return true;
+    const mins = m.entry.estimatedCrossingMins, near = t => t !== m.entry && t.headcode === m.headcode && t.direction === m.direction &&
+      (t.serviceDate || '') === (m.entry.serviceDate || '') && Math.abs(t.estimatedCrossingMins - mins) * 60e3 <= SAME_BOOKED_MS;
+    for (const t of made.keys()) if (near(t)) return true;
+    const rank = x => [x.entry.runsAsRequired ? 1 : 0, -(typeof x.recentRunRate === 'number' ? x.recentRunRate : -1), x.entry.estimatedCrossingMins, String(x.entry.uid)];
+    const mine = rank(m);
+    return waiting.some(o => {
+      if (o.source === 'ldbsv' || !o.entry || !near(o.entry)) return false;
+      const its = rank(o), i = its.findIndex((v, k) => v !== mine[k]);
+      return i >= 0 && its[i] < mine[i];
+    });
   }
 
   // Has Network Rail cancelled this train, on the part of its journey that includes the crossing (src/cancellations.js)?
