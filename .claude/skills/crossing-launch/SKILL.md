@@ -175,7 +175,10 @@ Measured on Wallsend, rebuilt from its desk facts on 28 Dec 2026, mostly one hea
 | **All of it, nobody needed** | **about 3 hours** |
 
 A stop on the fault days costs about another 1 h 20 min: a changed setting means the run history and the replays again. Not measured: the Mac to itself with
-three jobs at once, or a crossing with many more trains (a Polegate day takes 2 to 3 times a Wallsend one). The desk facts before, and the release checks after, come on top.
+three jobs at once, or a crossing with many more trains (a Polegate day can take 3 times a Wallsend one). The desk facts before come on top.
+
+The release checks take about 35 minutes (the server runs in real time). If shared code changed they also replay the live crossings: 1 h 45 min for three of
+them, two jobs at a time.
 
 The rebuild gave the settings already accepted, value for value, and the same results on the 14 test days: 82% down and 83% up right in all seven windows, 1 train
 missed, 1,392 closures.
