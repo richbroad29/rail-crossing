@@ -1,13 +1,15 @@
 'use strict';
 /**
  * The Mac has 8 GB, and every session shares it: at most 3 replays at once, whoever started them (a fourth makes all of them
- * wait on the disk), and none started with under 20% of the memory free. Reading a crossing's routes, data or timetables is
- * lighter: one of those at a time beside the replays, with 25% free. A job waits for its place, and the gate stays shut until
+ * wait on the disk), and none started with under 20% of the memory free. Reading a crossing's routes, data or timetables counts
+ * towards the same 3, one of those at a time, with 25% free (28 Dec 2026: one let in beside 3 replays, and the Mac ran out of
+ * memory: the system stopped the replays). A job waits for its place, and the gate stays shut until
  * that job shows in the process list, so two waiting jobs never take the same place.
  *   const { place } = require('./slots'); const started = await place('replay'); spawn(...); await started();
  */
 const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process');
-const KINDS = { replay: { job: /^(\S*\/)?node\s.*\b(replay-day|pld-replay|bfab6h|again|seed-runs)\.js/, most: 3, free: 20 }, prepare: { job: /^(\S*\/)?node\s.*\b(learn-routes|logic-data|day-timetables)\.js/, most: 1, free: 25 } };
+const KINDS = { replay: { job: /^(\S*\/)?node\s.*\b(replay-day|pld-replay|bfab6h|again|seed-runs)\.js/, most: 3, free: 20 }, prepare: { job: /^(\S*\/)?node\s.*\b(learn-routes|logic-data|day-timetables|daytt)\.js/, most: 1, free: 25 } };
+const MOST = 3;
 const lockOf = kind => (process.env.REPLAY_LOCK || path.join(os.homedir(), 'rc-data', '.replay-place.lock')) + (kind === 'replay' ? '' : `-${kind}`);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const run = (c, a) => { try { return execFileSync(c, a, { stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch (e) { return ''; } };
@@ -24,8 +26,8 @@ const free = LOCK => fs.rmSync(LOCK, { recursive: true, force: true });
 async function place(kind = 'replay', { onWait } = {}) {
   const { most, free: need } = KINDS[kind], LOCK = lockOf(kind); let told = ''; const tell = why => { const w = why.replace(/\d+/g, ''); if (onWait && told !== w) { told = w; onWait(why); } };
   while (!take(LOCK)) { tell('others are in the queue'); await sleep(1000); }
-  try { for (;;) { const n = running(kind), f = n < most ? freePct() : 0; if (n < most && f >= need) break; tell(n >= most ? `${n} ${kind === 'replay' ? 'replays are' : 'such job is'} running on this machine` : `only ${f}% of the memory is free`); await sleep(3000); } } catch (e) { free(LOCK); throw e; }
+  try { for (;;) { const own = running(kind), n = Object.keys(KINDS).reduce((t, k) => t + running(k), 0), full = own >= most || n >= MOST, f = full ? 0 : freePct(); if (!full && f >= need) break; tell(full ? `${n} heavy jobs are running on this machine` : `only ${f}% of the memory is free`); await sleep(3000); } } catch (e) { free(LOCK); throw e; }
   const before = running(kind);   // the gate opens once the job is seen, or after 20 s if it ended at once
   return async () => { for (let i = 0; i < 20 && running(kind) <= before; i++) await sleep(1000); free(LOCK); };
 }
-module.exports = { place, running, freePct, KINDS };
+module.exports = { place, running, freePct, KINDS, MOST };

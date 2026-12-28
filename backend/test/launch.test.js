@@ -51,6 +51,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-')), day = (d, n) => n
   console.log('D. A few at a time');
   { let now = 0, most = 0; const done = []; await L.pool([1, 2, 3, 4, 5, 6, 7], 3, async x => { most = Math.max(most, ++now); await new Promise(r => setTimeout(r, 5)); now--; done.push(x); }); check('never more than 3, all done', [most, done.length], [3, 7]);
     const ran = []; const e = await L.pool([1, 2, 3, 4, 5, 6, 7], 2, async x => { ran.push(x); await new Promise(r => setTimeout(r, x === 1 ? 2 : 10)); if (x === 1) throw new Error('first'); }).catch(x => x.message); check('after one fails, none starts', [e, ran], ['first', [1, 2]]);
+    { const turn = L.turns(1); let on = 0, top = 0, n = 0; await Promise.all([1, 2, 3, 4].map(async i => { const end = await turn(); top = Math.max(top, ++on); await new Promise(r => setTimeout(r, 3)); on--; n++; end(); })); check('--jobs 1: one heavy job of its own at a time, each gets its turn', [top, n], [1, 4]); }
     check('reading routes is counted apart from the replays', [KINDS.prepare.job.test('/usr/bin/node --max-old-space-size=3072 /y/tools/learn-routes.js x'), KINDS.replay.job.test('node /y/tools/learn-routes.js x')], [true, false]);
     check('what counts as a replay', ['node /x/tools/replay/replay-day.js a', '/usr/bin/node --max-old-space-size=3072 /y/tools/seed-runs.js', 'grep replay-day.js', 'node tools/replay/score.js'].map(l => KINDS.replay.job.test(l)), [true, true, false, false]); }
 

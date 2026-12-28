@@ -29,6 +29,7 @@
  * options: --logs DIR (~/rc-data/pack)  --main DIR (a checkout of main, for the page's code; ~/rc-launch)  --work DIR (~/rc-data/launch)
  *          --until STEP   stop after it        --no-commit   leave the crossing's files uncommitted (a rehearsal: the test days are not marked used)
  *          --days FILE    { build: { from, to }, faults: [...], test: [...] } instead of choosing them
+ *          --jobs N   heavy jobs of its own at once (3): 1 when another session needs the Mac
  *          --holidays FILE  --corpus FILE     GOV.UK bank holidays; Network Rail CORPUS
  */
 const fs = require('fs'), path = require('path'), os = require('os'), zlib = require('zlib'), crypto = require('crypto');
@@ -40,6 +41,9 @@ const TEST_DAYS = 14, FAULT_DAYS = 7, MIN_CLOSURES = 200, ROUTES_FROM = '2026-08
 
 // n at a time, in order; after one fails no other starts, and those running are let finish
 async function pool(list, n, fn) { const todo = [...list]; let bad = null; await Promise.all(Array.from({ length: n }, async () => { while (todo.length && !bad) { try { await fn(todo.shift()); } catch (e) { bad = bad || e; } } })); if (bad) throw bad; }
+// this command's own heavy jobs, over every crossing of the batch: --jobs at a time (the machine's limit of 3 is slots.js's)
+function turns(n) { let free = n; const queue = []; return async () => { if (free > 0) free--; else await new Promise(r => queue.push(r)); return () => { const next = queue.shift(); if (next) next(); else free++; }; }; }
+let turn = turns(3);
 class Stop extends Error { constructor(why, fix) { super(why); this.fix = fix; } }
 const hash = (...x) => crypto.createHash('sha1').update(x.map(v => (typeof v === 'string' ? v : JSON.stringify(v))).join('\0')).digest('hex').slice(0, 12);
 const fileHash = f => hash(fs.readFileSync(f).toString('latin1'));
@@ -68,12 +72,13 @@ function context(id, opt) {
   c.say = m => { const l = `${new Date().toISOString().slice(0, 19).replace('T', ' ')} ${id}: ${m}`; console.log(l); fs.appendFileSync(path.join(W, 'launch.log'), l + '\n'); };
   // one tool, its output kept in log/<name>.log; heavy ones wait for a place on the machine
   c.run = async (name, tool, args, { heavy = null, okExit = [0], root = ROOT } = {}) => {
+    const done = heavy ? await turn() : () => {}; try {
     const logFile = c.w(`log/${name}.log`), release = heavy ? await place(heavy, { onWait: why => c.say(`${name} waits: ${why}`) }) : null, out = fs.openSync(logFile, 'w');
     const child = spawn('nice', ['-n', '5', process.execPath, '--max-old-space-size=3072', path.join(root, 'tools', tool), ...args], { cwd: root, stdio: ['ignore', out, out] }), end = new Promise(r => child.on('exit', (x, sig) => r(x == null ? sig : x)));
     if (release) await Promise.race([release(), end.then(() => release())]);
     const x = await end; fs.closeSync(out); const text = fs.readFileSync(logFile, 'utf8');
     if (!okExit.includes(x)) throw new Stop(`${tool} failed (exit ${x}): ${text.trim().split('\n').slice(-3).join(' / ').slice(0, 500)}`, `read ${logFile}`);
-    return { text, exit: x };
+    return { text, exit: x }; } finally { done(); }
   };
   // one step: skipped when what it read last time is unchanged and what it made is still there
   c.step = async (name, reads, makes, fn) => {
@@ -254,7 +259,7 @@ function report(ids, opt) {
   const L = [], C = ids.map(id => context(id, opt)), ok = C.filter(c => c.state.steps.test && c.state.steps.test.ok && exists(c.w('test.json'))), p = v => `${Math.round(v)}%`;
   if (ok.length) { L.push('| | Closures tested | Barrier down right all the way in | Barrier up right all the way in | Trains missed |', '|---|---|---|---|---|');
     for (const c of ok) { const f = readJ(c.w('test.json')); L.push(`| ${readJ(CFG(`${c.id}.seed.json`)).facts.name} | ${f.down.n} | ${p(f.down.all)} | ${p(f.up.all)} | ${f.missed.length}${f.missedNoRecord.length ? ` (${f.missedNoRecord.length} more have no barrier closure on record)` : ''} |`); }
-    L.push('| Yapton, live | | 30% | 63% | 0 |', '');
+    L.push('| Yapton, live (2,638 closures, 20 Nov-2 Dec 2026) | | 30% | 63% | |', '');
     for (const c of ok) { const f = readJ(c.w('test.json')), look = f.marks.filter(m => !m.ok), W = J.K; L.push(`**${readJ(CFG(`${c.id}.seed.json`)).facts.name}**`, '', `| When the page is checked | ${W.map(k => (k ? (k < 60 ? `${k} s before` : `${k / 60} min before`) : 'As it happens')).join(' | ')} |`, `|---|${W.map(() => '---|').join('')}`, `| Barrier down | ${W.map(k => p(f.down.at[k])).join(' | ')} |`, `| Barrier up | ${W.map(k => p(f.up.at[k])).join(' | ')} |`, `| Who shares a closure | ${W.map(k => p(f.sharing[k])).join(' | ')} |`, '');
       for (const m of look) L.push(`- To weigh: ${m.name}: ${typeof m.value === 'number' ? +m.value.toFixed(1) : m.value}${m.eg ? ` (${m.eg.join('; ')})` : ''}`); for (const g of f.gates.filter(g => !g.met)) L.push(`- Beside Yapton at its launch: ${g.name}: ${g.result}`); L.push(''); } }
   const N = new Map(); for (const c of ok) if (exists(c.w('names.json'))) for (const x of unnamed(readJ(c.w('names.json')))) N.set(x.tip, x);
@@ -267,11 +272,12 @@ function status(opt, ids) {
   for (const id of all) { const s = context(id, opt).state, mins = Object.values(s.steps).reduce((n, x) => n + x.secs, 0) / 60; console.log(`${id}: ${s.done ? 'READY' : s.stopped ? `STOPPED at ${s.stopped.step}` : s.now ? `at ${s.now}` : 'not started'}; ${Object.keys(s.steps).length} steps done, ${Math.round(mins)} min of work${s.stopped ? `\n  why: ${s.stopped.why}\n  do:  ${s.stopped.fix || ''}` : ''}`); }
 }
 
-module.exports = { chooseDays, chosen, blankNights, bare, code, codeFiles, hash, report, Stop, cutLogs, pool, context, freeze, status, dayShift, checkDays, ROOT };
+module.exports = { chooseDays, chosen, blankNights, bare, code, codeFiles, hash, report, Stop, cutLogs, pool, turns, context, freeze, status, dayShift, checkDays, ROOT };
 if (require.main === module) (async () => {
   const pos = [], opt = {}, flags = ['no-commit']; for (let a = process.argv.slice(2), i = 0; i < a.length; i++) { if (a[i].startsWith('--')) { const k = a[i].slice(2); opt[k] = flags.includes(k) ? true : a[++i]; } else pos.push(a[i]); }
   Object.assign(opt, { logs: opt.logs || path.join(HOME, 'rc-data/pack'), main: opt.main || path.join(HOME, 'rc-launch'), work: opt.work || path.join(HOME, 'rc-data/launch'), holidays: opt.holidays || path.join(HOME, 'rc-data/logic-tool/ref/bank-holidays.json'), corpus: opt.corpus || path.join(HOME, 'rail-map-refdata/corpus-latest.json.gz') });
   if (!pos.length) { console.error('usage: node tools/launch.js <id> [<id>...] | status [<id>...] | release <id>... | report <id>... | fresh-days <id>   (see the top of the file)'); process.exit(2); }
+  if (opt.jobs !== undefined) { if (!(+opt.jobs >= 1 && +opt.jobs <= 3)) { console.error('--jobs: 1, 2 or 3'); process.exit(2); } turn = turns(+opt.jobs); }
   if (pos[0] === 'status') return status(opt, pos.slice(1));
   if (pos[0] === 'report') return console.log(report(pos.slice(1), opt));
   if (pos[0] === 'fresh-days') { for (const id of pos.slice(1)) { const c = context(id, opt); c.state.days = null; c.state.done = null; c.save(); c.say('its days will be chosen again, only from days after the last ones looked at'); } return; }
