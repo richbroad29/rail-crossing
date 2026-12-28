@@ -5,6 +5,7 @@ const { DarwinBoard } = require('./darwin-board');
 const { loadConfig: loadDarwinConfig, socketPathOf: darwinSocketOf } = require('./darwin-logger');
 const { parseScheduleFile, applyUpdateExtract } = require('./schedule-parser');
 const { VstpStore, readVstpLogs } = require('./vstp');
+const cancelled = require('./cancellations');
 const { berthFirstTimetables } = require('./timetable-publish');
 const runLog = require('./run-log');
 const { CrossingEngines } = require('./engines');
@@ -87,6 +88,16 @@ function publishSchedules(cif) {
 function onVstp(msg) {
   if (!vstp.add(msg) || !cifByCrossing || vstpTimer) return;
   vstpTimer = setTimeout(() => { vstpTimer = null; if (cifByCrossing) publishSchedules(cifByCrossing); }, VSTP_SETTLE_MS);
+}
+
+// Trains cancelled on the day (src/cancellations.js), from the movement feed: every crossing's berth-first engine reads the
+// one store, and those the train is booked over work their list out again at once.
+const cancellations = new cancelled.Cancellations();
+function onTrust(msg, rxMs) {
+  const rec = cancelled.trustRecord(msg), change = rec && cancellations.apply(rec, rxMs);
+  if (!change) return;
+  if (change.uid) engines.cancellationChanged(change);
+  cancelled.keep(feedLogger.logDir('cancellations'), rec, rxMs);
 }
 
 // Build auth config — RDM takes priority
@@ -375,6 +386,15 @@ async function main() {
     } catch (e) { console.error(`VSTP: restart read failed (${e.message}) — from the feed only`); }
   }
 
+  // The trains already named and cancelled when the app last stopped.
+  if (READS_VSTP) {
+    try {
+      const n = cancelled.restore(cancellations, feedLogger.logDir('cancellations')), c = cancellations.counts;
+      console.log(`Cancellations: ${c.cancelled} in force, ${c.named} trains named, from ${n} kept message(s)`);
+    } catch (e) { console.error(`Cancellations: restart read failed (${e.message}) — from the feed only`); }
+    engines.useCancellations(cancellations);
+  }
+
   // Load CORPUS before schedule so CIF parsing can resolve TIPLOC names.
   // Awaiting keeps the order correct; ~770KB gzipped → typically sub-second.
   await loadCorpus();
@@ -460,9 +480,9 @@ async function main() {
   }
   tdRotation.start();
   sclassRotation.start(); // bound + rotate the new S-Class logs alongside the TD logs
-  // VSTP + TRUST, logged for berth-first replay (docs/berth-first-design.md §7). VSTP is also read by berth-first
-  // engines (ticket 26 part 2); TRUST is log only.
-  feedLogger.start({ on: READS_VSTP ? { vstp: onVstp } : {} });
+  // VSTP + TRUST, logged for berth-first replay (docs/berth-first-design.md §7), and read by berth-first engines: VSTP for
+  // short-notice timetables (ticket 26 part 2), TRUST for trains cancelled on the day (src/cancellations.js).
+  feedLogger.start({ on: READS_VSTP ? { vstp: onVstp, trust: onTrust } : {} });
 
   // Initial LDB poll
   await pollAll();

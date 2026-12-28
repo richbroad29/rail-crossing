@@ -1,9 +1,9 @@
 'use strict';
 
 // Records two more Network Rail feeds, for berth-first Phase 0 (docs/berth-first-design.md §7, on
-// main). LOG ONLY: nothing here is read by predictions, so a fault in this module can cost data but
-// never a wrong closure. Each line is { rx, msg }: the receive time and the message exactly as sent,
-// so the replay can feed them back in the order the live code would have seen them.
+// main). Each line is { rx, msg }: the receive time and the message exactly as sent, so the replay can
+// feed them back in the order the live code would have seen them. Berth-first engines read both, through
+// `readers` (below): short-notice timetables (src/vstp.js) and same-day cancellations (src/cancellations.js).
 //
 //   VSTP_ALL           short-notice timetables (replacement trains, ECS, freight, specials)
 //                      -> data/logs/vstp/vstp-<London date>.jsonl
@@ -47,7 +47,8 @@ const STUCK_GRACE_MS = 60 * 1000;
 // rate): TRUST ~670 MB/day raw at ~16x, national C-Class ~280 MB/day raw at ~6-9x. VSTP is tiny.
 const { KEEP_DAYS: KEEP } = require('./retention');
 // runs: the berth-first engines' run records (src/run-log.js, Yapton ticket 26 part 4), read back at startup.
-const KEEP_DAYS = { vstp: KEEP, trust: KEEP, 'td-all': KEEP, runs: KEEP };
+// cancellations: what src/cancellations.js read from TRUST, cut down (~0.5 MB a day gzipped), for a restart and the replays.
+const KEEP_DAYS = { vstp: KEEP, trust: KEEP, 'td-all': KEEP, runs: KEEP, cancellations: KEEP };
 
 // staleMs: silence that forces a reconnect. null = never (VSTP is genuinely quiet for hours).
 const FEEDS = {
@@ -57,8 +58,9 @@ const FEEDS = {
 
 let stompit = null;
 let logRoot = LOG_ROOT;
-// Readers of a feed's messages (start({ on: { vstp: fn } })): VSTP is read by berth-first engines since Yapton ticket 26
-// part 2 (src/vstp.js). Called after the message is logged; a reader's fault is caught and costs nothing else.
+// Readers of a feed's messages (start({ on: { vstp: fn, trust: fn } })), each called with (message, received ms) after the
+// message is logged; a reader's fault is caught and costs nothing else. TRUST sends ~830,000 messages a day and its reader
+// wants 1 in 20, so a reader is handed the message already parsed for the log, not the line parsed again.
 let readers = {};
 // key -> { client, retry: { timer, dueAt } | null, attempt: { startedAt } | null, lastMessageAt, startedAt,
 //         received, written, forced }. While disconnected: one retry waiting OR one attempt in flight, never more.
@@ -69,22 +71,23 @@ const freshState = now => ({ client: null, retry: null, attempt: null, lastMessa
 function dirFor(key) { return path.join(logRoot, key); }
 function fileFor(key, stamp = londonDateStamp()) { return path.join(dirFor(key), `${key}-${stamp}.jsonl`); }
 
-// TRUST bodies are a JSON array of messages; VSTP a single object. One line per message either way.
-function linesFor(key, body, rx) {
-  let parsed;
-  try { parsed = JSON.parse(body); } catch (e) {
+// TRUST bodies are a JSON array of messages; VSTP a single object. null if it can't be parsed.
+function messagesOf(key, body) {
+  try { const parsed = JSON.parse(body); return Array.isArray(parsed) ? parsed : [parsed]; } catch (e) {
     console.error(`${key} feed: unparseable message (${e.message}) — logged raw`);
-    return [JSON.stringify({ rx, raw: body })];
+    return null;
   }
-  const msgs = Array.isArray(parsed) ? parsed : [parsed];
-  return msgs.map(m => JSON.stringify({ rx, msg: m }));
+}
+// One line per message.
+function linesFor(key, body, rx, msgs = messagesOf(key, body)) {
+  return msgs ? msgs.map(m => JSON.stringify({ rx, msg: m })) : [JSON.stringify({ rx, raw: body })];
 }
 
 function record(key, body, now = new Date()) {
   const st = state[key];
   st.lastMessageAt = now.getTime();
   st.received++;
-  const lines = linesFor(key, body, now.toISOString());
+  const msgs = messagesOf(key, body), lines = linesFor(key, body, now.toISOString(), msgs);
   try {
     fs.mkdirSync(dirFor(key), { recursive: true });
     fs.appendFileSync(fileFor(key, londonDateStamp(now)), lines.join('\n') + '\n');
@@ -92,8 +95,8 @@ function record(key, body, now = new Date()) {
   } catch (e) { console.error(`${key} feed: write failed: ${e.message}`); }
   const read = readers[key];
   if (read) {
-    for (const l of lines) {
-      try { const r = JSON.parse(l); if (r.msg) read(r.msg); } catch (e) { console.error(`${key} feed: reader failed: ${e.message}`); }
+    for (const m of msgs || []) {
+      try { if (m) read(m, now.getTime()); } catch (e) { console.error(`${key} feed: reader failed: ${e.message}`); }
     }
   }
 }

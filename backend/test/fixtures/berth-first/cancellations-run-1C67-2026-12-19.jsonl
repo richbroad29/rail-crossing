@@ -1,0 +1,14 @@
+{"rx":"2026-12-19T20:27:27.789Z","type":"CC_MSG","msg_type":"CC","area_id":"BM","time":"1797712047000","to":"FR09","descr":"1C67"}
+{"rx":"2026-12-19T21:10:33.219Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1797714633000","from":"FR09","to":"R013","descr":"1C67"}
+{"rx":"2026-12-19T21:10:33.460Z","type":"CC_MSG","msg_type":"CC","area_id":"BM","time":"1797714633000","to":"BRAP","descr":"1C67"}
+{"rx":"2026-12-19T21:11:30.102Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1797714689000","from":"R013","to":"R014","descr":"1C67"}
+{"rx":"2026-12-19T21:12:47.100Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1797714766000","from":"R014","to":"BH40","descr":"1C67"}
+{"rx":"2026-12-19T21:12:47.569Z","type":"CB_MSG","msg_type":"CB","area_id":"BM","time":"1797714767000","from":"BRAP","descr":"1C67"}
+{"rx":"2026-12-19T21:15:10.001Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1797714909000","from":"BH40","to":"BH76","descr":"1C67"}
+{"rx":"2026-12-19T21:17:47.586Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1797715067000","from":"BH76","to":"BH74","descr":"1C67"}
+{"rx":"2026-12-19T21:18:34.059Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1797715113000","from":"BH74","to":"BH72","descr":"1C67"}
+{"rx":"2026-12-19T21:19:33.482Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1797715173000","from":"BH72","to":"AR12","descr":"1C67"}
+{"rx":"2026-12-19T21:19:33.890Z","type":"CC_MSG","msg_type":"CC","area_id":"BM","time":"1797715173000","to":"AL01","descr":"1C67"}
+{"rx":"2026-12-19T21:19:34.840Z","type":"CA_MSG","msg_type":"CA","area_id":"LA","time":"1797715174000","from":"BH72","to":"A012","descr":"1C67"}
+{"rx":"2026-12-19T21:20:28.334Z","type":"CA_MSG","msg_type":"CA","area_id":"BM","time":"1797715228000","from":"AR12","to":"A010","descr":"1C67"}
+{"rx":"2026-12-19T21:20:28.669Z","type":"CA_MSG","msg_type":"CA","area_id":"LA","time":"1797715228000","from":"A012","to":"A010","descr":"1C67"}

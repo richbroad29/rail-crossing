@@ -154,6 +154,8 @@ class BerthFirstEngine {
     this.runs = new Map();            // `${id}|${dir}` -> the run record being built
     this.runLog = null;
     this.decided = new Map();         // `${id}|${dir}|${berth}|${label}` -> steps 2-3 decision
+    // The trains Network Rail has cancelled today (src/cancellations.js), given to every engine by engines.js; null: none known.
+    this.cancellations = null;
     this.links = new Map();           // entry record → { id, expectedMs }
     this.linkedKeys = new Map();      // tracked train id → Set of the entries (link.js entryKey) it has been linked to
     this.forecast = [];               // the timing's trains the berths have not seen, as last selected
@@ -926,7 +928,7 @@ class BerthFirstEngine {
     // The trains the berths don't have under way: forecast rows, or listed with a countdown of their own (_countsDown).
     const due = [];
     this.forecast = [];
-    const waiting = merged.filter(m => m.bfId == null), board = waiting.filter(m => m.source === 'ldbsv');
+    const waiting = merged.filter(m => m.bfId == null && !this._cancelledToday(m)), board = waiting.filter(m => m.source === 'ldbsv');
     for (const m of waiting) {
       if (this.order && m.entry && this.order.rule(m.entry, m.direction, now) === null) continue;   // a crossing its run has made or gone past
       // the timetable's copy of a train the board has, or the board's copy of one under way (as above, not linked)
@@ -935,6 +937,23 @@ class BerthFirstEngine {
       if (f && this._countsDown(m, f, kept, now)) due.push(m); else if (f) this.forecast.push(f);
     }
     return due.length ? kept.concat(due) : kept;
+  }
+
+  // Has Network Rail cancelled this train, on the part of its journey that includes the crossing (src/cancellations.js)?
+  // Asked only of a train the berths don't have (above): one they have is running, and is shown whatever this would say.
+  // It is left out of the list and nothing else: its timetable entry stays, so that it is linked and timed as ever if the
+  // berths do see it. A board row carries no timetable date, so it is asked through its own timetable entry.
+  _cancelledToday(m) {
+    if (!this.cancellations || !m.uid) return false;
+    return this.cancellations.covers(m.entry || this.timing._boardTwin(m, m.direction));
+  }
+
+  // A run of train `uid` was cancelled or reinstated: if it is booked here, the list is worked out again now (a crossing where
+  // nothing is moving is otherwise left until something does: timing.js _scheduleHoldTick). Returns its timetable entries.
+  cancellationChanged(uid) {
+    const booked = this.scheduleTrains.filter(t => t.uid === uid);
+    if (booked.length) this.timing._markDirty();
+    return booked;
   }
 
   // The stations the timing's class rule reads (below) that this path shows the train running through.

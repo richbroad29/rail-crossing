@@ -71,6 +71,18 @@ console.log('B. Scoring a made-up day');
   check('launch checks: integrity, every closure, false warnings measured, barrier down not worse, barrier up not worse',
     G.map(g => g.verdict), ['PASS', 'PASS', 'PASS', 'PASS', 'PASS']);
   check('one closure a day here is 50 points: 9.6 worse than a reference of 40 is within it', launchChecks({ arm: A[0], down, up, pg, fw: { x: { soonTrains: 0, soonSecs: 0 } }, reference: { ...ref, down: { early30: [40, 0] } } })[3].verdict, 'PASS');
+  // 14: trains cancelled on the day. Its bar needs the days' cancellations; a day replayed without them is a FAIL, not a pass.
+  const T0 = s0 * 1000, off = (o = {}) => ({ headcode: '2U53', uid: 'U1', direction: 'x', booked: T0 + 3600e3, cancelled: T0, reinstated: null, listedSecs: 0, crossed: null, ...o });
+  const g14 = cancelled => { const dir = fs.mkdtempSync(path.join(tmp, 'c')); fs.writeFileSync(path.join(dir, `${day}.json`), JSON.stringify({ ...day0, cancelled }));
+    const g = launchChecks({ arm: { name: 'x', dir }, days: [day], down, up, pg, fw: { x: { soonTrains: 0, soonSecs: 0 } }, reference: ref }).find(x => x.name.startsWith('14')); return [g.verdict, g.result]; };
+  const logs = trains => ({ days: 3, messages: 9, trains });
+  check('14: a cancelled train gone from the page: PASS', g14(logs([off()])), ['PASS', '1 cancelled before due, 0 still listed, 0 ran all the same']);
+  check('14: one still listed for 30 min: FAIL, named', g14(logs([off({ listedSecs: 1800 })])), ['FAIL', '1 cancelled before due, 1 still listed (2026-12-01 2U53 due 11:00, 1800 s), 0 ran all the same']);
+  check('14: gone within 5 s of the message: PASS', g14(logs([off({ listedSecs: 5 })]))[0], 'PASS');
+  check('14: one that ran all the same is named', g14(logs([off({ crossed: T0 + 3700e3 })])), ['PASS', '1 cancelled before due, 0 still listed, 1 ran all the same (2026-12-01 2U53 due 11:00)']);
+  check('14: reinstated, or cancelled only once it was due: not counted', g14(logs([off({ reinstated: T0 + 60e3, listedSecs: 900 }), off({ cancelled: T0 + 3601e3, listedSecs: 900 })]))[1], '0 cancelled before due, 0 still listed, 0 ran all the same');
+  check('14: no cancellations in the logs, or a day short of them: FAIL', [g14(null), g14({ days: 2, messages: 9, trains: [] }), g14({ days: 3, messages: 0, trains: [] })].map(x => x[0]), ['FAIL', 'FAIL', 'FAIL']);
+  check('14: no days given (an arm against an arm): not asked', G.some(x => x.name.startsWith('14')), false);
   // both closures early in their last minute: 100% vs a reference of 0
   const arm2 = path.join(tmp, 'arm2'); fs.mkdirSync(arm2); fs.copyFileSync(path.join(arm, `${day}.json`), path.join(arm2, `${day}.json`));
   fs.writeFileSync(path.join(arm2, `${day}.d3.json`), JSON.stringify(d3.map(r => r[1] === '0-1m' ? [...r.slice(0, 3), 40, ...r.slice(4)] : r)));
