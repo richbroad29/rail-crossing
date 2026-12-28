@@ -47,7 +47,7 @@ All must be true. Anything else is **set aside on day one**, in one line to Rich
 - `presentation`, with `listed: true`: public from its first deploy (Rich, 14 Dec 2026: no hidden trial).
 
 Everything else a new crossing starts with is filled in from `tools/launch/defaults.json`, engine fixes included. `earlyReturn` is not among them: put it in the seed by
-name only for a crossing whose own replays gain from it (Wallsend, Pevensey did; Polegate got worse). The fault days show it: trains listed twice, out and back under one number.
+name only for a crossing whose own replays gain from it (Wallsend, Pevensey did; Polegate got worse). The fault days show it: trains listed twice, out and back under one number. `inOrder` (Yapton only, 28 Dec 2026) is for trains that cross more than once, and is also tried only by name. Before the replays the command says how many trains a day the crossing sees twice: none means neither is worth trying; a lot (Hampden Park: 31% of its trains) means settle them first, with crossing-improve (`returningTrains`; live-crossings ticket 18).
 
 ## The command
 
