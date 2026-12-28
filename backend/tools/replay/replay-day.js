@@ -58,6 +58,7 @@ const PREDICT = globalThis.PREDICT;
 require(path.join(opt.page, 'closure-card.js'));
 require(path.join(opt.page, 'stream.js'));
 const STREAM = globalThis.STREAM;
+require('../lib/remember-labels')();   // the page's clock labels, asked for once each: same answers, less than half the time in the page's code
 const RealDate = Date; let NOW = 0;
 class FakeDate extends RealDate { constructor(...a) { if (a.length === 0) super(NOW); else super(...a); } static now() { return NOW; } }
 global.Date = FakeDate;

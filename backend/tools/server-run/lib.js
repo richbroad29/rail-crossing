@@ -63,16 +63,20 @@ function framesFrom(tdAllLines, sclassLines, areas, barrierAreas, from, to) {
 
 // The real barrier's closures (down = the up bit going off, up = the raise starting: the live barrier's own reading,
 // src/berth-first/live-barrier.js) from the decoded barrier log's lines of one crossing code: [{ down, up }] (ms).
-function barrierClosures(lines, code) {
+// since: when the server began listening. It trusts the signal only once it has heard the barrier fully down (live-barrier.js
+// rule 7), so the closure it first hears that in is not one the page can be held to: only those starting after it count.
+function barrierClosures(lines, code, since = null) {
   const out = []; let cur = null;
   const xs = lines.map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(x => x && x.crossing === code)
     .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
   // The decoder's four phases per closure: LOWER_START (up bit off), CLOSED (down bit on), RAISE_START (down bit off),
   // OPEN (up bit on).
+  let trusted = since == null ? -Infinity : Infinity;
   for (const x of xs) {
     const t = Date.parse(x.ts);
+    if (x.phase === 'CLOSED' && t >= since && trusted === Infinity) trusted = t;
     if (!cur && x.phase === 'LOWER_START') cur = { down: t };
-    else if (cur && (x.phase === 'RAISE_START' || x.phase === 'OPEN')) { cur.up = t; out.push(cur); cur = null; }
+    else if (cur && (x.phase === 'RAISE_START' || x.phase === 'OPEN')) { cur.up = t; if (cur.down > trusted) out.push(cur); cur = null; }
   }
   return out;
 }

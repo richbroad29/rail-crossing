@@ -6,7 +6,8 @@
  * the day its byte:bits are in the config; a new crossing's raw messages were banked long before that (crossing-launch
  * Stage 2). Output has the server's own format and file names, so every tool that reads barrier-<date> reads it.
  *
- * usage: node tools/decode-barriers.js <from> <to> --in <dir with sclass-<date>.jsonl[.gz]> --out <dir>
+ * usage: node tools/decode-barriers.js <from> <to> --in <dir with sclass-<date>.jsonl[.gz]> --out <dir> [--only <area>:<code>]
+ *   --only  one crossing (X7:WAL): several times quicker, and all a launch needs
  *   Each day starts from the state the day before ended in; the first day's first message per byte only sets the state.
  *   Against the server's own record the only differences are its restarts: it forgets the state there and misses the next
  *   change; this keeps it (Yapton, 16-17 Dec 2026). Where raised goes off and lowered comes on in ONE message the lowering
@@ -53,6 +54,8 @@ module.exports = { decode };
 if (require.main === module) {
   const a = process.argv.slice(2), opt = n => { const i = a.indexOf('--' + n); return i < 0 ? null : a[i + 1]; }, day = /^\d{4}-\d\d-\d\d$/;
   if (!day.test(a[0]) || !day.test(a[1]) || !opt('in') || !opt('out')) { console.error('usage: node tools/decode-barriers.js <from> <to> --in <dir> --out <dir>'); process.exit(2); }
-  decode({ from: a[0], to: a[1], inDir: opt('in'), outDir: opt('out'), config: require('../config/sclass.json') })
+  let config = require('../config/sclass.json'); const only = opt('only');
+  if (only) { const [ar, c] = only.split(':'), x = (config.areas[ar] || {}).crossings || {}; if (!x[c]) { console.error(`${only} is not in config/sclass.json`); process.exit(2); } config = { areas: { [ar]: { ...config.areas[ar], crossings: { [c]: x[c] } } } }; }
+  decode({ from: a[0], to: a[1], inDir: opt('in'), outDir: opt('out'), config })
     .then(r => { for (const x of r) console.log(x.day, x.missing ? 'NO RAW LOG' : JSON.stringify(x.closures), x.unheard ? `lowering not heard: ${x.unheard}` : ''); }, e => { console.error(e.message); process.exit(1); });
 }

@@ -1,0 +1,105 @@
+'use strict';
+// The launch command's own logic (tools/launch.js and tools/launch/), without a replay: each part on made-up data with a known answer.
+//   A. the days: 14 newest whole ones to test on, 7 different weekdays before them to find faults on; a line closure and a
+//      day already looked at never test a version; too few days stops, with how many are missing
+//   B. a step runs once, again only when what it reads changes, and names itself when it fails
+//   C. what a step's code is: the file and all it requires; a page name or another crossing's barrier isn't part of it
+//   D. jobs a few at a time: none starts after one has failed
+//   E. how long a train that hasn't moved keeps its countdown: the agreed values of four crossings
+//   F. the marks: the four accepted crossings pass; every build known to be faulty is stopped, by the figure that shows it
+//   G. overnight: nothing listed is named; the outage message alone is no pass
+//   H. what a visitor would call broken, counted on a page made to show each fault
+//   I. the freeze: commits the crossing's files and nothing else; never on a live branch, never beside uncommitted code
+//   J. the live crossings: shared code or a live crossing's own file changed is seen; two recordings are compared to the byte
+// usage: node test/launch.test.js
+const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib'), { execFileSync } = require('child_process');
+const L = require('../tools/launch'), J = require('../tools/launch/judge'), U = require('../tools/launch/unseen'), { KINDS } = require('../tools/launch/slots');
+let pass = 0, fail = 0;
+function check(label, actual, expected) { const a = JSON.stringify(actual), e = JSON.stringify(expected); if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; } }
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-')), day = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10), why = f => { try { f(); return null; } catch (e) { return e.message; } };
+
+(async () => {
+  console.log('A. The days');
+  { const pack = path.join(tmp, 'pack'), full = path.join(tmp, 'full'); for (const d of [path.join(pack, 'manifest'), path.join(full, 'sclass')]) fs.mkdirSync(d, { recursive: true });
+    const ok = { status: 'complete' }, D = Array.from({ length: 30 }, (_, i) => day('2026-11-20', i)), closed = '2026-12-14', cutShort = '2026-12-10';
+    for (const d of D) { fs.writeFileSync(path.join(pack, 'manifest', `${d}.json`), JSON.stringify({ day: d, sources: { 'td-all': d === cutShort ? { status: 'partial', why: 'covers 00:00-22:03 London' } : ok, barrier: ok, vstp: ok }, timetable: ok }));
+      const ev = []; for (let i = 0; i < (d === closed ? 5 : 60); i++) for (const [p, s] of [['LOWER_START', 0], ['RAISE_START', 120]]) ev.push(JSON.stringify({ crossing: 'T', phase: p, ts: new Date(Date.parse(d + 'T06:00:00Z') + (i * 900 + s) * 1000).toISOString() }));
+      fs.writeFileSync(path.join(full, 'sclass', `barrier-${d}.jsonl.gz`), zlib.gzipSync(ev.join('\n') + '\n')); }
+    const c = { pack, full, seed: { barrier: { crossing: 'T' } }, state: { looks: [] } }, r = L.chooseDays(c, '2026-06-30');
+    check('14 test days, the newest whole ones', [r.test.length, r.test[0], r.test[13]], [14, '2026-12-04', '2026-12-19']);
+    check('the line closure and the day cut short are not among them, and both are named', [r.test.includes(closed), r.test.includes(cutShort), r.leftOut.length], [false, false, 2]);
+    check('7 fault days, one of each day of the week, all before the test days', [r.faults.length, new Set(r.faults.map(d => new Date(d).getUTCDay())).size, r.faults[6] < r.test[0]], [7, 7, true]);
+    check('fitted on everything before them', r.build, { from: '2026-06-30', to: day(r.faults[0], -1) });
+    c.state.looks = [{ days: r.test }];
+    check('after a look those days test nothing again: it stops and says how many are missing', why(() => L.chooseDays(c, '2026-06-30')), 'only 0 whole days nobody has looked at (after 2026-12-19), 14 needed'); }
+
+  console.log('B. Steps');
+  { const c = L.context('t', { work: path.join(tmp, 'work'), logs: tmp }), f = c.w('out.json'); let runs = 0; const say = c.say; c.say = () => {};
+    const go = key => c.step('one', [key], [f], async () => { runs++; fs.writeFileSync(f, '{}'); return `run ${runs}`; });
+    await go('a'); await go('a'); check('not run again while nothing changed', runs, 1);
+    await go('b'); check('run again when what it reads changed', runs, 2);
+    fs.unlinkSync(f); await go('b'); check('run again when what it made is gone', runs, 3);
+    const e = await c.step('two', ['x'], [], async () => { throw new L.Stop('no', 'do this'); }).catch(x => x); check('a failure carries its own step, what to do, and is not kept as done', [e.step, e.fix, !!c.state.steps.two], ['two', 'do this', false]);
+    const m = await c.step('three', ['x'], [c.w('never')], async () => 'ok').catch(x => x.message); check('a step that writes nothing is not done', /ended without writing/.test(m), true); c.say = say; }
+
+  console.log('C. A step\'s code');
+  { const f = L.codeFiles('tools/replay/day-timetables.js').map(x => x.split('/backend/').pop());
+    check('follows what it requires, however the path is put together', ['src/schedule-parser.js', 'src/time-utils.js'].every(x => f.includes(x)), true);
+    check('page names, other barriers and crossings are not part of it', L.codeFiles('tools/replay/replay-day.js').filter(x => /place-names\.json|sclass\.json|package\.json|config\/crossings/.test(x)), []);
+    check('two definitions that differ only in notes and dates are the same', JSON.stringify(L.bare({ a: 1, _comment: 'x', groups: { written: '2026', b: [{ _c: 1, d: 2 }] } })), JSON.stringify({ a: 1, groups: { b: [{ d: 2 }] } })); }
+
+  console.log('D. A few at a time');
+  { let now = 0, most = 0; const done = []; await L.pool([1, 2, 3, 4, 5, 6, 7], 3, async x => { most = Math.max(most, ++now); await new Promise(r => setTimeout(r, 5)); now--; done.push(x); }); check('never more than 3, all done', [most, done.length], [3, 7]);
+    const ran = []; const e = await L.pool([1, 2, 3, 4, 5, 6, 7], 2, async x => { ran.push(x); await new Promise(r => setTimeout(r, x === 1 ? 2 : 10)); if (x === 1) throw new Error('first'); }).catch(x => x.message); check('after one fails, none starts', [e, ran], ['first', [1, 2]]);
+    check('reading routes is counted apart from the replays', [KINDS.prepare.job.test('/usr/bin/node --max-old-space-size=3072 /y/tools/learn-routes.js x'), KINDS.replay.job.test('node /y/tools/learn-routes.js x')], [true, false]);
+    check('what counts as a replay', ['node /x/tools/replay/replay-day.js a', '/usr/bin/node --max-old-space-size=3072 /y/tools/seed-runs.js', 'grep replay-day.js', 'node tools/replay/score.js'].map(l => KINDS.replay.job.test(l)), [true, true, false, false]); }
+
+  console.log('E. A train that hasn\'t moved');
+  { const secs = (p98, p95) => [...Array(2).fill(p98 - 1), ...Array(3).fill(p98), ...Array(95).fill(p95)];
+    check('Wallsend east 499 s, Newhaven Town east 501 s: the 98-in-100 figure', [U.pick(secs(499, 616), 124).use, U.pick(secs(501, 556), 143).use], [499, 501]);
+    check('Pevensey east: short of the first checkpoint, 95 in 100 make it: the checkpoint itself, 450 s', U.pick(secs(430, 489), 147).use, 450);
+    check('Newhaven Town west: too many start close by, left out', U.pick(secs(110, 181), 171).use, null);
+    const at = (m, hc, a, b) => JSON.stringify({ CA_MSG: 0, msg: 'CA_MSG', area_id: 'X7', descr: hc, from: a, to: b, time: String(m * 1000) }).replace('"CA_MSG":0,"msg":', '"msg_type":');
+    const log = [at(0, '1A01', '1', '2'), at(5000, '1A01', '2', '3'), at(5400, '1A01', '3', '4'), at(5500, '2B02', '9', '8')].join('\n');
+    check('from its first move of this run, not of an earlier one with the same number', U.movesOf(log, ['X7'], 'X7', { '3>4': 'down' }), [['down', 400]]); }
+
+  console.log('F. The marks');
+  { const good = { missed: [], never: [], down: { all: 73 }, up: { all: 72 }, sharing: { 0: 97, 300: 84 }, warnedADay: 0.5, wrongWayADay: 0.3, notListed2min: 1.7, reversedMin: 0, twiceMin: 2, overlapMin: 1.4, orderMin: 0, blankNights: [], pageNotServerSecs: 0 };
+    const accepted = { polegate: { pageNotServerSecs: 1 }, pevensey: { down: { all: 76 }, missed: ['a'], warnedADay: 1, wrongWayADay: 0.4, notListed2min: 1, twiceMin: 0.6, overlapMin: 0.6, sharing: { 0: 96, 300: 85 } }, wallsend: { missed: ['a'], down: { all: 82 }, up: { all: 83 }, sharing: { 0: 97, 300: 89 }, notListed2min: 1.3 }, 'newhaven-town': { down: { all: 51 }, up: { all: 61 }, sharing: { 0: 95, 300: 87 }, notListed2min: 1.5, twiceMin: 2.3 } };
+    const stops = (f, set) => J.hold({ ...good, ...f }, set).filter(m => !m.ok && m.level === 'stop').map(m => m.figure);
+    for (const [k, f] of Object.entries(accepted)) check(`${k} as accepted: nothing stops it`, [stops(f, 'test'), stops(f, 'faults')], [[], []]);
+    const faulty = { missed: Array(216).fill('x'), wrongWayADay: 35, notListed2min: 4.8, twiceMin: 8.7, reversedMin: 154.8, overlapMin: 7.5, warnedADay: 5, down: { all: 33 }, up: { all: 43 }, blankNights: ['2026-11-27 02:00'], never: ['x'], orderMin: 3 };
+    for (const [k, v] of Object.entries(faulty)) check(`a faulty build is stopped: ${k} ${Array.isArray(v) ? v.length : typeof v === 'object' ? v.all : v}`, stops({ [k]: v }, 'faults').map(x => x.split('.')[0]), [k]);
+    check('twice on Wednesdays only, 102 minutes on one day of the seven', stops({ twiceMin: 102 / 7 + 2 }, 'faults'), ['twiceMin']);
+    check('a figure that could not be measured is not a pass', stops({ up: { all: null } }, 'test'), ['up.all']); }
+
+  console.log('G. Overnight');
+  { const d = path.join(tmp, 'nights'); fs.mkdirSync(d); const put = (dd, f) => { for (let m = 0; m <= 360; m += 10) { const t = `${String(Math.floor(m / 60)).padStart(2, '0')}${String(m % 60).padStart(2, '0')}00`; const s = f(m); if (s) fs.writeFileSync(path.join(d, `${dd}.page-${t}.json`), JSON.stringify({ stream: s })); } };
+    const one = { upcomingClosures: [{}] }, fc = { upcomingClosures: [], berthFirst: { forecast: [{}] } }; put('2026-12-01', m => (m < 100 ? one : fc)); put('2026-12-02', m => (m === 130 ? { upcomingClosures: [] } : one)); put('2026-12-03', () => ({ unavailable: true })); put('2026-12-04', m => (m === 360 ? null : one));
+    check('a listed closure or an expected train is enough', L.blankNights(d, ['2026-12-01']), []); check('nothing listed is named', L.blankNights(d, ['2026-12-02']), ['2026-12-02 02:10']);
+    check('only the outage message all night is no pass', L.blankNights(d, ['2026-12-03']), ['2026-12-03: only the outage message all night']); check('a look that was not taken is no pass', L.blankNights(d, ['2026-12-04']), ['2026-12-04 06:00 not looked at']); }
+
+  console.log('H. What a visitor would call broken');
+  { const t0 = Date.parse('2026-12-01T10:00:00Z'), M = 60e3, cl = (a, b, ...hc) => ['p', t0 + a * M, t0 + b * M, null, hc.map(h => [h, 'down'])], page = l => J.pageFaults([[t0, l], [t0 + 59990, l]]), some = o => Object.keys(o).filter(k => o[k] && !['listed', 'looks'].includes(k));
+    check('a sound page: none', some(page([cl(5, 7, '1A01'), cl(10, 12, '1A02')])), []); check('the soonest is not first', some(page([cl(10, 12, '1A01'), cl(5, 7, '1A02')])).includes('order'), true);
+    check('one ends after the next starts', some(page([cl(5, 11, '1A01'), cl(10, 12, '1A02')])), ['overlap']); check('opening before closing', some(page([cl(7, 5, '1A01')])), ['reversed']);
+    check('a train in two closures', some(page([cl(5, 7, '1A01'), cl(10, 12, '1A01')])), ['twice']); check('nothing listed', some(page([])), ['empty']); }
+
+  console.log('I. The freeze');
+  { const root = path.join(tmp, 'repo'), g = (...a) => execFileSync('git', ['-C', root, ...a], { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim(); fs.mkdirSync(path.join(root, 'backend/config/crossings'), { recursive: true }); fs.mkdirSync(path.join(root, 'backend/src'));
+    execFileSync('git', ['init', '-q', '-b', 'main', root]); g('config', 'user.name', 't'); g('config', 'user.email', 't@t'); const at = f => path.join(root, 'backend', f); fs.writeFileSync(at('src/a.js'), '1'); fs.writeFileSync(at('config/crossings/other.json'), '1'); g('add', '.'); g('commit', '-qm', 'one');
+    const c = { say: () => {}, id: 'x', seed: { facts: { name: 'X' } } }, f = at('config/crossings/x.json'); fs.writeFileSync(f, '{}'); const stop = async () => L.freeze(c, [f], root).then(() => null, e => e.message);
+    check('never on main', /is on main/.test(await stop()), true); g('switch', '-qc', 'claude/launch-x'); fs.writeFileSync(at('src/a.js'), '2'); check('never beside code that is not committed', /uncommitted changes.*src\/a\.js/.test(await stop()), true); g('checkout', '-q', '--', '.');
+    fs.writeFileSync(at('config/crossings/other.json'), '2'); check('commits', await stop(), null); check('its own files only', g('show', '--name-only', '--format=', 'HEAD'), 'backend/config/crossings/x.json'); const h = g('rev-parse', 'HEAD'); await stop(); check('nothing changed: no second commit', g('rev-parse', 'HEAD'), h); }
+
+  console.log('J. The live crossings');
+  { const X = require('../tools/launch/release'), root = path.join(tmp, 'rel'), g = (...a) => execFileSync('git', ['-C', root, ...a], { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim(), put = (f, t) => { fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), t); }, save = m => { g('add', '.'); g('commit', '-qm', m); };
+    execFileSync('git', ['init', '-q', '-b', 'main', root]); g('config', 'user.name', 't'); g('config', 'user.email', 't@t'); put('backend/src/a.js', '1'); put('backend/config/crossings/live1.json', '{}'); put('backend/config/crossings/live1.seed.json', '{}'); save('live'); g('branch', 'deployed');
+    put('backend/config/crossings/new1.json', '{}'); put('backend/config/place-names.json', '{}'); put('backend/tools/x.js', '1'); save('new'); check('which are live', X.liveIds(root, 'deployed'), ['live1']);
+    check('a new crossing, its place names and tools change nothing shared', [X.sharedChanges(root, 'deployed'), X.touched(root, ['live1'], 'deployed')], [[], []]);
+    put('backend/src/a.js', '2'); put('backend/config/crossings/live1.json', '{"a":1}'); save('shared'); check('shared code and a live crossing\'s own file are both seen', [X.sharedChanges(root, 'deployed'), X.touched(root, ['live1'], 'deployed')], [['backend/src/a.js'], ['backend/config/crossings/live1.json']]);
+    const rec = (n, l) => { const f = path.join(tmp, n); fs.writeFileSync(f, zlib.gzipSync(l.join('\n'))); return f; }, l = Array.from({ length: 200 }, (_, i) => `[${i}]`), a = rec('a', l);
+    check('the same recording, one with a line changed, one that stops early, and an empty one', [X.same(a, rec('b', l)), /^line 51 /.test(X.same(a, rec('c', l.map((x, i) => (i === 50 ? 'x' : x))))), /^line 151 /.test(X.same(a, rec('d', l.slice(0, 150)))), /said nothing/.test(X.same(rec('e', ['']), rec('f', [''])))], [null, true, true, true]); }
+
+  fs.rmSync(tmp, { recursive: true, force: true }); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})();

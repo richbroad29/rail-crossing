@@ -195,7 +195,7 @@ async function runArm(name, port, drop, framesFile, ids) {
       if (!d.liveBarrier || !d.liveBarrier.crossing || !r.upAt) continue;
       const polls = r.polls.filter(p => p.at != null), startAt = polls.length ? polls[0].at + STARTUP_MS : Infinity;
       const lastAt = polls.length ? polls[polls.length - 1].at : -Infinity;
-      const closures = barrierClosures(bl, d.liveBarrier.crossing).filter(c => c.down >= startAt && c.up <= lastAt).map(c => {
+      const closures = barrierClosures(bl, d.liveBarrier.crossing, polls.length ? polls[0].at : Infinity).filter(c => c.down >= startAt && c.up <= lastAt).map(c => {
         const during = polls.filter(p => p.at >= c.down + 5e3 && p.at <= c.up - 2e3);
         return { at: new Date(c.down).toISOString().slice(11, 19), up: new Date(c.up).toISOString().slice(11, 19), polls: during.length, closedPolls: during.filter(p => p.states[id] === 'CLOSED').length };
       });

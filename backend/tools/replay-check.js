@@ -169,4 +169,4 @@ async function main() {
 
 if (require.main === module) main().catch(e => { console.error(e && e.stack || e); process.exit(1); });
 
-module.exports = { checkDays, lastWholeDays, knownFaults };
+module.exports = { checkDays, lastWholeDays, knownFaults, dayShift };

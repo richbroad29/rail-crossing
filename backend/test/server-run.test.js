@@ -80,6 +80,9 @@ const connectTo = o => new Promise(res => {
       b('2026-12-07T07:35:35Z', 'RAISE_START'), b('2026-12-07T07:35:41Z', 'OPEN'), b('2026-12-07T07:36:42Z', 'LOWER_START')];
     check('down at the up bit going off, up at the raise starting; another crossing and an unfinished one left out',
       barrierClosures(lines, 'YN').map(c => [new Date(c.down).toISOString().slice(11, 19), new Date(c.up).toISOString().slice(11, 19)]), [['07:33:10', '07:35:35']]);
+    const two = [...lines, b('2026-12-07T07:36:50Z', 'CLOSED'), b('2026-12-07T07:38:00Z', 'RAISE_START'), b('2026-12-07T07:40:00Z', 'LOWER_START'), b('2026-12-07T07:40:09Z', 'CLOSED'), b('2026-12-07T07:42:00Z', 'RAISE_START')], at = since => barrierClosures(two, 'YN', Date.parse(since)).map(c => new Date(c.down).toISOString().slice(11, 19));
+    check('a server listening from 07:36 first trusts the signal in that closure: only the next one is held to it', at('2026-12-07T07:36:00Z'), ['07:40:00']);
+    check('started while the barrier was already down: the same', at('2026-12-07T07:36:55Z'), []);
   }
 
   console.log('E. the server log');
