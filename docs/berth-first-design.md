@@ -300,6 +300,8 @@ crossing. The runs-as-required history may still decide whether such a train is 
 
 ## 6. What the page shows (D12)
 
+Words changed 28 Dec 2026: CROSSING CLEAR is now BARRIERS OPEN, BARRIERS DOWN is BARRIERS CLOSED, and "Open until around 10:26" is "Next closure around 10:26".
+
 | Situation | Status card | Next close card | Notes |
 |---|---|---|---|
 | Next closure from an **Approaching** train | CROSSING CLEAR, "Next closure in ~4m 10s" | Countdown | As today |

@@ -79,7 +79,7 @@ keep the method and what goes wrong, for checking a command's output and for a c
 
 Fitted per group from the crossing's real closures (`tools/logic-data.js`; `SKILL.md` Stage 5); written into the
 definition by `tools/write-definition.js`. Barrier up is timed to the moment the barrier STARTS rising (the page says
-Crossing clear then): the settings file holds lags to fully up, and the writer takes off the crossing's measured rise.
+Barriers open then): the settings file holds lags to fully up, and the writer takes off the crossing's measured rise.
 
 | Variable (§) | How | If wrong |
 |---|---|---|

@@ -93,7 +93,7 @@
   --sea-800:#084A61;
   --blue-600:#1A73E8;   /* the phones' own you-are-here blue, so the map's location dot reads as "you" (4 Dec 2026) */
   --map-ground:#F1F2EE;
-  /* red: barriers down */
+  /* red: barriers closed */
   --red-100:#FBE2DF;
   --red-600:#DC2626;
   --red-800:#991B1B;
@@ -102,7 +102,7 @@
   --amber-500:#F59E0B;
   --amber-700:#B45309;
   --amber-900:#7C3F06;
-  /* green: crossing clear */
+  /* green: barriers open */
   --green-100:#E2F4E7;
   --green-600:#16A34A;
   --green-700:#15803D;

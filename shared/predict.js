@@ -274,7 +274,7 @@
   // status is the backend's vocabulary: OPEN | CLOSING_SOON | CLOSED.
   // How stale the backend payload may be while we still honour holdingOpen. A held period
   // has no meaningful end — it lasts until the train clears — so a device that has lost the
-  // backend would otherwise sit on BARRIERS DOWN indefinitely. Past this we fall back to the
+  // backend would otherwise sit on BARRIERS CLOSED indefinitely. Past this we fall back to the
   // clock. 90s matches the threshold the observer already marks its own feed bad at.
   var HOLD_TRUST_MS = 90000;
 
@@ -514,10 +514,12 @@
   // The state in the words a user sees. Lives here because it is recorded into a single
   // sheet column by both apps — the public app has always written these words, so the
   // observer must write them too rather than the internal OPEN/CLOSING_SOON/CLOSED.
+  // Barriers open / Closing soon / Barriers closed (Rich, 28 Dec 2026): one sequence, in the words the countdowns use
+  // ("Next open", "Opening in"). Until then CROSSING CLEAR and BARRIERS DOWN, as older sheet rows and recordings say.
   function stateLabel(status) {
-    return status === 'CLOSED' ? 'BARRIERS DOWN'
+    return status === 'CLOSED' ? 'BARRIERS CLOSED'
       : status === 'CLOSING_SOON' ? 'CLOSING SOON'
-      : status === 'OPEN' ? 'CROSSING CLEAR' : '';
+      : status === 'OPEN' ? 'BARRIERS OPEN' : '';
   }
 
   // ---- Berth chain (per crossing, from config) -------------------------------------
