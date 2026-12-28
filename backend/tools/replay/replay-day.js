@@ -70,8 +70,8 @@ const cfg = f => B(path.join('config', 'crossings', f));
 const defFile = opt.def || (fs.existsSync(cfg(`${id}.json`)) ? cfg(`${id}.json`) : cfg(`${id}.draft.json`));
 const def = JSON.parse(fs.readFileSync(defFile, 'utf8'));
 const routesFile = JSON.parse(fs.readFileSync(opt.routes || cfg(`${id}.routes.json`), 'utf8'));
-const LB = def.liveBarrier;
-if (!LB || !LB.crossing) throw new Error(`${id}: no liveBarrier in the definition: the replay check needs the crossing's real barrier from the feed`);
+const LB = def.liveBarrier || (opt['page-only'] ? {} : null);   // --page-only: what the page showed, nothing scored (Portslade: no barrier in the feed)
+if (!LB || (!LB.crossing && !opt['page-only'])) throw new Error(`${id}: no liveBarrier in the definition: the replay check needs the crossing's real barrier from the feed`);
 const slots = Object.keys(def.directions).filter(k => !k.startsWith('_'));
 const CLEAR = {};
 for (const d of slots) { const c = def.td[d].clear; CLEAR[`${c.area || def.td.area}:${c.from}>${c.to}`] = d; }
@@ -128,7 +128,7 @@ const eps = [];
     ph = nph; } }
 eps.sort((a, b) => a.lower - b.lower);
 const truthDays = new Set([prevDay, day, nextDay].filter(d => fs.existsSync(path.join(SCLASS, `barrier-${d}.jsonl.gz`)) || fs.existsSync(path.join(SCLASS, `barrier-${d}.jsonl`))));
-if (!truthDays.has(day)) throw new Error(`no barrier log for ${day} in ${SCLASS}`);
+if (!truthDays.has(day) && LB.crossing) throw new Error(`no barrier log for ${day} in ${SCLASS}`);
 const clears = [];
 for (const f of td) { if (!f.body.includes('"CA_MSG"')) continue;
   for (const w of JSON.parse(f.body)) { const m = w.CA_MSG; if (!m) continue; const dir = CLEAR[`${m.area_id}:${m.from}>${m.to}`];
