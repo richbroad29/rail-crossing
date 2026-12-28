@@ -50,7 +50,7 @@ async function release(ids, opt, L) {
 
   const day = [...whole].reverse().find(d => wd(d) % 6);
   const server = step('server', [head, day, code('tools/server-run.js')], [w('server.json')], async () => { const minutes = opt.minutes || '30';
-    await c.run('server', 'server-run.js', ['--day', day, '--from', '07:30', '--minutes', minutes, '--logs', pack, '--tt', fullFor(day), '--corpus', opt.corpus, '--without', ids.join(','), '--out', w('server.json')], { heavy: 'replay' }); return `the real server ran ${minutes} minutes of ${day} with every crossing on: PASS`; });
+    await c.run('server', 'server-run.js', ['--day', day, '--from', '07:30', '--minutes', minutes, '--logs', pack, '--tt', fullFor(day), '--corpus', opt.corpus, '--without', ids.join(','), '--out', w('server.json')], { heavy: 'server' }); return `the real server ran ${minutes} minutes of ${day} with every crossing on: PASS`; });
 
   const history = pool(ids, 1, id => { const x = context(id, opt), days = x.state.days, from = dayShift(days.test[days.test.length - 1], 0), O = x.w('server-runs'), tt = x.w('tt'), def = path.join(ROOT, 'config/crossings', `${id}.json`);
     return step(`history-${id}`, [from, newest, hash(fs.readFileSync(def, 'utf8')), code('tools/seed-runs.js')], [O], async () => { const span = []; for (let d = dayShift(from, -1); d <= newest; d = dayShift(d, 1)) span.push(d); const need = span.filter(d => !fs.existsSync(path.join(tt, `cif-${d}.json.gz`)));
