@@ -48,8 +48,8 @@ function turns(n) {
   return async () => { await new Promise(r => { queue.push(r); next(); if (queue.length && !timer) timer = setInterval(next, turns.every); }); return () => { on--; next(); }; };
 }
 turns.every = 5000;   // how often a changed number is noticed
-// how many: <work>/jobs if it holds 1, 2 or 3 (write it to make a running launch quieter or quicker), else --jobs, else 3
-const jobsNow = (work, asked = 3) => { let n = NaN; try { n = +fs.readFileSync(path.join(work, 'jobs'), 'utf8').trim(); } catch (e) { /* no such file */ } return [1, 2, 3].includes(n) ? n : asked; };
+// how many: <work>/jobs if it holds 0 to 3 (write it to make a running launch quieter or quicker; 0 lets the running job finish and starts no other), else --jobs, else 3
+const jobsNow = (work, asked = 3) => { let n = NaN; try { n = parseInt(fs.readFileSync(path.join(work, 'jobs'), 'utf8'), 10); } catch (e) { /* no such file */ } return [0, 1, 2, 3].includes(n) ? n : asked; };
 let turn = turns(3);
 class Stop extends Error { constructor(why, fix) { super(why); this.fix = fix; } }
 const hash = (...x) => crypto.createHash('sha1').update(x.map(v => (typeof v === 'string' ? v : JSON.stringify(v))).join('\0')).digest('hex').slice(0, 12);
