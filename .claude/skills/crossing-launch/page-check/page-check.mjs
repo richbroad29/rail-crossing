@@ -1,6 +1,6 @@
 // Pre-launch page check: what PageSpeed (Lighthouse) will mark a crossing page down for, tested on the
 // locally built site BEFORE "push", so a new crossing's page is right first time (PageSpeed review,
-// 2026-12-19; the lessons are in ../SKILL.md, Stage 9 step 5).
+// 2026-12-19; the lessons are in ../PAGESPEED.md).
 //
 //   node .claude/skills/crossing-launch/page-check/page-check.mjs <id> [<id>...] [--root <checkout>]
 //
@@ -300,6 +300,14 @@ async function pageChecks(path) {
   try {
     await c.send('Network.enable');
     await c.send('Network.setBlockedURLs', { urls: ['*gc.zgo.at*', '*api.railcrossing.uk*', '*script.google.com*', '*unpkg.com*', '*openfreemap*'] });
+    // The site's own https://railcrossing.uk/shared/ files come from this checkout here too, as in load(): a crossing not
+    // yet pushed is not in the live crossings.json, so its page would stay on its loading rows and be measured there
+    // (Polegate, 24 Dec 2026: 2 px on the loading rows, the same at Yapton and Portslade with the list withheld).
+    c.on((d) => { if (d.method !== 'Fetch.requestPaused') return;
+      const f = join(ROOT, d.params.request.url.slice('https://railcrossing.uk'.length).split('?')[0]);
+      c.send('Fetch.fulfillRequest', { requestId: d.params.requestId, responseCode: existsSync(f) ? 200 : 404, body: existsSync(f) ? readFileSync(f).toString('base64') : '',
+        responseHeaders: [{ name: 'Content-Type', value: TYPES[extname(f)] || 'application/octet-stream' }, { name: 'Access-Control-Allow-Origin', value: '*' }] }).catch(() => {}); });
+    await c.send('Fetch.enable', { patterns: [{ urlPattern: 'https://railcrossing.uk/shared/*' }] });
     await c.send('Emulation.setDeviceMetricsOverride', PHONE);
     await c.send('Page.enable'); await c.send('Runtime.enable');
     await c.send('Page.navigate', { url: BASE + path }); await sleep(4000);

@@ -153,7 +153,7 @@ map.on('load', function () {
     'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': 0.55, 'text-max-width': 8, 'text-padding': 1 }, paint: { 'text-color': '${T('warn')}', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.5 } });
   // Stations last, so their names win any clash with a business (the top layer is placed first).
   map.addSource('stn', { type: 'geojson', data: ${JSON.stringify(stp)} });
-  map.addLayer({ id: 'stn-dot', type: 'circle', source: 'stn', paint: { 'circle-radius': 4, 'circle-color': '#FFFFFF', 'circle-stroke-color': '${T('pin-live')}', 'circle-stroke-width': 2 } });
+  map.addLayer({ id: 'stn-dot', type: 'circle', source: 'stn', paint: { 'circle-radius': 4, 'circle-color': '#FFFFFF', 'circle-stroke-color': '${T('accent')}', 'circle-stroke-width': 2 } });
   map.addLayer({ id: 'stn-name', type: 'symbol', source: 'stn', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 10.5,
     'text-variable-anchor': ['top', 'bottom', 'right', 'left', 'top-right', 'top-left', 'bottom-right', 'bottom-left'], 'text-radial-offset': 0.7, 'text-max-width': 9 },
     paint: { 'text-color': '${T('text')}', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.8 } });

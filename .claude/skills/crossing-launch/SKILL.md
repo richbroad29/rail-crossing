@@ -1,454 +1,180 @@
 ---
 name: crossing-launch
-description: The process for adding a new level crossing to railcrossing.uk — triage a requested crossing, check its logs, learn its routes, set its groups, triggers, leads and lags with the crossing-improve skill for Rich's one "agreed", write its definition by command, replay it against the real barrier, dark-run it and launch. Use when assessing, scoping or launching a crossing, when writing a new backend/config/crossings/<id>.json, or before adding crossings in bulk.
+description: The process for adding a new level crossing to railcrossing.uk - pick a batch, write each crossing's desk facts, run the one launch command that fits it, checks it on fault days and tests it on 14 unseen days, then release the batch on Rich's "go". Use when assessing, scoping or launching a crossing, when writing a new backend/config/crossings/<id>.seed.json, when a launch has stopped, or before adding crossings in bulk.
 ---
 
-# Adding a crossing
+# Launching crossings
 
-> **Changelog** — 2026-11-06: rewritten around the per-crossing definition file and generated pages.
-> 2026-11-12: direction slots named by the definition. 2026-11-19: berth-first steps and gates 8–12.
-> **2026-12 (Yapton ticket 10): rewritten around what launched Yapton** — the logic tool, berth-first, and
-> commands for everything Rich does not decide: the definition is written by `tools/write-definition.js`, the
-> replay check is `tools/replay-check.js`. Gates 2 and 3 restated (Rich, 11 Dec). The "Now / Berth-first" markers
-> are gone: a new crossing is predicted by the berth-first engine. **2026-12-22 (Rich): Stages 5 and 6 are set with the
-> `crossing-improve` skill**, not by Rich in the logic tool; he agrees one proposal. **2026-12-23 (Rich): gate 13**, the page lists the first trains of the
-> morning all night: Portslade and Yapton both said "no more closures" for hours with trains due from about 5 am, and no other gate could
-> see it. Add a dated line here whenever a stage changes, and say why.
+**Rich stops twice.** Once to say **"launch these"** to a batch, once to say **"go"** to its one report. Everything between is a
+command that carries on by itself and stops only when something is wrong (Rich, 28 Dec 2026: the old way was "bloated, slow, requires
+a lot of human input to nudge it along and has a lot of unnecessary testing"). The why, with the numbers: "What changed" at the end.
 
-**The goal (Rich, 4 Dec 2026, updated 22 Dec):** launching a crossing needs from Rich only his "agreed" to one proposal
-(its groups, triggers, leads, lags and which trains share a closure) and the go words. Everything else is a command, or a
-step done by hand with the reason it is not a command yet. Every step below says which:
-
-- **Rich, from data** — Claude measures and presents (problem, what the page shows, the options, why, the result;
-  his order of importance; real examples as clock times; what stays the same; one pick, then "say 'agreed'"); Rich picks.
-- **Code** — a command in the repo. Its output is checked by code too: nobody approves numbers by eye.
-- **By hand (why)** — Claude does it; the reason it isn't a command is given.
-
-**When a crossing doesn't fit** (a layout, feed or timing the commands don't handle): stop and tell Rich what
-doesn't fit and why. Then make the fix generic, so the next crossing like it goes through on its own, and add its
-step to this skill. Never a one-off by hand for one crossing.
-
-Where things run: `node tools/...` commands run in a checkout of `backend-v2`, in its `backend/` folder (`npm
-install` once; the replay needs the Mac: ~1.5 GB a day replayed). `node scripts/...` commands run in a checkout of
-`main`. The Mac's copy of the server's logs is `~/rc-data/pack`. The live server is only read, except at the go words.
-
-References, each the single source for its subject:
-
-- `docs/crossing-definition.md` — every variable a crossing has; its "Berth-first definition" section says which
-  input writes each block.
-- `MEASURING.md` (this folder) — how each variable is obtained, and what goes wrong when it is wrong.
-- `SITE-SELECTION.md` — triage gates and scoring. `CANDIDATES.md` — every assessment.
-- `CLOSURE-SHARING.md` — which trains share a closure: when the barrier stays down between trains.
-- `SCALE.md` — what must be done before adding crossings in bulk.
-- `docs/berth-first-design.md` — the engine: closures only from trains the berths have seen; timetable and live
-  boards as a forecast layer.
-- `crossing-improve`, its own skill (`~/.claude/skills/crossing-improve`) — how the logic is set and tested (Stage 5).
-- The logic tool, for looking at a crossing's closures and groups when Rich wants to: https://claude.ai/artifact/2880b46f-c8b3-49c0-b00a-67d1ea069c6c (private to Rich; its page code
-  is `backend/tools/logic-tool/`).
-
-## Rules that hold at every stage
-
-1. **Record first.** Every timing comes from logged feed data; a day not recorded cannot be recovered. Every area's
-   berth steps and raw barrier bits are logged nationally (since 2026-11-19), every log kept **120 days** on the
-   server (since 2026-12-01). Copy anything needed for longer to the Mac.
-2. **Numbers never transfer between crossings.** The method does; the numbers are measured per crossing.
-   **And launching one crossing never changes another** (Rich, 23 Dec 2026). A fix in the shared engine is off everywhere its crossing's
-   definition doesn't name it (`engineFixes`, from the seed; `src/crossing-definitions.js` ENGINE_FIXES). A new crossing's seed names only the ones
-   its own replayed days show it is better with (Polegate got worse with one made for Wallsend, 23 Dec 2026).
-   A fault likely at another crossing too: flag it to Rich with the crossings affected and how you know, measured at each ("same code" is not
-   evidence), and change nothing there without his "agreed" for that crossing. Before the release, every live crossing's page replayed on the new
-   build must be byte-identical to the live version's.
-3. **Provenance or GUESS.** Every number carries how it was measured (n, dates, method) or is labelled `GUESS`.
-4. **The definition is written, never typed.** `config/crossings/<id>.json` comes from `tools/write-definition.js`;
-   change its inputs (the seed, the routes, the tool, the holds) and rerun it. Public files are generated from the
-   definition (`scripts/build-crossings.js`).
-5. **A gate is a gate.** Goals, in order: catch every closure, avoid false warnings, then timing accuracy.
-6. **The berths are the final word.** No timetable or board time once the signalling has seen a train; a timetable
-   can take a train off the forecast, never stop a closure the berths are showing.
-7. **A page change passes the page check before it is pushed** (`page-check/page-check.mjs`, lessons in
-   `PAGESPEED.md`): a template, `shared/*.css` or the page's code changes every crossing's page at once.
-8. **Rich's measures, in his order.** Barrier down: early >30 s, then average gap, then late >60 s. Barrier up:
-   still down >10 s, then gap, then up >10 s early. Per band of how far ahead (0-1, 1-2, 2-5, 5-8 min). Scored on what
-   the page shows, every second, against the real barrier.
-
-## Code readiness — check before Stage 1
-
-A new crossing is predicted by the berth-first engine: routes learned from the logs, so a junction inside the
-approach or an approach across several signalling areas is ordinary. Still not supported (each is code work before
-such a crossing can launch; design it against that crossing's data):
-
-- **No barrier in the signalling feed** (Portslade, Highams Park): the tool needs 200+ real closures and the replay
-  check needs the real barrier. Real times from elsewhere (an FOI/EIR file) can feed the tool
-  (`tools/logic-data.js --closures`), but not yet the replay check.
-- **More than one track per direction across the road.**
-- **A barrier whose byte:bit is not yet known** in `backend/config/sclass.json` (Stage 2's hunt first).
-
-**Exit:** a list of required code changes (or "none") in the candidate's `CANDIDATES.md` row.
-
----
-
-| Stage | What | Who |
-|---|---|---|
-| 0 | Triage | By hand (desk research) |
-| 1 | Desk facts -> `<id>.seed.json` | By hand (facts about the world no feed carries) |
-| 2 | The logs: whole, and the barrier decoded | Code (+ one config line by hand) |
-| 3 | Clear steps and routes | Code |
-| 4 | The data the logic is fitted on | Code |
-| 5 | Groups, triggers, leads, lags | Claude, with `crossing-improve`; **Rich's "agreed"** |
-| 6 | Which trains share a closure | Code; in Stage 5's proposal |
-| 7 | The definition, and the fit = the app | Code |
-| 8 | The replay check | Code; presented to Rich |
-| 9 | Dark run | **Rich's go words**; deploy by hand (a restart is the deploy) |
-| 10 | Launch | **Rich's go words**; page steps by hand where listed |
-| 11 | Watch | Code (`crossing-audit`) |
-
-## Stage 0 — Triage (desk, ~30 min) — by hand
-
-- **Do:** run the four gates in `SITE-SELECTION.md`, cheapest first, stopping at the first failure. Gate 1 is 25
-  minutes of berths on every route in; its rejection wording is fixed there. Prefer crossings near live ones
-  (clusters grow faster) and ones people asked for.
-- **Out:** a `CANDIDATES.md` row with gate results and a verdict (Rejected / Parked + the condition / Proceed).
-
-## Stage 1 — Desk facts — by hand
-
-Facts about the world that no feed carries. Write them into `backend/config/crossings/<id>.seed.json` (Yapton's is
-the model: every field there, each with its `_provenance`):
-
-- `facts`: name, road, `crossingNumber` (Network Rail's Crossing UID, from `scripts/crossing-list.csv` on `main`;
-  the page build stops without it), crossingType. **The id must be the crossing's page address** (its
-  coming-soon page, e.g. `yapton` -> `/yapton/`).
-- `area`: the signalling area of the crossing itself; `barrier.crossing` (+ `barrier.area` if different): its code
-  in `config/sclass.json`.
-- `directions`: two slot names that read naturally for the line (`up`/`down`, `east`/`west`); each slot's Up/Down
-  `line`, its `boardTime` (arrival or departure: MEASURING.md), `placesBeyond`.
-- `schedule`: `between` (the timing points either side, **CORPUS-verified** TIPLOCs), `fraction` (where the crossing
-  lies between them, by map: a `GUESS` used only to pick the timetable entry; the timing uses each group's measured
-  crossing point), `before.<slot>` (the timing points a train going that way passes before the crossing; the last is
-  the station it calls at, if any).
-- `presentation` (with `listed: false`), `push: true` (the page takes changes as they happen), `live`.
-- The clear steps come in Stage 3, from the barrier.
-
-**Exit:** every Desk variable in `MEASURING.md` has a value or a recorded reason it has none.
-
-## Stage 2 — The logs — code
-
-- **Do:** on the Mac, `tools/pack/pack-sync.sh` (pulls every finished day from the server into `~/rc-data/pack` and
-  writes `STATUS.md`: which days are whole, per source; known faults are in `~/rc-data/pack/KNOWN-FAULTS.json`).
-- Check the candidate's areas appear in `td-all/` and its barrier in `sclass/`. **Its barrier is decoded only once
-  its code is in `backend/config/sclass.json`** (by hand: one entry, needs the byte:bit, then "push and deploy"); until
-  then its raw bits are in `sclass/survey-*` and the barrier hunt reads them. **To fit before that deploy:** add the entry on the
-  launch branch, then `tools/decode-barriers.js` turns the raw days into the barrier log with the server's own decoder.
-- **Exit:** ≥ 14 whole days of berth logs and ≥ 200 real closures decoded (ship gate 1); freight needs weeks more.
-
-## Stage 3 — Clear steps and routes — code
-
-1. `node tools/learn-routes.js <id> <from> <to> --find-clear` -> the step onto the road each way, measured against
-   the barrier. Write them into the seed (`directions.<slot>.clear`, with the provenance it prints).
-2. `node tools/learn-routes.js <id> <from> <to>` -> `config/crossings/<id>.routes.json`: every route in, the areas
-   they cross, the last junction, per-berth times. **Read its "25-minute aim" report** (also in the file's `aim25`):
-   - `aim25.<slot>.meets.pct`: trains first seen ≥ 25 min before the crossing, or starting at their own platform.
-   - `flags.handedOverUnjoined`: trains seen earlier in another area but routes start at the boundary -> make the
-     learner join that hand-over (generically), relearn. If it doesn't fit, stop and ask Rich.
-   - `flags.areasReadFewerDays`: relearn once every area read has ≥ 14 days.
-   - Short of 25 min with no flag (trains genuinely start close by): tell Rich the number in one line; the live
-     board covers those trains until the berths see them. Not a gate.
-- **Exit:** both clear steps from the barrier; every route in reaches the clear step; the 25-minute aim met or
-  explained (ship gate 11).
-
-## Stage 4 — The data the logic is fitted on — code
-
-1. `node tools/add-crossing.js <id> --out <dir> --barrier <code>` checks the seed, ≥ 200 real closures and the routes,
-   then builds the data file. For the full build, run `tools/logic-data.js` as Yapton's was built:
-   `node tools/logic-data.js <id> <first day> <yesterday> --logs ~/rc-data/pack --fit-until <the last build day>
-   --darwin ~/rc-data/pack/darwin --cif <a full timetable> --holidays <GOV.UK bank-holidays.json> --ctx <out>/<id>.ctx.json
-   --out <out>/<id>.json`.
-   `--fit-until` keeps the choose and test days (Stage 5 step 1: set them first) out of everything that is fitted, so the
-   replay check (Stage 8) is a fair test.
-2. **Only if Rich wants to look at it in the logic tool:** `node tools/logic-tool/assemble.js <publishDir> --data <dir with every crossing's data files + index.json>`, then
-   publish the folder to the tool. **By hand (Claude):** publishing needs the claude.ai artifact tool. Compare with
-   what is live first (other sessions publish too), archive the live files, publish only the changed ones.
-- **Exit:** `<id>.json` and `<id>.ctx.json` built, fitted to the last build day.
-
-## Stage 5 — Groups, triggers, leads and lags — Claude, with the `crossing-improve` skill
-
-Rich, 22 Dec 2026: the logic is set with the improvement skill "rather than relying on my judgement in the tool". Load
-`crossing-improve` (`~/.claude/skills/crossing-improve` on the Mac, not in this repo). Its rules for scoring, day sets,
-testing and reporting hold here; this stage only says what is different when nothing is live yet. **It needs the real
-barrier times of Stage 2:** a crossing without them stops here.
-
-1. **Set the days aside first**, before looking at any of them: write the crossing's file (`crossings/<id>.json` in that
-   skill, its `references/new-crossing.md`) with the build, choose and test days. Put the split to Rich in two lines.
-   Test = the days Stage 8 replays. Older days without the national berth log (it starts 19 Nov 2026) can be fitted
-   on, not replayed.
-2. **The starting version**, one command, fitted on build days only, from Stage 4's data file:
-   `node tools/start-settings.js <id>.json <id>.ctx.json --from <first build day> --to <last build day> --out
-   <settings.json> --report <report.txt>` (about a minute). For each direction and train type it finds, scoring every choice
-   on what the page would have said at the locked checkpoints:
-   - **Groups:** one fact at a time, kept only if it gains fitted on every other week and scored on the weeks between, both
-     ways round, Sundays no worse. Never by train number, hour or day.
-   - **Trigger, offset, lead** per group; trains that never reach the trigger get a group and a trigger of their own.
-   - **Barrier up**, grouped on its own (the closure's last train decides), a lag per group.
-   - **How soon the barrier comes down again** after a barrier-up, and the shortest closure (`afterBarrierUp`), if both halves
-     of the weeks and Sundays gain. It goes in the holds file (Stage 6), with `countUnseen` where trains start within about 15 min
-     (`measure.js moving` in `crossing-improve`).
-
-   Its score is a stand-in to compare settings with; the page's comes from the replays in step 3. Proof, 23 Dec 2026: at
-   Yapton, fitted to 21 Oct and judged on 22 Oct-19 Nov, barrier down 55.3 against 52.1 for the live settings, barrier up
-   93.0 against 92.7.
-3. **Improve it, one round.** Steps 2-6 of `crossing-improve`, with the starting version standing in for "live". Every
-   version tried is written with Stage 6's count and Stage 7's command, so it is scored on the page as it would ship.
-   Try only learnings that already helped at a crossing (CONFIRMED or ONE CROSSING), fit this one's facts and show
-   their sign here. Choose days once, for the finalists. If nothing beats the starting version, it goes on as it is.
-   More rounds wait until the crossing is live (Rich, 14 Dec: speed to users first).
-4. **Every group must make sense on the ground**, since nobody sets them by eye now: one plain line each saying which trains
-   it holds and why the barrier treats them differently, enough closures (that skill's `references/testing.md`), and a
-   gain on Sundays as well as weekdays. No reason or no gain: put it back with the rest.
-5. **One proposal to Rich**, for this stage and Stage 6 together, in that skill's `references/reporting.md` shape: the
-   groups in plain words, the tables by time window (the starting version beside the pick), what it can't fix, and the
-   sharing setting. One pick, then "say 'agreed'". He can change any of it; what was measured to it is then refitted and
-   scored again on build and choose days.
-
-Changing a split or a trigger undoes the timings measured to it. **Calculated by code, nobody locks them:** berth
-timings, board steps, the crossing point (`src/groups/timings.js`).
-
-- **Exit:** Rich's "agreed"; the settings file frozen, before any test day is replayed.
-
-## Stage 6 — Which trains share a closure — code, in Stage 5's proposal
-
-Follow `CLOSURE-SHARING.md`: the rule picks the numbers, counted on the settings of the version in hand and counted again
-whenever a group, trigger or lag changes. Where that file says stop, stop and take the counts to Rich on their own.
-**Out:** `config/crossings/<id>.holds.json` (Yapton's is the model).
-
-## Stage 7 — The definition, and the fit = the app — code
-
-1. `node tools/write-definition.js <id> --settings <Stage 5's settings file> --data <id>.json --ctx <id>.ctx.json
-   --holidays <bank-holidays.json> --out config/crossings/<id>.json` reads the seed, the routes and the holds beside
-   it and writes the whole definition: the groups block (each group's trigger, offset, lead, lag and timings), the
-   fallbacks the engine reads for a train with no group yet (from the per-type settings), the berth lists from
-   the routes, the real barrier with its holds. It refuses a missing input with every reason. `--compare <file>` lists
-   what changed from an earlier definition.
-   Then `node tools/check-timetable.js config/crossings/<id>.json <ttDir>/cif-<a weekday, a Saturday, a Sunday>.json.gz`: **0 booked
-   trains thrown away**. A train that passes twice in one timetable entry (rail-cleaning trains) is read only between exactly
-   the seed's `schedule.between`; at other points it is listed only as it crosses (Wallsend, 23 Dec 2026: four closures a day).
-   Put the points the check names in the seed, one pair, or `{ <direction>: [from, to] }` with a `fraction` each.
-2. `node tools/check-groups.js config/crossings/<id>.json config/crossings/<id>.routes.json <id>.json <id>.ctx.json`:
-   the app's group reader gives every recorded closure the group it was fitted in (Yapton: 99.81%). Differences are listed
-   with the facts that read differently.
-3. **Run history** (trains with no timetable entry are timed by their own past runs): build day timetables with
-   `node tools/replay/day-timetables.js <id> <ttDir> <days...> --arch ~/rc-data/pack/schedule`, then `node
-   tools/seed-runs.js --crossing <id> --from <30-120 days back> --to <yesterday> --out <runsDir> --cif-dir <ttDir>
-   --td-all-dir ~/rc-data/pack/td-all --sclass-dir ~/rc-data/pack/sclass` (~1 min a day). The files go into the server's
-   `data/logs/runs/` before the crossing's first start (Stage 9).
-- **Exit:** the definition written, `npm test` green, the check above shown.
-
-## Stage 8 — The replay check — code, presented to Rich
-
-1. **These are the test days, looked at once.** Commit the definition, then `look.js open` (`crossing-improve`); nothing is tuned on
-   what they show. After a STOP, the cause comes from other days and the rerun is reported as a second look.
-2. `tools/pack/pack-sync.sh` (the newest days), then, detached (it takes ~1 h for 14 days on the Mac):
-   `node tools/replay-check.js <id> --days <the test days> --logs ~/rc-data/pack --page <main checkout>/shared --out <dir>
-   --def config/crossings/<id>.json --hist <runsDir> --data <id>.json --ctx <id>.ctx.json`.
-   It refuses days that aren't whole (and says why), lists known faults, builds the day timetables and the Darwin
-   input, replays every day through the shipped server and page code (at most 3 at once on the Mac, counting other
-   sessions'), checks each ran to its end, and writes `<dir>/report.md` + `summary.json`.
-3. Read the report, then bring it to Rich in his format: the launch checks first, then each section in his order,
-   with clock-time examples checked against the records; `look.js result` records it. Any **STOP** comes to Rich with the reason, before the go
-   words.
-4. **The nights** (gate 13), a weekday, a Saturday and a Sunday of those days, plus a holiday if there is one (~3-5 min a night, up to 3 at
-   once): `node .claude/skills/crossing-launch/scripts/overnight-check.js <id> --backend <backend-v2 checkout>/backend --days <the nights>
-   --logs ~/rc-data/pack --tt <dir>/tt --page <main checkout>/shared --out <dir>/nights`, with step 2's `--def` and `--hist`.
-   Every berth-first crossing gets the fix from the shared code: the next day's trains are listed up to 10:00, so there is nothing to set.
-   The check is for a crossing whose own timetable still leaves it blank, because its first train of some morning is later than that. A STOP says what to do.
-- **A change at a live crossing** (new settings, a code change): the same command with `--vs-def <the
-  live definition>` replays both on the same days; every measure is paired by real closure with a 95% range.
-
-### Ship gates
-
-| # | Gate | Bar | Decided by |
+| | What | Who | Time |
 |---|---|---|---|
-| 1 | Real closures | ≥ 200 | `add-crossing.js` (Stage 4) |
-| 2 | Barrier down, last 2 min | Early >30 s no worse than the reference crossing at launch (Yapton: 20.3% / 19.4%) by more than 1 closure a day; worse -> STOP, to Rich | `replay-check.js` (`tools/replay/launch-reference.json`) |
-| 3 | Barrier up, last 2 min | Still down >10 s no worse than the reference (Yapton: 4.0% / 13.3%) by more than 1 closure a day; worse -> STOP, to Rich | `replay-check.js` |
-| 4 | Direction | Every train in one of the two slots, none guessed | The loader (refuses a definition otherwise) |
-| 5 | Replay integrity | 0 trains missed, page = server every second | `replay-check.js` |
-| 6 | Data continuity | Only whole days replayed | `replay-check.js` (refuses the others) |
-| 7 | False warnings | Measured and shown | `replay-check.js` |
-| 8 | Every closure caught | 0 closures never shown DOWN, timetabled or not | `replay-check.js` |
-| 9 | Feed down | The outage message, never an empty "no closures" | The engine's tests (`npm test`: berth-outage) |
-| 10 | Replayable inputs | Every input the crossing uses is logged and drives the replay | By construction (`replay-day.js` reads only the logs) |
-| 11 | Coverage | 25-minute aim met on every route, or explained | `learn-routes.js` (Stage 3) |
-| 12 | Closing soon lead | The full 90 s warning share, shown beside Yapton's | `replay-check.js` (shown, no bar) |
-| 13 | Overnight list | Something listed at every look, every 10 min from midnight to 06:00 UTC: 0 blank, on a weekday, a Saturday and a Sunday | `overnight-check.js` (step 4) |
+| 1 | **Pick** a batch of up to 3, near live ones, that meet "What can launch" | Claude proposes in a few lines; **Rich: "launch these"** | minutes |
+| 2 | **Desk facts**: `<id>.seed.json` for each, and its barrier's address | Claude, by hand | ~30 min each |
+| 3 | **`node tools/launch.js <id> <id> <id>`** | Code, unattended, resumable | "How long" below |
+| 4 | **The page's own things**, while 3 runs: position, map picture, figures, place names | Claude | ~15 min each |
+| 5 | **`node tools/launch.js release <id> <id> <id>`**: live crossings untouched, the real server, run history | Code | ~1 h a batch |
+| 6 | **One report** for the batch | Claude; **Rich: "go"** | |
+| 7 | **Release**: server, then pages | Claude, one after the other | ~30 min |
+| 8 | **Watch** | Code | days 1, 7, 30 |
 
-Gates 2 and 3 replaced two spread bars copied from Portslade (close sd < 45 s, open sd < 20 s), which Yapton passed
-trimmed and failed raw (Rich, 11 Dec). The reference is an MCB-CCTV crossing: an automatic crossing should close
-tighter, so for the first non-MCB crossing bring the comparison to Rich rather than trusting the bar.
+**What "go" covers:** the settings, the place names and pins shown in the report, the server deploy and restart, and the pages. Nothing else
+is asked for a launch: not the day split, the settings, the sharing, the look at the test days, "push and deploy" or "push". **What it never covers:** a
+change at a crossing already live, a bar in `marks.json` moved, a crossing the command stopped on, anything that costs money. If a check fails after "go", stop
+there and tell Rich; a fix that leaves what the report showed as it was goes ahead under the same "go", anything else needs a new one.
 
-## Stage 9 — Release: public from the first deploy — Rich's go words
+## What can launch
 
-**No hidden trial (Rich, 14 Dec 2026: "launch the page from day 1 in the wild and monitor it from there ... Speed is
-more important").** A crossing goes public (home page, map, sitemap) at its first deploy and is watched on live days;
-the gates before it are the replay check (Stage 8), the capacity check (step 2) and the release check (step 3).
+All must be true. Anything else is **set aside on day one**, in one line to Rich, with what would change it (its `CANDIDATES.md` row): it never holds up the batch.
 
-1. **Before the deploy, do Stage 10's "Before going live" items** (position by eye, station name and type words, its
-   figures, its local map picture) and set `listed: true` in the seed, then rewrite the definition. (`listed: false`
-   at `/<id>/` in a coming-soon county is refused by the build: it is no longer used for a trial.)
-2. **The capacity check: will the server still have room?** (Rich, 19 Dec 2026: before each launch; under both limits,
-   carry on; over either, pause the launch and pick up live-crossings ticket 02, which holds the research on more
-   processor capacity. The same check comes before any other always-on job, e.g. bringing the train map back, ticket 10.)
-   - At least 25 h before the planned deploy, start the sampler on the server (read-only, low priority, stops itself
-     after 25 h): copy `.claude/skills/crossing-launch/scripts/capacity-sample.sh` to the server's `~/capacity/` with
-     `scp` (the server's checkout is `backend-v2`, which doesn't carry the skill), then there run
-     `nohup nice -n 19 ~/capacity/capacity-sample.sh > /dev/null 2>&1 < /dev/null &` (all three streams redirected,
-     or the ssh session never closes). It writes `~/capacity/samples-<UTC start>.log`, one sample every 5 min.
-   - When it has stopped, copy that file to the Mac and run
-     `node .claude/skills/crossing-launch/scripts/capacity-read.js <file>`. **GO = carry on. PAUSE = stop the launch**,
-     tell Rich which limit and both figures, and reopen ticket 02. The limits: the busiest 60 minutes may ask for at
-     most **60% of the server's guaranteed processor share** (0.25 vCPU on today's Always Free machine; 48% with
-     Portslade and Yapton, 17-18 Dec 2026), and free memory may not fall below **250 MB** at any sample (lowest then
-     310 MB; Yapton's launch night stalled at 160-250 MB). The reader leaves out the hour after a restart (its timetable
-     read is a one-off peak). Judge only from the machine's totals, as the reader does: a program's own CPU counter
-     (`ps`, `top`) includes the time the machine was held back, so it reads high.
-   - Right after the deploy (step 4), start the sampler again; when it stops, read it against the before file
-     (`capacity-read.js <before> <after>`) for what the release added, and add a row to `SCALE.md` item 8's table.
-     After two or three launches the limit can become "room for N more crossings".
-3. **The release check** (Rich, 14 Dec 2026: once for every GROUP of crossings released together, not per crossing):
-   on the commit about to be deployed, with every crossing of the release in its `config/crossings/`, run from that
-   checkout `node backend/tools/server-run.js --day <a day the pack has whole> --from <a busy stretch, e.g. 07:30>
-   --logs ~/rc-data/pack --tt <a timetable of that day covering every crossing> --corpus <corpus-latest.json.gz>
-   --without <the release's ids> --out <file>`. It runs that commit's real server for 30 min over the recorded
-   stretch with nothing leaving the Mac (clock shifted, berth and barrier feeds replayed, every outside connection
-   refused) and asks what the pages, the homepage map and the observer ask. **PASS before "push and deploy"; STOP =
-   tell Rich which gate failed and why** (gates: start, pages, errors, streams, log, barrier: `backend/tools/server-run/lib.js`).
-   Timetable: the weekly full on or before the day (`~/rc-data/pack/schedule/cif-full-<date>-<seq>.json.gz`) covers
-   every crossing; one crossing's day timetable (`tools/replay/day-timetables.js`) is enough for a one-crossing release.
-   `--without` prints the release's memory share on the Mac, ROUGH: at Yapton two runs gave +11 and +46 MB (the same
-   server alone varied ~40 MB between runs); read the server's own `/health` memory after the deploy. Not exercised by it: Darwin's board, the station-board poll, a restart's restore.
-4. **Server** (only on Rich's literal "push and deploy"): push `backend-v2`, then the deploy sequence in `CLAUDE.md`
-   (fetch, review, `merge --ff-only`, restart, verify), with the run history copied into `data/logs/runs/` before the
-   restart.
-   - **Network Rail before the restart, without connecting** (Yapton's launch, 15-16 Dec: our own test connections and
-     the train map's reconnects kept the login banned; every attempt during a ban restarts its 20 minutes): NO test
-     connection, from any machine. On the server: `/health` `nrod.holdUntil` null and `nrod.lastRefusalAt` older than
-     21 min, and no `refused our login` in the journal (short `--since`). A hold on = wait it out, then restart.
-     The restart connects through `src/nrod-gate.js`: train positions, then VSTP 10 s later, then TRUST.
-   - **Memory an hour after the restart** (Yapton's launch night, 16 Dec: CPU steal 92%, swapping, both pages stalled
-     21:20-21:25 with 160-250 MB available): `free -m` available above step 2's 250 MB; below it, tell Rich at once.
-     Then start step 2's after-launch sampler.
-   - Verify: every feed connected once (`Network Rail: <feed> connecting` in the journal, ~10 s apart), a normal first
-     5-minute berth count, `/health` ok, `https://api.railcrossing.uk/crossing/<id>/stream` gives a snapshot at once
-     and a heartbeat within ~10 s, and **the page record is on**: the journal's `Page record:` line names the crossing
-     and `/health` `push.<id>.record` counts grow. Every crossing is recorded once (live-crossings ticket 03, live 19 Dec
-     2026): a berth-first one, and a classic one without a shadow, by the page record (`src/push.js` PageRecorder); a
-     classic crossing with a berth-first shadow (Portslade) by its `closures` lines instead, so that line leaves it out.
-5. **Page** (only on Rich's "push"): on `main`, `git fetch`, `node scripts/build-crossings.js`, then `--check`;
-   `sh scripts/bump-assets.sh` if `shared/` changed; look at it at 390 px; then **the page check, which must print
-   PASS before the push**: `node .claude/skills/crossing-launch/page-check/page-check.mjs <id> [<id>...]` (after the
-   server deploy: the page talks to the live API for its crossing). It tests what PageSpeed marks a page down for,
-   at Google's phone size and speed: errors and refused server requests, layout shift, largest paint, the "main
-   content" marker, names on every button and link, alt text, title/description/canonical, nothing from another
-   site in the head, styles in the page and scripts deferred, the local map picture in its three widths and no
-   bigger than its place (PageSpeed's own sum), and the text not moving when the font arrives on Android or Windows;
-   then Google's own test (Lighthouse 13.8, installed once in `~/rc-data/lab/lh`: the install line is at the top of
-   page-check.mjs) as a phone and a computer. A FAIL names its fix; the lessons behind each check are in
-   `PAGESPEED.md`. After the push, PageSpeed itself (Stage 10, "Then what PageSpeed sees").
-6. Let it run ≥ 3 days; `crossing-audit` against the real barrier, reading what the page was told from the server's
-   record (Stage 11), never from a recorder on the Mac (Rich, 17 Dec: no long Mac runs).
-- **Exit:** the replay check's gates pass on live days too.
+- Its **barrier is in the signalling feed**, its byte and bit known (`config/sclass.json`; how to find one: `crossing-directory-refresh`). None = no way to test it.
+- **21 whole days** with the national berth log (14 to test, 7 to find faults on) and **200 real closures**. The command counts both.
+- **One track each way** over the road.
+- One **line of trains** in each direction. Two lines feeding one queue (Hampden Park, Dec 2026) comes out right in only a third of closures: improvement work first.
 
-## Stage 10 — Going live: the items Stage 9 step 1 does first
+`SITE-SELECTION.md` has the full gates and the wording of a no.
 
-- **Before going live** (the page is generated, nothing is typed):
-  1. **Check its position by eye** (by hand: Network Rail is sometimes 80-200 m off): its `lat`/`lon` in
-     `scripts/crossing-list.csv` against satellite imagery and OpenStreetMap's level-crossing node; correct the list,
-     note it in `position_check`, set `hand_checked=yes`.
-  2. `presentation.stationName`, and a plain-words entry for its Network Rail type in `TYPE_WORDS`
-     (`scripts/build-crossings.js`) if no live crossing has that type yet.
-     The feedback Sheet's address and the confidence windows need nothing: `tools/write-definition.js` writes the
-     shared ones from `config/page-defaults.json` (one Sheet for every crossing, each report marked with its crossing;
-     the page's own default windows) unless the seed sets its own. Main's build refuses a crossing without them.
-  3. **Its figures** (13-14 Dec 2026). The page's About block is its questions (where, nearest station, how long it
-     stays down, closures a day, time closed a day, busiest time and hour, type, why so long, when it next closes),
-     written by the build from the crossing's own facts: the figure questions and the source-and-dates line under
-     them appear only when the crossing has figures, and never another crossing's (Rich: no borrowed comparisons).
-     Measure with `backend/scripts/crossing-figures.js --from <date> --to <date>` (whole UK days) from the best
-     record of its closures:
-     - a **real barrier record** if there is one: a Network Rail EIR barrier log, `--barrier-csv <file>` (check its
-       letter says Open Government Licence: the page carries that credit);
-     - else **the app's own record** once the crossing has been live for 4 weeks (Stage 11, day 30), on the server,
-       `--crossing <id>` (days the record is broken, e.g. a feed outage in `~/rc-data/pack/KNOWN-FAULTS.json`, go in
-       `--no-data <d,d>`). With no record yet it launches without figures: the build leaves those questions out (no
-       hidden trial to measure first, Rich 14 Dec 2026).
-     A kind of record the script can't read yet (S-Class barrier signals, as at Yapton) needs a reader in the
-     script and its words in `FIGURE_SOURCES` (`scripts/build-crossings.js`) first: the build stops on a source it
-     can't name. Check the days it prints as "line closed" were engineering closures, not a broken record. Paste
-     the printed block into `scripts/data/crossing-figures.json` on `main` under its crossing number (not the
-     definition), and read the questions on the built page.
-     A coming-soon crossing that gets a barrier record (an EIR reply) can have its figures added the same way
-     before it launches.
-  4. Its local map picture: `node scripts/render-local-maps.mjs <id>` on the Mac (look at `<id>/local-map.webp`). It
-     makes the 420 and 610 wide copies the page also offers (`scripts/local-map-sizes.mjs`, which says if a busy map
-     will not fit Google's allowance); the build stops if they are missing.
-  5. **Route names** (Rich, 14 Dec 2026: proper names, as National Rail writes them). Stations and a station's other
-     entries are named automatically (`backend/src/place-names.js`); the other places a train starts or ends at
-     (depots, sidings, yards, quarries, signals) read as CORPUS's description tidied, some cryptically ("Horsham Up
-     T.C."). Once per group of crossings released together, in the backend:
-     `node tools/place-names-list.js --tt <newest ~/rc-data/pack/schedule/cif-full-*.json.gz> --crossings <id>[,<id>...]`
-     (add `--corpus ~/rail-crossing/backend/data/corpus/corpus-latest.json.gz` in a worktree without one). For each
-     place under REVIEW propose a name: usually the station it prints nearby + Depot / Sidings / Yard / Quarry; a
-     signal = that station; an abbreviation you can't expand = the town alone, never a guessed meaning. Put them to
-     Rich in ONE table (shows as now | proposed), "say agreed". His names go into `config/place-names.json` `names`,
-     the ones he keeps as they read into `kept`; `node test/corpus.test.js` checks every code is in CORPUS. Reviewed
-     places never come back, so a crossing near live ones usually brings only a few.
-- **Do** (Stage 9's steps 1-4, in that order): set `listed: true` in the seed, rewrite the definition, the release check,
-  "push and deploy" the server, rebuild on `main`, `--check`, commit, "push". Verify the **running** page with `.claude/skills/crossing-audit/scripts/stale-check.js`.
-- **Then what crawlers see:** `curl -s -A OAI-SearchBot https://railcrossing.uk/<id>/` shows the title, the `<h1>`, the
-  description and the About block's questions without running code; `node scripts/indexnow.mjs /<id>/ /`.
-- **Then what PageSpeed sees** (after the push; `PAGESPEED.md` check 2): Rich runs pagespeed.web.dev on
-  `https://railcrossing.uk/<id>/`, phone and computer, and sends the links. Accessibility, Best practices, SEO and
-  Agentic browsing all 100; layout shift under 0.1. Insights: the only ones expected to stay marked down are "use
-  efficient cache lifetimes" (GitHub Pages), "network dependency tree" holding only the font, and "minify JavaScript"
-  (each by choice, `PAGESPEED.md`); anything else short: find its cause before the next crossing and add a check for it to `page-check/page-check.mjs`.
-  (The homepage's performance score is the map's, not the crossing's.)
-- **Design system:** a new state or new words on the page go into the design system (`CLAUDE.md` on `main`).
+## Desk facts (by hand: facts about the world that no feed carries)
 
-## Stage 11 — Watch — code
+`backend/config/crossings/<id>.seed.json`, on a branch of its own cut from `origin/backend-v2`. Model: `wallsend.seed.json`; every field with where it came from.
 
-- `crossing-audit` on days 1, 7 and 30; findings into `crossing-audit/KNOWN-ISSUES.md` tagged with the id.
-- **The first morning, gate 13 on the live page:** on the server `node tools/page-record.js` (next point) writes `stream-<date>.jsonl`; copy it
-  to the Mac, then `node .claude/skills/crossing-launch/scripts/overnight-check.js <id> --record stream-<date>.jsonl`. Again on the first Sunday.
-- **Capacity a day on:** Stage 9 step 2's after-launch reading, its row in `SCALE.md` item 8's table.
-- **What the page was told** comes from the server's own record (live-crossings ticket 03, live 17 Dec 2026): the daily
-  app log's `cat:"page"` lines (state on change, a snapshot every 15 min, every change the page was sent). On the
-  server, `node tools/page-record.js --crossing <id> --out <dir> data/logs/<date>.jsonl*` writes the same two files the
-  Mac recorder did at Yapton's launch (`stream-<date>.jsonl`, `state-<date>.jsonl`), which the audit scripts read; copy
-  only that small output to the Mac. Every crossing is recorded once: a berth-first one, and a classic one without a
-  shadow, by these `page` lines (the journal's `Page record:` line names them); a classic crossing with a berth-first
-  shadow (Portslade) by its `closures` lines instead, which `page-record.js` does not read.
-- **No refit until the improvement strategy** (Rich, 15 Dec 2026: "once we have a critical mass of crossings, we will
-  work out our strategy for continuous improvement"). No scheduled rebuild of the tool's data or the definition before
-  then; a fault an audit finds goes to Rich as a ticket, measured on every live crossing (generic, not per crossing).
+- `facts`: name, road, `crossingNumber` (Network Rail's, from `scripts/crossing-list.csv` on `main`), crossingType. **The id is the page's address** (its coming-soon page's), and never changes.
+- `area` and `barrier.crossing` (+ `barrier.area` if different).
+- `directions`: two slot names natural for the line; each one's Up/Down `line`, `boardTime` (`MEASURING.md`), `placesBeyond`, and `clear`, the berth step onto the road. Leave `clear` out if unknown: the command prints the steps the barrier goes up after, you put them in, and it carries on.
+- `schedule`: `between` (CORPUS-verified TIPLOCs either side), `fraction` (by map, a GUESS used only to pick the timetable entry), `before.<slot>`.
+- `presentation`, with `listed: true`: public from its first deploy (Rich, 14 Dec 2026: no hidden trial).
 
-## Before adding crossings in bulk
+Everything else a new crossing starts with is filled in from `tools/launch/defaults.json`, engine fixes included. `earlyReturn` is not among them: put it in the seed by
+name only for a crossing whose own replays gain from it (Wallsend, Pevensey did; Polegate got worse).
 
-More than a handful at once, or any work for scale: work through `SCALE.md` first and tell Rich it is due.
+## The command
 
----
+On the Mac, in `backend/` of the launch branch (`npm ci` once), after `tools/pack/pack-sync.sh` has brought the newest days:
 
-## Elapsed time
+```
+nohup caffeinate -ims node tools/launch.js <id> [<id>...] > ~/rc-data/launch/run.log 2>&1 &
+node tools/launch.js status
+```
 
-| Path | Elapsed | Site visits |
+Close the lid or lose the power and nothing is lost: the same command goes on from where it was. It shares the Mac: at most 3 replays at once whoever started them, none with
+under 20% of the memory free. In order, each step held to its bar:
+
+| Step | What it does | It stops when |
 |---|---|---|
-| Barrier in the feed, byte known | ~3 weeks (logs) + the fitting and its replays | none |
-| Barrier in the feed, byte to hunt | ~6 weeks | none |
-| No barrier in the feed | not supported | — |
+| barrier | Its real closures, decoded from the raw signalling days | under 200 closures; address not in `sclass.json` |
+| days | Test: the 14 newest whole days. Faults: one of each weekday just before. Fit: all before | too few whole days (says how many more) |
+| routes | Every way in, learned berth by berth | a hand-over between areas that doesn't join |
+| settings, definition | Groups, triggers, leads, lags, who shares a closure, the waits; then written | the app reads under 99% of closures as they were fitted |
+| timetables | Each day's, as the server would have had it | a booked train thrown away |
+| history, darwin | The trains' own past runs; the live boards | |
+| **faults** | The 7 fault days replayed and held to `tools/launch/marks.json` | any fault; a badly broken first day stops the other six |
+| freeze | Commits the crossing's four files | uncommitted code beside them |
+| **test** | The 14 days nobody has looked at, once | a mark is missed |
 
-Almost all of it is waiting for logs; every area has been logged since 2026-11-19, so the wait is already running.
+**The bars** (`tools/launch/marks.json`, each with the known-bad build it was checked to catch) are the same at every crossing. They move only with Rich's word, never to let one crossing through.
+`look` marks go into the report for Rich to weigh; `stop` marks stop.
 
-## Open questions
+### When it stops
 
-- **Crossings without barrier data.** Rich: only crossings with barrier data for now. Real barrier times from an
-  FOI/EIR reply can feed the tool (`--closures`); the replay check needs them too before such a crossing launches.
-- **Dark run visibility.** An unlisted crossing still has a reachable page and is predicted live.
-- **The reference for gates 2 and 3** is Yapton (MCB-CCTV). Untested on an automatic crossing.
-- **More than one track per direction across the road.** Not supported; design it when first met.
+`status` says why and what to do. Never tune by hand and never loosen a bar.
+
+1. **Find the cause**, on the fault days or older ones, never on a test day. `crossing-improve` holds what earlier crossings taught (its `references/playbook.md`).
+2. **Fix it for every crossing like it**, in the shared code, **switched on by name** (`engineFixes`: `src/crossing-definitions.js`), with a test. Launching one crossing never changes another
+   (Rich, 23 Dec 2026). Likely at a live crossing too? Tell Rich which, and how you know, measured there; change nothing there without an "agreed" for it.
+3. **Run the command again.** Only what the fix touches is redone. If it stopped on the **test** days, those days are spent: `node tools/launch.js fresh-days <id>`, and it waits for 14 new ones.
+4. **More than a day on one crossing: take it out of the batch**, tell Rich in one line, launch the others.
+
+## The page's own things (while the command runs)
+
+On `main`'s side, on a branch from `origin/main`. `node scripts/build-crossings.js --defs <the launch branch>/backend/config/crossings` builds the pages before the server has them.
+
+1. **Position, by eye:** its `lat`/`lon` in `scripts/crossing-list.csv` against satellite pictures and OpenStreetMap (Network Rail is sometimes 80-200 m off); correct it, note it in `position_check`, set `hand_checked=yes`.
+2. **Map picture:** `node scripts/render-local-maps.mjs <id>`; look at `<id>/local-map.webp`.
+3. **Type in plain words:** an entry in `TYPE_WORDS` (`scripts/build-crossings.js`) if no live crossing has its type.
+4. **Figures**, if a barrier record can be read (`backend/scripts/crossing-figures.js`, into `scripts/data/crossing-figures.json` under its crossing number); without any it launches with those questions left out.
+5. **Place names:** the report lists every place its trains start or end at that nobody has named. Propose a name for each: usually the station nearby + Depot / Sidings / Yard / Quarry; a signal = that
+   station; an abbreviation you can't expand = the town alone, never a guess. After "go" they go into `config/place-names.json` (`names`, or `kept`); check with `node test/corpus.test.js`.
+6. Look at each page at 390 px wide.
+
+## The batch's checks: `release`
+
+`node tools/launch.js release <id> [<id>...]`, from the commit that will be deployed, with the latest `origin/backend-v2` merged in:
+
+- **others**: if shared code changed, every live crossing's page is replayed on a weekday and a Sunday by the live version and this one, and must be **the same to the byte**.
+- **server**: this commit's real server, run for 30 minutes over a recorded busy morning with every crossing on.
+- **history**: each crossing's run history up to the newest day, ready to copy.
+
+And by hand: `npm test` green, and **the server's room** (next).
+
+### The server's room
+
+Before "go", read the always-on samples: join the last days' `~/capacity/always-*.log` from the server and run
+`node .claude/skills/crossing-launch/scripts/capacity-read.js all.log --hours 25`. **PAUSE = stop the release** and tell Rich which limit and both figures (live-crossings ticket 02 holds the options). Limits: the busiest
+60 minutes at most **60% of the guaranteed processor share**, free memory never under **250 MB**. A crossing takes roughly 7-17 MB (estimate, 28 Dec 2026): a batch that would land under the floor waits for a bigger server.
+If the server has no always-on samples yet, take 25 hours of them first (`.claude/skills/crossing-launch/scripts/capacity-sample.sh`, its first lines). A day after the release read it again, and add a row to `SCALE.md` item 8.
+
+## The report
+
+`node tools/launch.js report <id> [<id>...]` prints it. Rewrite it in plain words, under 300 words with the tables (`crossing-improve` `references/reporting.md`), one message for the whole batch:
+
+1. The table: closures tested, barrier down right, barrier up right, trains missed, beside live Yapton.
+2. By how long before: the seven windows for each crossing.
+3. Anything to weigh: each `look` mark with its clock times, checked against the record.
+4. Place names: as they show now, as proposed. Pins: a map link each, and how far it moved.
+5. What was not done or is not known. Then, alone, the question: "go" for these crossings, server and pages?
+
+## Go: the release
+
+One after the other. A step that fails stops the ones after it.
+
+1. **The branch onto `backend-v2`**: merge, `npm test`, push.
+2. **Network Rail, without connecting**: on the server, `/health` `nrod.holdUntil` null and `nrod.lastRefusalAt` over 21 minutes old, no `refused our login` in the journal (a short `--since`). A hold = wait it out.
+   **Never open a test connection**, from any machine: during a ban each attempt restarts its 20 minutes.
+3. **Deploy** (`CLAUDE.md`, "Deploying the backend"): fetch, review, `merge --ff-only`. **Before the restart**, copy each crossing's `server-runs/` to the server and add it to the server's history:
+   `node tools/launch/merge-runs.js data/logs/runs <the copied folder> <id> <a backup folder>`, read what it says, then again with `--write`. Then restart.
+4. **Verify**: every feed connected once, ~10 s apart; a normal first 5-minute berth count; `/health` ok; `https://api.railcrossing.uk/crossing/<id>/stream` gives a snapshot at once; the `Page record:` line names the crossing. An hour later, `free -m` over 250 MB available.
+5. **The pages**: `git fetch`, `node scripts/build-crossings.js`, `--check`, `sh scripts/bump-assets.sh` if `shared/` changed, then **the page check, which must print PASS**:
+   `node .claude/skills/crossing-launch/page-check/page-check.mjs <id> [<id>...]`. It runs Google's own test as a phone and a computer, so nobody runs PageSpeed by hand. Then push.
+6. **After the push**: `node .claude/skills/crossing-audit/scripts/stale-check.js` on the running page; `curl -s -A OAI-SearchBot https://railcrossing.uk/<id>/` shows the title, heading and questions; `node scripts/indexnow.mjs /<id>/ /`.
+7. A new state or new words on a page go into the design system (`CLAUDE.md`).
+
+**A FAIL that looks wrong:** run the same check on a live crossing's page first. If it fails there too, the check is wrong: fix the check and go on. (Polegate waited 24 hours for a second word over a fault in the check itself.)
+
+## Watch
+
+- **The first morning, and the first Sunday:** `node tools/page-record.js --crossing <id> --out <dir> data/logs/<date>.jsonl*` on the server, then `node .claude/skills/crossing-launch/scripts/overnight-check.js <id> --record stream-<date>.jsonl` on the Mac.
+- `crossing-audit` on days 1, 7 and 30, from the server's own record, never a recorder on the Mac.
+- No refit before the improvement strategy (Rich, 15 Dec 2026). `~/rc-data/launch/<id>/launch.json` keeps the days used and the one look, for `crossing-improve`.
+
+## Rules that hold throughout
+
+1. **Every number comes from this crossing's own logs**, never another's, and says how it was measured, or GUESS.
+2. **The definition is written, never typed.** Change an input and run the command again. Public files are generated (`scripts/build-crossings.js`).
+3. **Goals, in order:** catch every closure, avoid false warnings, then accurate timing.
+4. **The berths are the final word.** No timetable or board time once the signalling has seen a train.
+5. **Test days are looked at once.** What they show never tunes the version they judged.
+6. **A page change passes the page check before it is pushed** (`PAGESPEED.md`).
+7. **When a crossing doesn't fit the command**, make the command fit it, for the next one like it too. Never a one-off by hand.
+
+References: `docs/crossing-definition.md` (every variable), `MEASURING.md` (how each is obtained, what goes wrong), `CLOSURE-SHARING.md` (when the barrier stays down between trains), `SITE-SELECTION.md`, `CANDIDATES.md`,
+`SCALE.md`, `PAGESPEED.md`, `docs/berth-first-design.md`. Before landing a change to this skill: `node .claude/skills/crossing-launch/check-commands.js <backend checkout>`.
+
+## How long
+
+@@HOWLONG@@
+
+## What changed on 28 Dec 2026, and why
+
+From the first five launches with barrier data (Polegate, Pevensey, Wallsend, Newhaven Town, Hampden Park):
+
+- **One "go"** instead of a word for the split, the settings, the look, the results, the server and the page. All of those were approved as proposed, every time, at 31 messages from Rich.
+- **No improvement round before launch.** At the four accepted crossings it changed none of the 222-231 fitted settings; it added four waits, which the command now measures. Improvement comes after the launch, on live days.
+- **21 replayed days instead of ~65.** The 13 "choose" days for two or three versions went with the improvement round. 7 fault days stay: every known-bad build we kept is stopped on them, but for a 13-second
+  aiming error that changed nothing a visitor would see. A full week, because one fault showed only on a Wednesday.
+- **The same 14 unseen days, and more bars on them** than before: what a visitor would call broken is now held to a bar too.
+- **Beside Yapton at its launch** (the old ship gates 2 and 3) is shown, not a stop: all five missed one of them and were accepted. The stop is now the closures right in all seven windows.
+- **The server is read all the time** instead of for 25 hours before each release; **PageSpeed by hand** is dropped: the page check runs the same test.
+
+**Old stage numbers**, where another document still uses them: 0 = pick; 1 = desk facts; 2-8 = the command (2 barrier, 3 routes, 4 data, 5 settings, 6 sharing, 7 definition, 8 faults and test); 9 = release and go; 10 = the page's own things; 11 = watch.

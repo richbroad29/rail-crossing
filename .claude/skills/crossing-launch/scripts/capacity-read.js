@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 'use strict';
-// Capacity check (crossing-launch Stage 9 step 2): reads capacity-sample.sh's 25 hours and says GO or PAUSE.
+// Capacity check (crossing-launch, "The server's room"): reads capacity-sample.sh's samples and says GO or PAUSE.
 //
 //   node .claude/skills/crossing-launch/scripts/capacity-read.js <samples.log>              before a launch
 //   node .claude/skills/crossing-launch/scripts/capacity-read.js <before.log> <after.log>   a day after: what it added
-//   options: --share <vCPU guaranteed, default 0.25> --cpu-limit <% of the share, default 60> --mem-floor <MB, default 250>
+//   the always-on samples: join the days (cat always-*.log > all.log) and give --hours 25: the last 25 hours of the file
+//   options: --hours <the last N hours only> --share <vCPU guaranteed, default 0.25> --cpu-limit <% of the share, default 60> --mem-floor <MB, default 250>
 //
 // What the machine ASKED for = delivered + held back (steal), from /proc/stat, in vCPU (1 = one virtual CPU busy all the
 // time). The guaranteed share: Oracle VM.Standard.E2.1.Micro = 1/8 OCPU and 1 OCPU = 2 vCPU on x86, so 0.25 vCPU; more
@@ -21,15 +22,16 @@
 const fs = require('fs');
 
 const args = process.argv.slice(2);
-const opt = { share: 0.25, cpuLimit: 60, memFloor: 250 };
+const opt = { share: 0.25, cpuLimit: 60, memFloor: 250, hours: Infinity };
 const files = [];
 for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--share') opt.share = Number(args[++i]);
+  if (args[i] === '--hours') opt.hours = Number(args[++i]);
+  else if (args[i] === '--share') opt.share = Number(args[++i]);
   else if (args[i] === '--cpu-limit') opt.cpuLimit = Number(args[++i]);
   else if (args[i] === '--mem-floor') opt.memFloor = Number(args[++i]);
   else files.push(args[i]);
 }
-if (!files.length || files.length > 2 || ![opt.share, opt.cpuLimit, opt.memFloor].every(n => n > 0)) {
+if (!files.length || files.length > 2 || ![opt.share, opt.cpuLimit, opt.memFloor, opt.hours].every(n => n > 0)) {
   console.error('usage: capacity-read.js <samples.log> [<after.log>] [--share 0.25] [--cpu-limit 60] [--mem-floor 250]');
   process.exit(2);
 }
@@ -50,7 +52,7 @@ function parse(file) {
     if ((m = line.match(/^MemAvailable:\s+(\d+) kB/))) { cur.memKB = Number(m[1]); continue; }
     if ((m = line.match(/^svc (\S+) (\d+) (\d+) (\d+)/))) cur.svc.push({ name: m[1], pid: Number(m[2]), ticks: Number(m[3]) + Number(m[4]) });
   }
-  const ok = samples.filter(s => s.epoch && s.cpu && s.memKB != null);
+  const all = samples.filter(s => s.epoch && s.cpu && s.memKB != null).sort((a, b) => a.epoch - b.epoch), end = all.length ? all[all.length - 1].epoch : 0, ok = all.filter(s => s.epoch >= end - opt.hours * 3600);
   if (ok.length < 14) { console.error(`${file}: only ${ok.length} usable samples (need over an hour)`); process.exit(2); }
   return { hz, samples: ok };
 }

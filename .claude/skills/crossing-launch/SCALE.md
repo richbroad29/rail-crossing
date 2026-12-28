@@ -2,7 +2,7 @@
 
 Rich, 4 Dec 2026: "Make a note to do [it] when we start to scale crossings in bulk and make sure it's picked up at
 that point." Not needed for one crossing at a time (Yapton: ~0.3% of a core), except item 8's capacity check, which
-runs before every launch (SKILL.md Stage 9 step 2). Work through this list before launching
+runs before every release (SKILL.md, "The server's room"). Work through this list before launching
 crossings in bulk (more than a handful at once, or any work for scale), and tell Rich it is due. Measure before and
 after each fix; keep the page = server every second and the replay check's numbers identical.
 
@@ -56,8 +56,8 @@ work per train event, every crossing validated the same way.
    berth logs (~1 min a day on the Mac). The timetable is re-published on every burst of short-notice timetables
    (~300 a day at Yapton): measure that per-crossing cost too.
 
-8. **Server headroom: the capacity check before every launch** (live-crossings ticket 02; Rich, 19 Dec 2026). SKILL.md
-   Stage 9 step 2 samples the server for 25 h before each launch and again after it, and pauses a launch that would
+8. **Server headroom: the capacity check before every launch** (live-crossings ticket 02; Rich, 19 Dec 2026). SKILL.md,
+   "The server's room", reads the server's samples before each release and a day after it, and pauses a release that would
    leave the busiest 60 minutes over 60% of the guaranteed processor share, or free memory under 250 MB. For a bulk
    launch the whole release has to fit: estimate it from the "added" column below before starting. When a launch
    pauses, ticket 02 holds the research: what uses the processor (besides the crossings, the main server keeps national

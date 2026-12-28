@@ -1,6 +1,6 @@
 # The page and PageSpeed: lessons, and the checks before and after launch
 
-Read before Stage 9 step 5 (the page), and before changing anything in `scripts/templates/`, `shared/*.css` or the
+Read before the release's page step (`SKILL.md`, "Go: the release" step 5), and before changing anything in `scripts/templates/`, `shared/*.css` or the
 page's code. From Rich's PageSpeed (Lighthouse 13.8) reports of 18-20 Dec 2026 and the fixes after them
 (main: the "PageSpeed fixes" commit of 19 Dec, the "insights" commit of 20 Dec). A new crossing's page comes from the same template, so it inherits every
 fix below; these are the ways a launch or a page change can still break one.

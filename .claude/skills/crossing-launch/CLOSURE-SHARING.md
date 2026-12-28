@@ -22,7 +22,7 @@ the real barrier stayed down. One x per setting (below). No replay.
 
 ## Already decided (do not relitigate)
 
-- **The rule below picks; Rich agrees** (6 and 13 Dec 2026). For a new crossing it goes in Stage 5's one proposal, not a
+- **The rule below picks** (6 and 13 Dec 2026); at a launch `tools/launch.js` applies it and Rich's "go" covers it (28 Dec 2026). For a live crossing it goes in one proposal, not a
   separate question (Rich, 22 Dec 2026).
 - **No replay** for this step (Rich, 13 Dec 2026). The count of pairs is the evidence.
 - **Planned = the version's own settings** (Stage 5), never the real times: the page only ever has the
