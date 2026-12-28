@@ -47,7 +47,7 @@ All must be true. Anything else is **set aside on day one**, in one line to Rich
 - `presentation`, with `listed: true`: public from its first deploy (Rich, 14 Dec 2026: no hidden trial).
 
 Everything else a new crossing starts with is filled in from `tools/launch/defaults.json`, engine fixes included. `earlyReturn` is not among them: put it in the seed by
-name only for a crossing whose own replays gain from it (Wallsend, Pevensey did; Polegate got worse).
+name only for a crossing whose own replays gain from it (Wallsend, Pevensey did; Polegate got worse). The fault days show it: trains listed twice, out and back under one number.
 
 ## The command
 
@@ -58,7 +58,7 @@ nohup caffeinate -ims node tools/launch.js <id> [<id>...] > ~/rc-data/launch/run
 node tools/launch.js status
 ```
 
-Close the lid or lose the power and nothing is lost: the same command goes on from where it was. It shares the Mac: at most 3 heavy jobs at once whoever started them, none with
+Unplugged and under 25% it waits for the charger. Close the lid or lose the power and nothing finished is lost: the same command goes on from where it was. It shares the Mac: at most 3 heavy jobs at once whoever started them, none with
 under 20% of the memory free. Other sessions busy, or Chrome open: `--jobs 1`. In order, each step held to its bar:
 
 | Step | What it does | It stops when |
