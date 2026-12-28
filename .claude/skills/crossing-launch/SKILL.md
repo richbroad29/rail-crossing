@@ -58,8 +58,8 @@ nohup caffeinate -ims node tools/launch.js <id> [<id>...] > ~/rc-data/launch/run
 node tools/launch.js status
 ```
 
-Close the lid or lose the power and nothing is lost: the same command goes on from where it was. It shares the Mac: at most 3 replays at once whoever started them, none with
-under 20% of the memory free. In order, each step held to its bar:
+Close the lid or lose the power and nothing is lost: the same command goes on from where it was. It shares the Mac: at most 3 heavy jobs at once whoever started them, none with
+under 20% of the memory free. Other sessions busy, or Chrome open: `--jobs 1`. In order, each step held to its bar:
 
 | Step | What it does | It stops when |
 |---|---|---|
