@@ -10,11 +10,13 @@
  */
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), { execFileSync, spawn } = require('child_process');
 const SHARED = ['backend/src', 'backend/data', 'backend/config'], OWN = /config\/crossings\/|config\/(place-names|sclass)\.json$/;   // a new crossing's own files, its barrier's address, and names on the page
-const git = (root, ...a) => execFileSync('git', ['-C', root, ...a], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 }).toString();
+// always from the top of the repository: asked from backend/, git takes 'backend/src' for backend/backend/src, finds nothing and says so as "no change"
+const topOf = root => execFileSync('git', ['-C', root, 'rev-parse', '--show-toplevel'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+const git = (root, ...a) => execFileSync('git', ['-C', topOf(root), ...a], { stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 }).toString();
 const sharedChanges = (root, from = 'origin/backend-v2') => git(root, 'diff', '--name-only', from, 'HEAD', '--', ...SHARED).split('\n').filter(f => f && !OWN.test(f));
 const liveIds = (root, from = 'origin/backend-v2') => git(root, 'ls-tree', '--name-only', from, 'backend/config/crossings/').split('\n').map(f => path.basename(f)).filter(f => /^[\w-]+\.json$/.test(f)).map(f => f.slice(0, -5));
 // the live crossings' own files must be what is live, whatever else the branch did
-const touched = (root, ids, from = 'origin/backend-v2') => git(root, 'diff', '--name-only', from, 'HEAD', '--', ...ids.flatMap(id => [`backend/config/crossings/${id}.json`, `backend/config/crossings/${id}.routes.json`])).split('\n').filter(Boolean);
+const touched = (root, ids, from = 'origin/backend-v2') => !ids.length ? [] : git(root, 'diff', '--name-only', from, 'HEAD', '--', ...ids.flatMap(id => [`backend/config/crossings/${id}.json`, `backend/config/crossings/${id}.routes.json`])).split('\n').filter(Boolean);
 function same(a, b) {   // two page recordings: null when the same, else where they part
   const [x, y] = [a, b].map(f => zlib.gunzipSync(fs.readFileSync(f)).toString('utf8').split('\n')); if (x.length < 100) return `only ${x.length} lines recorded: the replay said nothing`;
   for (let i = 0; i < Math.max(x.length, y.length); i++) if (x[i] !== y[i]) return `line ${i + 1} of ${x.length}: ${String(x[i]).slice(0, 120)} | ${String(y[i]).slice(0, 120)}`; return null;
@@ -29,7 +31,8 @@ async function release(ids, opt, L) {
   const behind = +git(ROOT, 'rev-list', '--count', 'HEAD..origin/backend-v2'); if (behind) throw new Stop(`backend-v2 has ${behind} commit(s) this branch does not`, 'merge origin/backend-v2 into it, run the tests, then run this again');
   const all = fs.readdirSync(path.join(pack, 'manifest')).map(f => (f.match(/^(\d{4}-\d\d-\d\d)\.json$/) || [])[1]).filter(Boolean).sort(), whole = checkDays(pack, all, false).ok, newest = whole[whole.length - 1], wd = d => new Date(d + 'T12:00:00Z').getUTCDay();
   const fulls = fs.readdirSync(path.join(pack, 'schedule')).map(f => f.match(/^cif-full-(\d{4}-\d\d-\d\d)-\d+\.json\.gz$/)).filter(Boolean).map(m => [m[1], path.join(pack, 'schedule', m[0])]).sort(), fullFor = d => fulls.filter(x => x[0] <= d).pop()[1];
-  const live = liveIds(ROOT).filter(id => !ids.includes(id)), shared = sharedChanges(ROOT), edited = touched(ROOT, live);
+  const live = liveIds(ROOT).filter(id => !ids.includes(id)); if (!live.length) throw new Stop('no live crossing found on origin/backend-v2', 'there are some: this check is looking in the wrong place');
+  const shared = sharedChanges(ROOT), edited = touched(ROOT, live);
   if (edited.length) throw new Stop(`a live crossing's own files differ from what is live: ${edited.join(', ')}`, 'that is a change at a live crossing, not a launch: take it out, or to Rich');
 
   const others = shared.length ? step('others', [shared, git(ROOT, 'rev-parse', 'origin/backend-v2').trim(), head, live], [], async () => {
