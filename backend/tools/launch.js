@@ -191,7 +191,8 @@ async function launch(id, opt) {
   // 6. every replay of one version goes in its own folder: definition + routes + the server's code (its logic: what the test days judge) + the page's code
   const page = path.join(opt.main, 'shared'), logic = hash(bare(def), bits, bare(routes.directions), code('tools/replay/replay-day.js')), version = hash(logic, ['predict.js', 'closure-card.js', 'stream.js'].map(f => fileHash(path.join(page, f)))), dir = w(`replays/${version}`); fs.mkdirSync(dir, { recursive: true });
   const judge = { dir, def, routes, logs: cut, pageDir: page, defFile: DEF, routesFile: R };
-  const replay = async (d, darwin) => { const out = path.join(dir, `${d}.json`), dump = path.join(dir, `${d}.page.jsonl.gz`); if (!(exists(out) && exists(dump))) { const t = path.join(dir, 'work', d); fs.rmSync(t, { recursive: true, force: true }); fs.mkdirSync(t, { recursive: true }); const t0 = Date.now();
+  const replay = async (d, darwin) => { const lacks = missingInputs(d, cut, tt, runs); if (lacks.length) throw new Stop(`${d} would be replayed without ${lacks.join(', ')}`, 'a replay says nothing about an input it was not given: bring it into the log copy (tools/pack/pack-sync.sh), then run this again');
+    const out = path.join(dir, `${d}.json`), dump = path.join(dir, `${d}.page.jsonl.gz`); if (!(exists(out) && exists(dump))) { const t = path.join(dir, 'work', d); fs.rmSync(t, { recursive: true, force: true }); fs.mkdirSync(t, { recursive: true }); const t0 = Date.now();
       await run(`replay-${d}`, 'replay/replay-day.js', [id, d, path.join(t, `${d}.json`), '--logs', cut, '--tt', tt, '--page', page, '--def', DEF, '--routes', R, '--hist', runs, ...(darwin ? ['--darwin', darwin] : []), '--closures-dump', path.join(t, `${d}.page.jsonl.gz`), '--page-dump', NIGHT.join()], { heavy: 'replay' });
       for (const f of fs.readdirSync(t).filter(f => f !== `${d}.json`)) fs.renameSync(path.join(t, f), path.join(dir, f)); fs.renameSync(path.join(t, `${d}.json`), out); fs.rmdirSync(t); say(`${d} replayed (${Math.round((Date.now() - t0) / 1000)} s)`); }
     await J.scoreDays(judge, [d], 1); return d; };
@@ -221,6 +222,14 @@ async function launch(id, opt) {
   await names; const l = c.state.looks[c.state.looks.length - 1]; if (l && !l.result) l.result = c.state.steps.test.note; c.state.done = new Date().toISOString(); c.state.now = null; c.save(); say('READY for the report: node tools/launch.js report ' + id); return c;
 }
 
+// what a day's replay reads, that is not there. A replay runs on without its short-notice timetables and only lists fewer trains
+// (28 Dec 2026: 3Z25 gone from Wallsend's page for an hour, found by comparing with a saved replay)
+function missingInputs(d, logs, tt, runs) {
+  const has = f => exists(f) || exists(f + '.gz'), p = dayShift(d, -1), out = [];
+  for (const x of [d, p]) { if (!has(path.join(logs, 'td-all', `td-all-${x}.jsonl`))) out.push(`the berth log of ${x}`); if (!has(path.join(logs, 'vstp', `vstp-${x}.jsonl`))) out.push(`the short-notice timetables of ${x}`); if (!exists(path.join(tt, `cif-${x}.json.gz`))) out.push(`the timetable of ${x}`); }
+  if (!has(path.join(logs, 'sclass', `barrier-${d}.jsonl`))) out.push(`the barrier of ${d}`); if (!exists(runs) || !fs.readdirSync(runs).some(f => f.startsWith('runs-') && f.slice(5, 15) < d)) out.push('run history before it');
+  return out;
+}
 // tools/closure-sharing.js's chosen values, whatever level they sit at
 function chosen(s) { const o = {}; (function walk(x, p) { if (x && typeof x === 'object') for (const k in x) { if (k === 'chosen' && x[k] != null) o[p] = typeof x[k] === 'object' ? x[k].x : x[k]; walk(x[k], p ? `${p}.${k}` : k); } })(s, ''); for (const k of ['opposite', 'beforeUp', 'overdue', 'same.share']) if (o[k] == null) throw new Stop(`closure sharing chose no value for ${k}`, 'read log/sharing.log'); return o; }
 const unnamed = l => l.filter(x => x.how === 'tidied' || x.how === 'unknown');
@@ -272,7 +281,7 @@ function status(opt, ids) {
   for (const id of all) { const s = context(id, opt).state, mins = Object.values(s.steps).reduce((n, x) => n + x.secs, 0) / 60; console.log(`${id}: ${s.done ? 'READY' : s.stopped ? `STOPPED at ${s.stopped.step}` : s.now ? `at ${s.now}` : 'not started'}; ${Object.keys(s.steps).length} steps done, ${Math.round(mins)} min of work${s.stopped ? `\n  why: ${s.stopped.why}\n  do:  ${s.stopped.fix || ''}` : ''}`); }
 }
 
-module.exports = { chooseDays, chosen, blankNights, bare, code, codeFiles, hash, report, Stop, cutLogs, pool, turns, context, freeze, status, dayShift, checkDays, ROOT };
+module.exports = { missingInputs, chooseDays, chosen, blankNights, bare, code, codeFiles, hash, report, Stop, cutLogs, pool, turns, context, freeze, status, dayShift, checkDays, ROOT };
 if (require.main === module) (async () => {
   const pos = [], opt = {}, flags = ['no-commit']; for (let a = process.argv.slice(2), i = 0; i < a.length; i++) { if (a[i].startsWith('--')) { const k = a[i].slice(2); opt[k] = flags.includes(k) ? true : a[++i]; } else pos.push(a[i]); }
   Object.assign(opt, { logs: opt.logs || path.join(HOME, 'rc-data/pack'), main: opt.main || path.join(HOME, 'rc-launch'), work: opt.work || path.join(HOME, 'rc-data/launch'), holidays: opt.holidays || path.join(HOME, 'rc-data/logic-tool/ref/bank-holidays.json'), corpus: opt.corpus || path.join(HOME, 'rail-map-refdata/corpus-latest.json.gz') });
