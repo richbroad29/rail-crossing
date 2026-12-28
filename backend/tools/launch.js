@@ -204,7 +204,7 @@ async function launch(id, opt) {
   await step('faults', [version, faults, fileHash(T('launch/marks.json')), code('tools/launch/judge.js')], [], async () => {
     await pool(order, 3, async d => { await replay(d, dFault); const f = figures([d]);
       if (f.missed.length > 5 || f.never.length > 2 || f.reversedMin > 30) throw new Stop(`broken on its first days (${d}): ${f.missed.length} trains crossed without BARRIERS DOWN, ${f.never.length} closures never shown, ${f.reversedMin.toFixed(0)} min opening before closing`, `look at ${dir}/${d}.json`); });
-    await J.scoreDays(judge, faults); const fig = figures(faults), h = held(fig, 'faults'); writeJ(w('faults.json'), fig); if (h.stop.length) throw new Stop(`${h.stop.length} fault(s) on the fault days: ${h.stop.map(m => `${m.name}: ${typeof m.value === 'number' ? +m.value.toFixed(1) : m.value}`).join('; ')}`, 'find the cause on these days, fix it for every crossing like it, then run this again (crossing-launch, "When it stops")');
+    await J.scoreDays(judge, faults); const fig = figures(faults), h = held(fig, 'faults'); writeJ(w('faults.json'), fig); if (h.stop.length) throw new Stop(`${h.stop.length} fault(s) on the fault days: ${h.stop.map(m => `${m.name}: ${typeof m.value === 'number' ? +m.value.toFixed(1) : m.value}`).join('; ')}`, [...h.stop.map(m => m.fix).filter(Boolean), 'find the cause on these days, fix it for every crossing like it, then run this again (crossing-launch, "When it stops")'].join('\n       else: '));
     return `no fault on ${faults.length} days: ${short(fig)}`; });
   if (opt.until === 'faults') return c;
 

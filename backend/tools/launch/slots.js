@@ -15,6 +15,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const run = (c, a) => { try { return execFileSync(c, a, { stdio: ['ignore', 'pipe', 'ignore'] }).toString(); } catch (e) { return ''; } };
 const running = kind => run('ps', ['-axo', 'args=']).split('\n').filter(l => KINDS[kind].job.test(l.trim())).length;
 function freePct() { const m = run('memory_pressure', []).match(/free percentage: (\d+)%/); return m ? +m[1] : Math.round(100 * os.freemem() / os.totalmem()); }
+// a heavy job on a nearly flat Mac loses its work, and everyone else's: under 25% and unplugged, wait for the charger
+const LOW = 25, flat = t => { const m = t.match(/(\d+)%/); return /Battery Power/.test(t) && m && +m[1] < LOW ? +m[1] : null; };
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 function take(LOCK) {
   try { fs.mkdirSync(LOCK); fs.writeFileSync(path.join(LOCK, 'pid'), String(process.pid)); return true; } catch (e) { if (e.code !== 'EEXIST') throw e; }
@@ -26,8 +28,8 @@ const free = LOCK => fs.rmSync(LOCK, { recursive: true, force: true });
 async function place(kind = 'replay', { onWait } = {}) {
   const { most, free: need } = KINDS[kind], LOCK = lockOf(kind); let told = ''; const tell = why => { const w = why.replace(/\d+/g, ''); if (onWait && told !== w) { told = w; onWait(why); } };
   while (!take(LOCK)) { tell('others are in the queue'); await sleep(1000); }
-  try { for (;;) { const own = running(kind), n = Object.keys(KINDS).reduce((t, k) => t + running(k), 0), full = own >= most || n >= MOST, f = full ? 0 : freePct(); if (!full && f >= need) break; tell(full ? `${n} heavy jobs are running on this machine` : `only ${f}% of the memory is free`); await sleep(3000); } } catch (e) { free(LOCK); throw e; }
+  try { for (;;) { const own = running(kind), n = Object.keys(KINDS).reduce((t, k) => t + running(k), 0), full = own >= most || n >= MOST, f = full ? 0 : freePct(), low = flat(run('pmset', ['-g', 'batt'])); if (!full && low == null && f >= need) break; tell(low != null ? `the Mac is on battery at ${low}%: it goes on when the charger is in` : full ? `${n} heavy jobs are running on this machine` : `only ${f}% of the memory is free`); await sleep(low != null ? 30e3 : 3000); } } catch (e) { free(LOCK); throw e; }
   const before = running(kind);   // the gate opens once the job is seen, or after 20 s if it ended at once
   return async () => { for (let i = 0; i < 20 && running(kind) <= before; i++) await sleep(1000); free(LOCK); };
 }
-module.exports = { place, running, freePct, KINDS, MOST };
+module.exports = { place, running, freePct, flat, KINDS, MOST };
