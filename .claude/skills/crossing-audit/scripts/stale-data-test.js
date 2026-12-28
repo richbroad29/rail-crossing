@@ -3,7 +3,7 @@
 //
 //   node .claude/skills/crossing-audit/scripts/stale-data-test.js
 //
-// The rules: "Crossing clear" is never said from data more than 90 s old; one lost poll changes nothing; a slow old answer
+// The rules: "Barriers open" is never said from data more than 90 s old; one lost poll changes nothing; a slow old answer
 // never replaces a newer one; a stream refused while the server restarts is opened again.
 
 const fs = require('fs'), path = require('path'), vm = require('vm');
@@ -57,26 +57,26 @@ const data = (...cs) => ({ upcomingClosures: cs, closureCount: cs.length });
 (async () => {
   console.log('The line is lost: requests never answer');
   { const p = page({ answer: n => n === 1 ? { body: () => data(one) } : { never: true } }); await p.start(); const said = new Set(); await p.run(20); check('at 20 s, from the last data', p.title(), 'CLOSING SOON');
-    await p.run(20); check('at 40 s, still from the last data', p.title(), 'BARRIERS DOWN'); for (let i = 0; i < 80; i++) { await p.run(1); if (p.title() !== 'NO LIVE DATA') said.add(p.title()); }
-    check('at 2 min: no live data', p.title(), 'NO LIVE DATA'); check('"Crossing clear" never said on the way', said.has('CROSSING CLEAR'), false); }
+    await p.run(20); check('at 40 s, still from the last data', p.title(), 'BARRIERS CLOSED'); for (let i = 0; i < 80; i++) { await p.run(1); if (p.title() !== 'NO LIVE DATA') said.add(p.title()); }
+    check('at 2 min: no live data', p.title(), 'NO LIVE DATA'); check('"Barriers open" never said on the way', said.has('BARRIERS OPEN'), false); }
 
   console.log('One lost poll');
   { const p = page({ answer: n => n === 2 ? { status: 502 } : { body: () => data(one, later) } }); await p.start(); await p.run(15); check('the page keeps what it had', [p.title(), /Hove/.test(p.list())], ['CLOSING SOON', true]); }
 
   console.log('The first request never answers');
-  { const p = page({ answer: n => n === 1 ? { never: true } : { body: () => data(later) } }); await p.start(); await p.run(9); check('at 9 s: no live data, not Loading for good', p.title(), 'NO LIVE DATA'); await p.run(3); check('the next answer is shown', p.title(), 'CROSSING CLEAR'); }
+  { const p = page({ answer: n => n === 1 ? { never: true } : { body: () => data(later) } }); await p.start(); await p.run(9); check('at 9 s: no live data, not Loading for good', p.title(), 'NO LIVE DATA'); await p.run(3); check('the next answer is shown', p.title(), 'BARRIERS OPEN'); }
 
   console.log('A slow old answer lands after a newer one');
   { const down = closure(T0, T0 + 100000), p = page({ answer: n => n === 2 ? { after: 5000, body: () => data(later) } : { body: () => data(down) } });
-    await p.start(); await p.run(12); await p.refresh(); await p.run(1); check('refresh tapped while a poll is slow: down', p.title(), 'BARRIERS DOWN');
-    await p.run(3); check('the slow poll does not undo that', [p.asked, p.title()], [[0, 10000, 12000], 'BARRIERS DOWN']); }
+    await p.start(); await p.run(12); await p.refresh(); await p.run(1); check('refresh tapped while a poll is slow: down', p.title(), 'BARRIERS CLOSED');
+    await p.run(3); check('the slow poll does not undo that', [p.asked, p.title()], [[0, 10000, 12000], 'BARRIERS CLOSED']); }
   { const p = page({ push: true, answer: () => ({ after: 5000, body: () => data(later) }) }); await p.start(); const s = p.streams[0]; await p.run(1);
-    s.send('snapshot', { v: 1, at: iso(T0 + 1000), closures: [closure(T0, T0 + 100000)], count: 1, forecast: [], fcount: 0, unavailable: null }); check('the stream says down', p.title(), 'BARRIERS DOWN');
-    await p.run(5); check('the poll asked for before it does not undo that', p.title(), 'BARRIERS DOWN'); }
+    s.send('snapshot', { v: 1, at: iso(T0 + 1000), closures: [closure(T0, T0 + 100000)], count: 1, forecast: [], fcount: 0, unavailable: null }); check('the stream says down', p.title(), 'BARRIERS CLOSED');
+    await p.run(5); check('the poll asked for before it does not undo that', p.title(), 'BARRIERS CLOSED'); }
 
   console.log('The phone wakes after 40 minutes');
   { const p = page({ answer: n => n === 1 ? { body: () => data(one) } : { after: 3000, body: () => data(closure(T0 + 2395000, T0 + 2465000)) } }); await p.start(); await p.run(5); await p.run(2400, true); check('at once: no live data, not clear', p.title(), 'NO LIVE DATA');
-    await p.run(4); check('4 s on: the truth', p.title(), 'BARRIERS DOWN'); }
+    await p.run(4); check('4 s on: the truth', p.title(), 'BARRIERS CLOSED'); }
 
   console.log('The stream is refused while the server restarts');
   { const p = page({ push: true, answer: () => ({ body: () => data(later) }) }); await p.start(); p.streams[0].refuse(); await p.run(15); check('polling meanwhile', [p.streams.length, p.asked.length >= 2], [1, true]); await p.run(20); check('a new stream within 40 s', p.streams.length, 2); }

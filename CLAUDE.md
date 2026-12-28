@@ -95,7 +95,7 @@ and rows never repeat it (`.claude/skills/crossing-audit/scripts/say-once-test.j
 when the train performs its clear step, not when a clock runs out. Three places must honour that
 or the app reports the crossing clear with a train on it: `_deriveState`, the `getApiState`
 filter, and `PREDICT.derive`. The client stops trusting the flag once the payload is >90 s old,
-so a device that has lost the backend can't sit on BARRIERS DOWN.
+so a device that has lost the backend can't sit on BARRIERS CLOSED.
 
 **Which rule raised a held close, and for how long (live 2026-09-27, `740d4fc`).** A held period
 carries `closePendingReason` and `closePendingSince` **only while held** (an ordinary closure is
@@ -123,6 +123,19 @@ the countdown says, never when the app asserts the barrier is down. Absent = unl
 behaviour); 0 = never queued. For a new crossing: run the backtest, read N off §6a.
 
 The **frontend has no build step** — edit files, push to `main`, GitHub Pages deploys within ~1 minute.
+
+### The state words (Rich, 2026-12-28)
+
+**Barriers open / Closing soon / Barriers closed**, at every crossing, from one place: `PREDICT.stateLabel` in
+`shared/predict.js`, which both apps use. Until then they were CROSSING CLEAR and BARRIERS DOWN. This file, the backend's
+comments and tests, and older notes still say "BARRIERS DOWN" for the CLOSED state: the same thing. Older rows in the
+feedback Sheet and saved replays carry the old words, so `detect.py` and `regress.py` read both.
+- A line that describes now never repeats the heading: a train not yet seen is "Next closure around 10:26" (was "Open until
+  around"). The boxes about the next close and open say "Lasts 2m 40s" (was "Closed for" / "Open for", which under "Barriers
+  closed" read as how long they had been closed already). The rows keep "Closed for", each beside its clock time.
+- "Barriers closed" is the longest heading: `shared/crossing.css` narrows the barrier drawing below 390px and 375px so it stays
+  on one line. Check any longer heading at 360 and 375px.
+- Questions people search for keep "down" ("How long does … stay down for?").
 
 ### When the train data stops arriving (2026-12-27)
 
@@ -188,7 +201,7 @@ Code picks a CLASS, never a colour: `crossing.js` sets `st-*` on the status box,
 `tok()`; `build-crossings.js` and `render-local-maps.mjs` read theirs from the file too. `closure-card.css`
 keeps the observer's own dark colours as fallbacks (the observer does not load theme.css). The public page
 shows closures as ROWS (`CLOSURE_CARD.rowHtml`, `listHtml(…, { layout: 'rows' })`); the observer keeps the
-cards. Status words (BARRIERS DOWN …) and card labels (Next Open …) are sentence-cased by CSS only: the DOM
+cards. Status words (BARRIERS CLOSED …) and card labels (Next Open …) are sentence-cased by CSS only: the DOM
 text the audit tools read is unchanged. Schibsted Grotesk's tabular figures widen `:` and `.`, so times and
 distances are not set tabular.
 

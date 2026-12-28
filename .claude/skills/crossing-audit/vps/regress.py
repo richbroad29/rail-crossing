@@ -142,7 +142,9 @@ verdict('C14b', "a /live read deleted the CLOSED gate's own evidence",
 
 # ---------------------------------------------------------- C4 self-consistency in one response
 c4a = [L(r['t']) for r in main if r['main'].get('state') == 'CLOSED' and r['main'].get('currentClosure') is None]
-UIMAP = {'BARRIERS DOWN': 'CLOSED', 'CLOSING SOON': 'CLOSING_SOON', 'CROSSING CLEAR': 'OPEN'}
+# The page said BARRIERS DOWN / CROSSING CLEAR until 28 Dec 2026: saved replays from before then carry those words.
+UIMAP = {'BARRIERS CLOSED': 'CLOSED', 'BARRIERS DOWN': 'CLOSED', 'CLOSING SOON': 'CLOSING_SOON',
+         'BARRIERS OPEN': 'OPEN', 'CROSSING CLEAR': 'OPEN'}
 pend_t = {rec['t'] for rec in main
           if any(c.get('closePending') or c.get('holdingOpen') for c in (rec['main'].get('upcomingClosures') or []))}
 mism = [r for r in rep if UIMAP.get(r.get('uiTitle')) not in (None, r.get('backendState'))]
@@ -156,7 +158,7 @@ verdict('C4', 'state vs currentClosure vs list disagree in one response',
         'recurring' if (c4a or c4b) else 'fixed',
         f'CLOSED-with-null-currentClosure: {len(c4a)}; unexplained UI/backend state mismatch: {len(c4b)}/{len(rep)}',
         [{'closedNoCurrent': c4a[:5]}, {'uiMismatch': c4b[:5]}])
-verdict('UX4', 'headline flips backwards (CLOSING SOON -> CROSSING CLEAR) when a close is held',
+verdict('UX4', 'headline flips backwards (CLOSING SOON -> BARRIERS OPEN) when a close is held',
         'recurring' if heldiv else 'latent',
         f'{len(heldiv)} sample(s): backend still says CLOSING_SOON while the client says clear', heldiv)
 
@@ -210,7 +212,7 @@ def dsecs(s):
 c11, c11fmt = [], []
 for r in rep:
     pill, card = (r.get('downFor') or '').strip(), (r.get('card1') or '')
-    if not pill or r.get('uiTitle') != 'BARRIERS DOWN': continue
+    if not pill or UIMAP.get(r.get('uiTitle')) != 'CLOSED': continue
     m = re.search(r'Closed\s+([0-9a-z~\s]+?)\s*[·.]', card)
     if not m: continue
     cs = m.group(1).strip()
@@ -219,7 +221,7 @@ for r in rep:
         c11.append({'t': r['time'], 'pill': pill, 'card': cs, 'diffSecs': b - a})
     elif cs != pill:
         c11fmt.append({'t': r['time'], 'pill': pill, 'card': cs})
-had_closed = any(r.get('uiTitle') == 'BARRIERS DOWN' for r in rep)
+had_closed = any(UIMAP.get(r.get('uiTitle')) == 'CLOSED' for r in rep)
 verdict('C11', 'pill and "Down For" card round the same duration differently',
         'recurring' if c11 else ('fixed' if had_closed else 'latent'),
         f'{len(c11)} value disagreement(s)', c11)
@@ -242,14 +244,14 @@ pending_at = {rec['t']: any(c.get('closePending') for c in (rec['main'].get('upc
 # keying on the list head scored that as a reversal (4s -> 203s on the rehearsal data).
 target = {rec['t']: (rec['main'].get('nextCloseTime'), rec['main'].get('nextOpenTime')) for rec in main}
 revs, jitter = [], []
-for field, gate in (('nextOpen', 'BARRIERS DOWN'), ('nextClose', None)):
+for field, gate in (('nextOpen', 'CLOSED'), ('nextClose', None)):
     idx = 1 if field == 'nextOpen' else 0
     prev = pt = pid = None
     for r in rep:
         v = cd(r.get(field))
         cid = (target.get(r.get('t')) or (None, None))[idx]
         same = (cid == pid)
-        if same and prev is not None and v is not None and (gate is None or r.get('uiTitle') == pt == gate):
+        if same and prev is not None and v is not None and (gate is None or UIMAP.get(r.get('uiTitle')) == UIMAP.get(pt) == gate):
             if v > prev + 8:
                 revs.append({'field': field, 't': r['time'], 'from': prev, 'to': v, 'closure': cid})
             elif v > prev and pending_at.get(r.get('t')):

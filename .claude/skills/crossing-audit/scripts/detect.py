@@ -73,10 +73,13 @@ def cd(s):
     m = re.match(r'(?:(\d+)m\s*)?(?:(\d+)s)?$', s.strip())
     if not m or not any(m.groups()): return None
     return int(m.group(1) or 0) * 60 + int(m.group(2) or 0)
+# The page said BARRIERS DOWN / CROSSING CLEAR until 28 Dec 2026: saved replays from before then carry those words.
+UI = {'BARRIERS CLOSED': 'CLOSED', 'BARRIERS DOWN': 'CLOSED', 'CLOSING SOON': 'CLOSING_SOON',
+      'BARRIERS OPEN': 'OPEN', 'CROSSING CLEAR': 'OPEN'}
 prev = pt = ps = None; rev = 0
 for r in rep:
     v = cd(r['nextOpen'])
-    if prev is not None and v is not None and r['uiTitle'] == pt == 'BARRIERS DOWN' and v > prev + 8:
+    if prev is not None and v is not None and UI.get(r['uiTitle']) == UI.get(pt) == 'CLOSED' and v > prev + 8:
         rev += 1; print(f"  {r['time']}  Next Open {ps} -> {r['nextOpen']} (+{v-prev}s)  downFor {r['downFor']}")
     prev, pt, ps = v, r['uiTitle'], r['nextOpen']
 print(f'  reversals: {rev}')
@@ -97,8 +100,7 @@ for (dr, src, d), ks in sorted(b.items(), key=lambda x: (str(x[0][0]), str(x[0][
 # --- 5. self-consistency within one response ---
 head(5, 'SELF-CONSISTENCY (state vs currentClosure vs list)')
 n = sum(1 for r in rep if r['backendState'] == 'CLOSED' and r['currentClosureNull'])
-dis = sum(1 for r in rep if {'BARRIERS DOWN': 'CLOSED', 'CLOSING SOON': 'CLOSING_SOON',
-                             'CROSSING CLEAR': 'OPEN'}[r['uiTitle']] != r['backendState'])
+dis = sum(1 for r in rep if UI[r['uiTitle']] != r['backendState'])
 print(f'  responses with state=CLOSED but currentClosure=null: {n}')
 print(f'  samples where UI-derived state != backend state field: {dis} / {len(rep)}')
 
