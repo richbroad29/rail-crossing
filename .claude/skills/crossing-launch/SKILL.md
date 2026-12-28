@@ -59,7 +59,8 @@ node tools/launch.js status
 ```
 
 Unplugged and under 25% it waits for the charger. Close the lid or lose the power and nothing finished is lost: the same command goes on from where it was. It shares the Mac: at most 3 heavy jobs at once whoever started them, none with
-under 30% of the memory free. Other sessions busy, or Chrome open: `--jobs 1`. In order, each step held to its bar:
+under 30% of the memory free. Other sessions busy, or Chrome open: `--jobs 1`, or write 1, 2 or 3
+into `~/rc-data/launch/jobs` while it runs. In order, each step held to its bar:
 
 | Step | What it does | It stops when |
 |---|---|---|
