@@ -9,6 +9,7 @@
 //   1. paths of the requires (this file sits one folder down);
 //   2. its own state/held logging is silenced: the engines' closure log (engines.js) records a shadow,
 //      and this copy must never write the live engine's state or held lines;
+//   6. with the engine fix inOrder, the crossings own-order.js has ticked off are read by _crossedAtByEntry;
 //   3. an optional adapter, `this.bf`, set by engine.js. With no adapter the copy behaves exactly as the
 //      original. With one, in _mergeTrains:
 //        - a timetable entry the berths show APPROACHING is not dropped by the rules for trains the
@@ -47,6 +48,7 @@ const NO_FLOOR = Symbol('no floor');
 const { londonMinsToDate, serviceDayStamp, shiftDateStamp, SERVICE_DAY_START_HOUR } = require('../time-utils');
 const { sameWayProblem, sharesSameWay, joinsPrevious, orderByClose, holdBehindLeader, endBehind, closeOf } = require('../same-way');
 const { waitAfterUp } = require('./after-up');
+const { entryKey } = require('./link');
 
 // Measured berth→berth transits (scripts/derive-transits.js). Purely empirical: no close
 // or open offsets are baked in, so recalibrating an offset or re-anchoring a class needs
@@ -127,6 +129,7 @@ const CLEAR_STEP_TTL_MS = 20 * 60 * 1000;
 const CROSSED_EARLY_MS = 8 * 60 * 60 * 1000;
 const CROSSED_LATE_MS = 4 * 60 * 60 * 1000;
 const CROSSINGS_MADE_KEEP_MS = 24 * 60 * 60 * 1000;
+const OWN_TICK_MS = 2 * 60 * 1000;      // a crossing recorded this near one ticked off (own-order.js) is the same one, reported twice
 // A board train's own timetable entry (_boardTwin) must be booked this close to the board's time:
 // by UID, 30 min (a UID repeats daily — see _boardTwin); by headcode, the dedup rule's 5 min.
 const BOARD_TWIN_UID_WINDOW_MS = 30 * 60 * 1000;
@@ -596,6 +599,7 @@ class CrossingState {
       list.push(ms);
       list.sort((a, b) => a - b);
       this.crossingsMade.set(key, list);
+      this.crossingsNoted = (this.crossingsNoted || 0) + 1;
     }
     for (const [k, l] of this.crossingsMade) {
       const kept = l.filter(x => ms - x <= CROSSINGS_MADE_KEEP_MS);
@@ -626,6 +630,10 @@ class CrossingState {
     const groups = new Map();
     for (const t of this.scheduleTrains) {
       if (!t.headcode) continue;
+      // BERTH-FIRST (6): with the engine fix inOrder, a crossing made by a train linked to an entry is that entry's own
+      // (own-order.js), not the first in booked order's; only the others are paired below.
+      const tick = this.ownTicks && this.ownTicks.size ? this.ownTicks.get(entryKey(t, 'cif')) : null;
+      if (tick) { if (tick.ms <= nowMs) out.set(t, tick.ms); continue; }
       const key = `${t.headcode}|${t.direction}`;
       if (!this.crossingsMade.has(key)) continue;
       const est = this._scheduleTimeToDate(t.estimatedCrossingMins, t);
@@ -634,7 +642,11 @@ class CrossingState {
       groups.get(key).push({ t, ms: est.getTime() });
     }
     for (const [key, entries] of groups) {
-      const crossings = this.crossingsMade.get(key).filter(ms => ms <= nowMs);
+      let crossings = this.crossingsMade.get(key).filter(ms => ms <= nowMs);
+      if (this.ownTicks && this.ownTicks.size) {
+        const taken = [...this.ownTicks.values()].filter(x => x.name === key);
+        crossings = crossings.filter(ms => !taken.some(x => Math.abs(x.ms - ms) <= OWN_TICK_MS));
+      }
       entries.sort((a, b) => a.ms - b.ms);
       let ci = 0;
       for (const e of entries) {
