@@ -72,7 +72,7 @@ method) or is labelled a guess; and derive rather than store wherever the engine
 | `appShortName` | Short home-screen label. Two installed crossings would both say "Crossing" today | Crossing | Live |
 | `icon`, `socialImage` | Home-screen icon; picture shown when a link is shared | shared icon; none | Live; New |
 | `barrierStyle` | Which drawing to show: full barriers, half barriers, or lights only | full (two booms, two lights) | Hard-coded |
-| `stateWords` | The banner words. "BARRIERS DOWN" is wrong at a crossing with lights and no barriers | BARRIERS DOWN / CLOSING SOON / CROSSING CLEAR | Hard-coded |
+| `stateWords` | The banner words. "BARRIERS CLOSED" is wrong at a crossing with lights and no barriers | BARRIERS OPEN / CLOSING SOON / BARRIERS CLOSED (until 28 Dec 2026: CROSSING CLEAR and BARRIERS DOWN) | Hard-coded |
 | `howItWorks` | The explanation text. It claims live signalling, which is only true where berth data exists | the current paragraph | Hard-coded |
 | `feedbackEnabled` | Whether the "Help improve accuracy" picker is shown | false (hidden 2026-11-06) | Hard-coded |
 | `feedbackUrl` | Where feedback is sent | the Portslade Google Sheet script | Live |

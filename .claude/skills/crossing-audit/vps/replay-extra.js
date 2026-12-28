@@ -4,7 +4,7 @@
 //
 //   1. staleness  - the client honours holdingOpen only while the payload is <90s old
 //                   (HOLD_TRUST_MS). A phone that loses the backend must NOT sit on
-//                   BARRIERS DOWN forever. Assert it releases.
+//                   BARRIERS CLOSED forever. Assert it releases.
 //   2. clock skew - the observer derives on the DEVICE clock, so a wrong phone clock is a
 //                   real user state. +/-2 min must not produce negative or absurd durations.
 //   3. no network - the last payload plus a long-advancing clock: does the UI ever stop

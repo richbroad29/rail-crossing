@@ -58,7 +58,7 @@ function start() { app.reset(); frames = []; track().classList.remove('shifted')
 console.log('\nIn sight: the strip slides, then snaps back with the boxes refilled\n');
 start();
 app.renderEventCards(down(), T0, 140e3, 160e3);
-check('barriers down', seen(), 'Next Open | Next Close');
+check('barriers closed', seen(), 'Next Open | Next Close');
 app.renderEventCards(clear(), T0 + 11e3, 140e3, 160e3);   // the barrier went up
 runFrames();                                               // the next frame: the slide starts
 check('mid-slide: the next close slides in', seen(), 'Next Close | Next Open');
