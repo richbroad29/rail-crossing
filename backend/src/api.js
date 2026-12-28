@@ -14,7 +14,10 @@ function notOffered(res, id, what) {
   res.end(JSON.stringify({ error: `Not offered for this crossing: ${what} (${id})` }));
 }
 
-function createApi(crossingStates, port = 3000, opts = {}) {
+function createApi(allStates, port = 3000, opts = {}) {
+  // A copy with no inherited names, so a path can only ever find a crossing.
+  const crossingStates = Object.assign(Object.create(null), allStates);
+  const answers = new Map();   // /crossing/:id by crossing and limit, kept for a second: everyone asking gets the same bytes
   const server = http.createServer((req, res) => {
     // CORS headers
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -28,7 +31,14 @@ function createApi(crossingStates, port = 3000, opts = {}) {
       return;
     }
 
-    const url = new URL(req.url, `http://localhost:${port}`);
+    let url;
+    try {
+      url = new URL(req.url, `http://localhost:${port}`);
+    } catch (e) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'Bad request' }));
+      return;
+    }
     const path = url.pathname;
     // How many closure periods to return. Omitted ⇒ the state's own default (6, enough for
     // both apps' visible lists); the frontend asks for more only when "Show More" is used.
@@ -113,8 +123,14 @@ function createApi(crossingStates, port = 3000, opts = {}) {
           res.end(JSON.stringify({ error: `Unknown crossing: ${id}` }));
           return;
         }
+        const key = `${id}|${limit || ''}`, now = Date.now();
+        let answer = answers.get(key);
+        if (!answer || now - answer.at >= 1000 || now < answer.at) {
+          answer = { at: now, body: JSON.stringify(state.getApiState(limit)) };
+          answers.set(key, answer);
+        }
         res.writeHead(200);
-        res.end(JSON.stringify(state.getApiState(limit)));
+        res.end(answer.body);
         return;
       }
 
@@ -237,6 +253,7 @@ function createApi(crossingStates, port = 3000, opts = {}) {
 
     } catch (err) {
       console.error('API error:', err);
+      if (res.headersSent) { res.destroy(); return; }
       res.writeHead(500);
       res.end(JSON.stringify({ error: 'Internal server error' }));
     }

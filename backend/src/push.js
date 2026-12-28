@@ -326,7 +326,7 @@ class PushHub {
 
   // An SSE request for crossing `id`. Returns false if there is no such crossing.
   attach(id, req, res) {
-    const engine = this.engines[id];
+    const engine = Object.prototype.hasOwnProperty.call(this.engines, id) ? this.engines[id] : null;
     if (!engine) return false;
     let open = 0;
     for (const x of this.streams.values()) open += x.clients.size;
