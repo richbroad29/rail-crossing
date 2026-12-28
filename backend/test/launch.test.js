@@ -99,6 +99,11 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-')), day = (d, n) => n
     put('2026-12-01', [['23:50:00', '3S94', ...U]]); put('2026-12-02', [['00:40:00', '3S94', ...D], ['06:00:00', '1A01', ...U], ['06:01:00', '1A01', ...U], ['08:00:00', '2B02', ...U], ['17:00:00', '2B02', ...D], ['18:00:00', '2B02', ...D]]);
     const r = J.returning(path.join(tmp, 'ret'), def, ['2026-12-02']); check('seen twice: over midnight and the same way count; within 2 min or after 8 h do not', [r.n, r.all, r.by.map(x => `${x.hc} ${x.n} ${x.back}`)], [2, 5, ['3S94 1 1', '2B02 1 0']]); check('a day without its log is refused, not counted as none', why(() => J.returning(path.join(tmp, 'ret'), def, ['2026-12-05'])), '2026-12-05: no berth log for area X'); }
 
+  { const X = require('../tools/launch/release'), l = (code, hm, day = '2026-12-01') => { const t = Date.parse(`${day}T${hm}:00Z`); return [['LOWER_START', 0], ['CLOSED', 20], ['RAISE_START', 120], ['OPEN', 130]].map(([phase, s]) => JSON.stringify({ crossing: code, phase, ts: new Date(t + s * 1e3).toISOString() })); };
+    const busy = ['07:05', '07:12', '07:20', '11:02', '11:10', '11:20'].flatMap(h => l('A', h)), quiet = ['07:02', '11:01', '11:15'].flatMap(h => l('B', h)), r = X.busyFrom([...busy, ...quiet], ['A', 'B'], '2026-12-01', 30);
+    check('the half hour where the quiet crossing has a closure to check, not the first busy one', [r.least, r.n[1], r.from >= '10:45' && r.from <= '11:00'], [1, 1, true]);
+    const jl = ['10:01', '10:15'].flatMap(h => l('A', h, '2026-07-01')), j = X.busyFrom(jl, ['A'], '2026-07-01', 30); check('in summer the start is London time', [j.least, j.from >= '10:45' && j.from <= '11:00'], [1, true]); }
+
   console.log('H. What a visitor would call broken');
   { const t0 = Date.parse('2026-12-01T10:00:00Z'), M = 60e3, cl = (a, b, ...hc) => ['p', t0 + a * M, t0 + b * M, null, hc.map(h => [h, 'down'])], page = l => J.pageFaults([[t0, l], [t0 + 59990, l]]), some = o => Object.keys(o).filter(k => o[k] && !['listed', 'looks'].includes(k));
     check('a sound page: none', some(page([cl(5, 7, '1A01'), cl(10, 12, '1A02')])), []); check('the soonest is not first', some(page([cl(10, 12, '1A01'), cl(5, 7, '1A02')])).includes('order'), true);

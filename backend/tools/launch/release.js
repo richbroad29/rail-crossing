@@ -5,9 +5,10 @@
  *   others    the live crossings are not touched. No shared code or settings changed = nothing to check. Otherwise each live
  *             crossing's page is replayed on two days (a weekday, a Sunday) by the version now live and by this one: every
  *             change the page was sent must be the same, byte for byte (Rich, 23 Dec 2026: launching one crossing never changes another)
- *   server    this commit's real server, run for 30 minutes over a recorded busy morning with every crossing on (tools/server-run.js)
+ *   server    this commit's real server, run for 30 minutes over a recorded half hour with real closures at every crossing (tools/server-run.js)
  *   history   each new crossing's run history up to the newest whole day, ready for the server (tools/launch/merge-runs.js puts it there)
  */
+const { barrierClosures } = require('../server-run/lib');
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), { execFileSync, spawn } = require('child_process');
 const SHARED = ['backend/src', 'backend/data', 'backend/config'], OWN = /config\/crossings\/|config\/(place-names|sclass)\.json$/;   // a new crossing's own files, its barrier's address, and names on the page
 // always from the top of the repository: asked from backend/, git takes 'backend/src' for backend/backend/src, finds nothing and says so as "no change"
@@ -21,6 +22,17 @@ const touched = (root, ids, from = 'origin/backend-v2') => !ids.length ? [] : gi
 function same(a, b) {   // two page recordings: null when the same, else where they part
   const [x, y] = [a, b].map(f => zlib.gunzipSync(fs.readFileSync(f)).toString('utf8').split('\n')); if (x.length < 100) return `only ${x.length} lines recorded: the replay said nothing`;
   for (let i = 0; i < Math.max(x.length, y.length); i++) if (x[i] !== y[i]) return `line ${i + 1} of ${x.length}: ${String(x[i]).slice(0, 120)} | ${String(y[i]).slice(0, 120)}`; return null;
+}
+
+// When to start the server's run, so that every crossing with a barrier has real closures in it to hold its page to: at a quiet crossing
+// (Newhaven Town, one or two an hour) a fixed half hour can have none. The most for the crossing with fewest (2 is enough), then the most of all, then the earliest.
+// The first closure heard is not counted (server-run/lib.js), nor what starts in the first 3 minutes or ends in the last 2.
+function busyFrom(lines, codes, day, minutes) {
+  const at = hm => { const u = Date.parse(`${day}T${hm}:00Z`), h = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(u); return h === hm ? u : u - 36e5; };   // that London time
+  let best = null; for (let m = 7 * 60; m <= 20 * 60; m += 5) { const from = `${String(m / 60 | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, s = at(from), e = s + minutes * 6e4;
+    const n = codes.map(c => barrierClosures(lines, c, s).filter(x => x.down >= s + 18e4 && x.up <= e - 12e4).length), least = Math.min(2, ...n), sum = n.reduce((a, b) => a + b, 0);
+    if (!best || least > best.least || (least === best.least && sum > best.sum)) best = { from, least, sum, n }; }
+  return best;
 }
 
 async function release(ids, opt, L) {
@@ -60,7 +72,10 @@ async function release(ids, opt, L) {
     fs.rmSync(logs, { recursive: true, force: true }); fs.mkdirSync(path.join(logs, 'sclass'), { recursive: true }); for (const f of fs.readdirSync(pack)) if (f !== 'sclass') fs.symlinkSync(path.join(pack, f), path.join(logs, f));
     for (const f of fs.readdirSync(path.join(pack, 'sclass')).filter(f => f.includes(day) && !f.startsWith('barrier-'))) fs.symlinkSync(path.join(pack, 'sclass', f), path.join(logs, 'sclass', f));
     await c.run('server-barriers', 'decode-barriers.js', [day, day, '--in', path.join(pack, 'sclass'), '--out', path.join(logs, 'sclass')]);
-    await c.run('server', 'server-run.js', ['--day', day, '--from', '07:30', '--minutes', minutes, '--logs', logs, '--tt', fullFor(day), '--corpus', opt.corpus, '--without', ids.join(','), '--out', w('server.json')], { heavy: 'server' }); return `the real server ran ${minutes} minutes of ${day} with every crossing on: PASS`; });
+    const cfg = path.join(ROOT, 'config/crossings'), codes = fs.readdirSync(cfg).filter(f => /^[\w-]+\.json$/.test(f)).map(f => (JSON.parse(fs.readFileSync(path.join(cfg, f))).liveBarrier || {}).crossing).filter(Boolean);
+    const bf = path.join(logs, 'sclass', `barrier-${day}.jsonl`), lines = (fs.existsSync(`${bf}.gz`) ? zlib.gunzipSync(fs.readFileSync(`${bf}.gz`)).toString() : fs.readFileSync(bf, 'utf8')).split('\n').filter(Boolean), pick = busyFrom(lines, codes, day, +minutes);
+    say(`server: ${day} from ${pick.from}, real closures to hold the pages to: ${codes.map((x, i) => `${x} ${pick.n[i]}`).join(', ')}`); if (!pick.least) throw new Stop(`no ${minutes} minutes of ${day} has a real closure at every crossing`, 'run it for longer: --minutes 60');
+    await c.run('server', 'server-run.js', ['--day', day, '--from', pick.from, '--minutes', minutes, '--logs', logs, '--tt', fullFor(day), '--corpus', opt.corpus, '--without', ids.join(','), '--out', w('server.json')], { heavy: 'server' }); return `the real server ran ${minutes} minutes of ${day} from ${pick.from} with every crossing on: PASS`; });
 
   const history = pool(ids, 1, id => { const x = context(id, opt), days = x.state.days, from = dayShift(days.test[days.test.length - 1], 0), O = x.w('server-runs'), tt = x.w('tt'), def = path.join(ROOT, 'config/crossings', `${id}.json`);
     return step(`history-${id}`, [from, newest, hash(fs.readFileSync(def, 'utf8')), code('tools/seed-runs.js')], [O], async () => { const span = []; for (let d = dayShift(from, -1); d <= newest; d = dayShift(d, 1)) span.push(d); const need = span.filter(d => !fs.existsSync(path.join(tt, `cif-${d}.json.gz`)));
@@ -71,4 +86,4 @@ async function release(ids, opt, L) {
   const r = await Promise.allSettled([others, server, history]), bad = r.find(x => x.status === 'rejected'); if (bad) throw bad.reason;
   c.state.done = new Date().toISOString(); c.state.commit = head; c.save(); say(`READY for "go": ${ids.join(', ')} at ${head}`);
 }
-module.exports = { release, sharedChanges, liveIds, touched, same, OWN };
+module.exports = { release, sharedChanges, liveIds, touched, same, busyFrom, OWN };
