@@ -210,6 +210,7 @@ async function launch(id, opt) {
 
   // 7. the fault days, the busiest weekday first: a version broken on its first day isn't replayed on the other six
   await histA; const dFault = await darwinFor('faults', faults), order = [...faults].sort((a, b) => J.closuresOf(cut, seed.barrier.crossing, [b]).length - J.closuresOf(cut, seed.barrier.crossing, [a]).length);
+  const back = c.state.returning = J.returning(cut, def, faults); c.save(); if (back.n) say(`trains it sees twice: ${back.aDay.toFixed(1)} a day, ${Math.round(100 * back.n / back.all)}% of its trains (${back.by.slice(0, 5).map(x => `${x.hc} ${x.n}`).join(', ')}); if the fault days stop on them, the engine rules for returning trains are what to try`);
   await step('faults', [version, faults, fileHash(T('launch/marks.json')), code('tools/launch/judge.js')], [], async () => {
     await pool(order, 3, async d => { await replay(d, dFault); const f = figures([d]);
       if (f.missed.length > 5 || f.never.length > 2 || f.reversedMin > 30) throw new Stop(`broken on its first days (${d}): ${f.missed.length} trains crossed without BARRIERS CLOSED, ${f.never.length} closures never shown, ${f.reversedMin.toFixed(0)} min opening before closing`, `look at ${dir}/${d}.json`); });

@@ -41,6 +41,16 @@ function real(logs, def, day) {
   return { closures: closuresOf(logs, def.liveBarrier.crossing, ds), crossings: ds.flatMap(d => stepsOver(logs, def, d) || []).sort((a, b) => a.ms - b.ms) };
 }
 
+// Trains this crossing sees twice: the same number over it again, 2 minutes to 8 hours after its last time (crossing-improve's returns.js counts the
+// same way). Known before anything is replayed, and the engine rules for them (earlyReturn, inOrder) are worth trying only where there are some.
+function returning(logs, def, days) {
+  const deaf = days.filter(d => !stepsOver(logs, def, d)); if (deaf.length) throw new Error(`${deaf.join(', ')}: no berth log for area ${def.td.area}`);   // never "none" for a day not looked at
+  const X = [...new Set(days.flatMap(d => [shift(d, -1), d]))].flatMap(d => stepsOver(logs, def, d) || []).sort((a, b) => a.ms - b.ms), last = new Map(), by = new Map(); let all = 0, n = 0;
+  for (const { hc, dir, ms } of X) { const l = last.get(hc), day = new Date(ms).toISOString().slice(0, 10); if (l && ms - l.ms < 120e3) continue; last.set(hc, { ms, dir }); if (!days.includes(day)) continue; all++;
+    if (l && ms - l.ms <= 8 * 36e5) { n++; const e = by.get(hc) || { hc, n: 0, back: 0 }; e.n++; if (l.dir !== dir) e.back++; by.set(hc, e); } }
+  return { n, all, aDay: n / days.length, by: [...by.values()].sort((a, b) => b.n - a.n) };
+}
+
 // ---- one day scored by the schedule, kept beside the replay ----
 function scoreDay({ dir, day, def, routes, logs, pageDir }) {
   const src = path.join(dir, `${day}.page.jsonl.gz`), out = path.join(dir, 'judge', `${day}.json.gz`);
@@ -123,7 +133,7 @@ async function scoreDays(args, days, jobs = 3) {
   await Promise.all(Array.from({ length: Math.min(jobs, days.length) }, one));
 }
 
-module.exports = { scoreDays, scoreDay, figures, hold, line, byClosure, pageFaults, closuresOf, stepsOver, real, K };
+module.exports = { scoreDays, scoreDay, figures, hold, line, byClosure, pageFaults, closuresOf, stepsOver, real, returning, K };
 if (require.main === module) (async () => {
   const pos = [], opt = {}; for (let a = process.argv.slice(2), i = 0; i < a.length; i++) { if (a[i].startsWith('--')) opt[a[i].slice(2)] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true; else pos.push(a[i]); }
   if (pos.length !== 2 || !opt.dir || !opt.days || !opt.logs || !opt.page) { console.error('usage: see the top of tools/launch/judge.js'); process.exit(2); }

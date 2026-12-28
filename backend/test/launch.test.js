@@ -94,6 +94,11 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-')), day = (d, n) => n
     const lg = path.join(tmp, 'can'); fs.mkdirSync(path.join(lg, 'cancellations'), { recursive: true }); for (const d of ['2026-12-01', '2026-12-03']) fs.writeFileSync(path.join(lg, 'cancellations', `cancellations-${d}.jsonl.gz`), 'x');
     const only = on => L.missingInputs('2026-12-03', lg, lg, lg, on).filter(x => /cancellations/.test(x)); check('a day without the cancellations of the day before is named, once the app reads them', [only(false), only(true)], [[], ['the cancellations of 2026-12-02']]); }
 
+  { const lg = path.join(tmp, 'ret', 'sclass'), def = { directions: { up: {}, down: {} }, td: { area: 'X', up: { clear: { from: '1', to: '2' } }, down: { clear: { from: '3', to: '4' } } } }; fs.mkdirSync(lg, { recursive: true });
+    const put = (d, l) => fs.writeFileSync(path.join(lg, `cclass-X-${d}.jsonl`), l.map(([t, desc, from, to]) => JSON.stringify({ event: 'CA', ts: `${d}T${t}Z`, desc, from, to })).join('\n')); const U = ['1', '2'], D = ['3', '4'];
+    put('2026-12-01', [['23:50:00', '3S94', ...U]]); put('2026-12-02', [['00:40:00', '3S94', ...D], ['06:00:00', '1A01', ...U], ['06:01:00', '1A01', ...U], ['08:00:00', '2B02', ...U], ['17:00:00', '2B02', ...D], ['18:00:00', '2B02', ...D]]);
+    const r = J.returning(path.join(tmp, 'ret'), def, ['2026-12-02']); check('seen twice: over midnight and the same way count; within 2 min or after 8 h do not', [r.n, r.all, r.by.map(x => `${x.hc} ${x.n} ${x.back}`)], [2, 5, ['3S94 1 1', '2B02 1 0']]); check('a day without its log is refused, not counted as none', why(() => J.returning(path.join(tmp, 'ret'), def, ['2026-12-05'])), '2026-12-05: no berth log for area X'); }
+
   console.log('H. What a visitor would call broken');
   { const t0 = Date.parse('2026-12-01T10:00:00Z'), M = 60e3, cl = (a, b, ...hc) => ['p', t0 + a * M, t0 + b * M, null, hc.map(h => [h, 'down'])], page = l => J.pageFaults([[t0, l], [t0 + 59990, l]]), some = o => Object.keys(o).filter(k => o[k] && !['listed', 'looks'].includes(k));
     check('a sound page: none', some(page([cl(5, 7, '1A01'), cl(10, 12, '1A02')])), []); check('the soonest is not first', some(page([cl(10, 12, '1A01'), cl(5, 7, '1A02')])).includes('order'), true);
