@@ -71,7 +71,7 @@ console.log('B. When a forecast train is the next close');
   check('...with a closure from trains on the signalling at 09:40: the closure, 1N16 stays a row', only16([closure('09:40:00', '09:42:00')], '09:29:00'), null);
   check('CLOSING SOON for a closure at 09:12:21: never a forecast', [derive([closure('09:12:21', '09:14:40')], '09:11:30').status,
     P.forecastFirst(derive([closure('09:12:21', '09:14:40')], '09:11:30'), P.parseForecast([row('09:12:00')]), ms('09:11:30'))], ['CLOSING_SOON', null]);
-  check('BARRIERS DOWN until 09:31:30: the next close is 1C13 (1N16 is before the open)', first([closure('09:28:00', '09:31:30')], '09:29:00'), ['09:48', 'forecast']);
+  check('BARRIERS CLOSED until 09:31:30: the next close is 1C13 (1N16 is before the open)', first([closure('09:28:00', '09:31:30')], '09:29:00'), ['09:48', 'forecast']);
   check('...not while the open is held (the train has not cleared)', first([closure('09:28:00', '09:31:30', { holdingOpen: true, closeConfirmed: true })], '09:29:00'), null);
 }
 
@@ -83,7 +83,7 @@ console.log('B2. Mon 7 Dec 22:40 (1B64 never came; trains on the signalling clos
     r7('22:47:20', { origin: 'Littlehampton', destination: 'Bognor Regis' }), r7('22:47:50', { direction: 'east', origin: 'Bognor Regis', destination: 'Brighton' })]);
   const cs7 = [{ start: d7('22:48:19').toISOString(), predictedStart: d7('22:48:19').toISOString(), end: d7('22:51:00').toISOString(), trains: [train] }];
   const pr = P.derive(P.buildClosures(cs7, {}), d7('22:40:00'), 2000), x = P.forecastFirst(pr, fc7, d7('22:40:00').getTime());
-  check('the header: "Open until around 22:47", not "Not yet seen"', x && [P.fmtShort(x.f.at), x.look], ['22:47', 'forecast']);
+  check('the header: "Next closure around 22:47", not "Not yet seen"', x && [P.fmtShort(x.f.at), x.look], ['22:47', 'forecast']);
   check('...and 1B64 is still the list\'s first row, "Not yet seen"', text(C.listHtml(P.buildClosures(cs7, {}), d7('22:40:00'), 1, d7('22:40:00').getTime(), { layout: 'rows', forecast: fc7 })),
     '— Horsham → Bognor Regis Not yet seen Time not known yet');
 }

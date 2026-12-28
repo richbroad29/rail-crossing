@@ -82,7 +82,7 @@ check('starts at the full remaining time', ticking[0], '2m 16s');
 check('and has counted down by t+120s', ticking[3], '16s');
 
 console.log('\nA held value is a bound, so it must NOT tick between polls\n');
-// 2026-08-24: "Next Open >= 1s" under BARRIERS DOWN. The backend had stamped an 18s bound
+// 2026-08-24: "Next Open >= 1s" under BARRIERS CLOSED (BARRIERS DOWN then). The backend had stamped an 18s bound
 // and then nothing re-stamped it for 17 seconds, so the client counted it down. Backend side
 // that is HOLD_TICK_MS; client side it is PREDICT.heldRef — a held value is measured from the
 // moment the payload was BUILT, so it survives the gap between two 10s polls unchanged.

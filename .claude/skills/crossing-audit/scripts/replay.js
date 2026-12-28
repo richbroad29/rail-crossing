@@ -70,7 +70,7 @@ for (const line of fs.readFileSync(path.join(OUT, 'main.jsonl'), 'utf8').trim().
     uiTitle: els.statusTitle.textContent, uiMsg: els.statusMsg.textContent,
     // The two cards are a positional timeline now: slot 0 is whatever happens next, so its
     // label flips between "Next Open" and "Next Close" with the barrier state. Sub-lines are
-    // durations ("Closed for 2m 30s"), not the clock times they used to be.
+    // durations ("Lasts 2m 30s"), not the clock times they used to be.
     slot0: els.c0label.textContent + ' ' + els.c0value.textContent + ' / ' + els.c0sub.textContent,
     slot1: els.c1label.textContent + ' ' + els.c1value.textContent + ' / ' + els.c1sub.textContent,
     card1: card.slice(0, 200),
