@@ -13,7 +13,9 @@
     { "name": "The first closure listed is not the soonest, minutes a day", "figure": "orderMin", "most": 0.5, "level": "stop" },
     { "name": "Overnight looks with nothing listed", "figure": "blankNights", "most": 0, "level": "stop", "caught": "Yapton and Portslade before 23 Dec: up to 189 minutes a night" },
     { "name": "Barrier down right in all seven windows, % of closures", "figure": "down.all", "least": 45, "level": "stop", "caught": "Hampden Park: 33, two lines read as one queue" },
-    { "name": "Barrier up right in all seven windows, % of closures", "figure": "up.all", "least": 55, "level": "stop", "caught": "Hampden Park: 43" }
+    { "name": "Barrier up right in all seven windows, % of closures", "figure": "up.all", "least": 55, "level": "stop", "caught": "Hampden Park: 43" },
+    { "name": "Trains still listed more than 5 seconds after they were cancelled", "figure": "cancelledListed", "most": 0, "level": "stop", "needs": "src/cancellations.js" },
+    { "name": "Days replayed without their cancellations", "figure": "cancelledUnheard", "most": 0, "level": "stop", "needs": "src/cancellations.js" }
   ],
   "test": [
     { "name": "Closures never shown as BARRIERS CLOSED", "figure": "never", "most": 0, "level": "stop" },
@@ -29,6 +31,8 @@
     { "name": "The same train listed twice, minutes a day", "figure": "twiceMin", "most": 4, "level": "stop" },
     { "name": "A closure ending after the next one starts, minutes a day", "figure": "overlapMin", "most": 3, "level": "stop" },
     { "name": "Overnight looks with nothing listed", "figure": "blankNights", "most": 0, "level": "stop" },
-    { "name": "Seconds the page and the server disagreed", "figure": "pageNotServerSecs", "most": 0, "level": "look" }
+    { "name": "Seconds the page and the server disagreed", "figure": "pageNotServerSecs", "most": 0, "level": "look" },
+    { "name": "Trains still listed more than 5 seconds after they were cancelled", "figure": "cancelledListed", "most": 0, "level": "stop", "needs": "src/cancellations.js" },
+    { "name": "Days replayed without their cancellations", "figure": "cancelledUnheard", "most": 0, "level": "stop", "needs": "src/cancellations.js" }
   ]
 }

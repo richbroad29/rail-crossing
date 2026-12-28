@@ -98,11 +98,13 @@ function context(id, opt) {
 }
 
 // ---- the days: chosen once, before anything is fitted, and not moved afterwards ----
-function chooseDays(c, first) {
+// the app takes off the trains cancelled on the day (live-crossings ticket 16): a replayed day then needs their messages for itself and the two days before
+const CANCELS = path.join(ROOT, 'src/cancellations.js'), cancelsMissing = (logs, d) => [0, -1, -2].map(n => dayShift(d, n)).filter(x => !['', '.gz'].some(z => exists(path.join(logs, 'cancellations', `cancellations-${x}.jsonl${z}`))));
+function chooseDays(c, first, cancels = exists(CANCELS)) {
   const all = fs.readdirSync(path.join(c.pack, 'manifest')).map(f => (f.match(/^(\d{4}-\d\d-\d\d)\.json$/) || [])[1]).filter(Boolean).sort(), looked = c.state.looks.flatMap(l => l.days).sort().pop() || '';
   const shuts = J.closuresOf(c.full, c.seed.barrier.crossing, all), per = d => shuts.filter(x => new Date(x.down).toISOString().slice(0, 10) === d).length, usual = all.map(per).sort((a, b) => a - b)[Math.floor(all.length / 2)];
-  const { ok, refused } = checkDays(c.pack, all, false), good = ok.filter(d => per(d) >= usual / 4), quiet = ok.filter(d => !good.includes(d));
-  const fresh = good.filter(d => d > looked), test = fresh.slice(-TEST_DAYS), before = good.filter(d => d < test[0])   /* days once tested on may be learned from, but only later ones can test again */, notes = [...refused, ...quiet.map(d => `${d}: only ${per(d)} closures (usual ${usual}): line closure?`)];
+  const { ok, refused } = checkDays(c.pack, all, false), good = ok.filter(d => per(d) >= usual / 4), quiet = ok.filter(d => !good.includes(d)), deaf = cancels ? good.filter(d => cancelsMissing(c.pack, d).length) : [], heard = good.filter(d => !deaf.includes(d));
+  const fresh = heard.filter(d => d > looked), test = fresh.slice(-TEST_DAYS), before = heard.filter(d => d < test[0])   /* days once tested on may be learned from, but only later ones can test again */, notes = [...refused, ...quiet.map(d => `${d}: only ${per(d)} closures (usual ${usual}): line closure?`), ...deaf.map(d => `${d}: not every cancellation of it and the two days before is in the log copy`)];
   if (test.length < TEST_DAYS) throw new Stop(`only ${test.length} whole days nobody has looked at${looked ? ` (after ${looked})` : ''}, ${TEST_DAYS} needed`, `copy the newest days (tools/pack/pack-sync.sh) or wait ${TEST_DAYS - test.length} more days`);
   const faults = []; for (let i = before.length - 1; i >= 0 && faults.length < FAULT_DAYS; i--) if (!faults.some(d => weekday(d) === weekday(before[i]))) faults.unshift(before[i]);
   if (faults.length < 5 || !faults.some(d => weekday(d) === 0)) throw new Stop(`only ${faults.length} different days of the week before the test days, a Sunday among at least 5 needed`, 'more whole days are needed in the log copy');
@@ -123,7 +125,7 @@ async function launch(id, opt) {
 
   // 1. the logs as every tool reads them: the pack's, with this crossing's barrier decoded from the raw days
   for (const d of [full, cut]) fs.mkdirSync(path.join(d, 'sclass'), { recursive: true });
-  for (const x of ['td-all', 'vstp', 'schedule', 'darwin', 'manifest', 'td', 'KNOWN-FAULTS.json']) if (fs.existsSync(path.join(pack, x))) { link(path.join(pack, x), path.join(full, x)); if (x !== 'td-all') link(path.join(pack, x), path.join(cut, x)); }
+  for (const x of ['td-all', 'vstp', 'cancellations', 'schedule', 'darwin', 'manifest', 'td', 'KNOWN-FAULTS.json']) if (fs.existsSync(path.join(pack, x))) { link(path.join(pack, x), path.join(full, x)); if (x !== 'td-all') link(path.join(pack, x), path.join(cut, x)); }
   const raw = fs.readdirSync(path.join(pack, 'sclass')), rawDays = raw.map(f => (f.match(/^sclass-(\d{4}-\d\d-\d\d)\.jsonl/) || [])[1]).filter(Boolean).sort(), newest = rawDays[rawDays.length - 1];
   for (const f of raw.filter(f => f.startsWith(`cclass-`))) if (!fs.existsSync(path.join(full, 'sclass', f))) link(path.join(pack, 'sclass', f), path.join(full, 'sclass', f));
   await step('barrier', [bits, newest, code('tools/decode-barriers.js')], [], async () => {
@@ -231,10 +233,11 @@ async function launch(id, opt) {
 
 // what a day's replay reads, that is not there. A replay runs on without its short-notice timetables and only lists fewer trains
 // (28 Dec 2026: 3Z25 gone from Wallsend's page for an hour, found by comparing with a saved replay)
-function missingInputs(d, logs, tt, runs) {
+function missingInputs(d, logs, tt, runs, cancels = exists(CANCELS)) {
   const has = f => exists(f) || exists(f + '.gz'), p = dayShift(d, -1), out = [];
   for (const x of [d, p]) { if (!has(path.join(logs, 'td-all', `td-all-${x}.jsonl`))) out.push(`the berth log of ${x}`); if (!has(path.join(logs, 'vstp', `vstp-${x}.jsonl`))) out.push(`the short-notice timetables of ${x}`); if (!exists(path.join(tt, `cif-${x}.json.gz`))) out.push(`the timetable of ${x}`); }
   if (!has(path.join(logs, 'sclass', `barrier-${d}.jsonl`))) out.push(`the barrier of ${d}`); if (!exists(runs) || !fs.readdirSync(runs).some(f => f.startsWith('runs-') && f.slice(5, 15) < d)) out.push('run history before it');
+  if (cancels) for (const x of cancelsMissing(logs, d)) out.push(`the cancellations of ${x}`);
   return out;
 }
 // tools/closure-sharing.js's chosen values, whatever level they sit at

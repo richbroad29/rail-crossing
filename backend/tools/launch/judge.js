@@ -92,8 +92,10 @@ function figures({ dir, days, def, routes, logs, pageDir }) {
   const D = days.map(day => scoreDay({ dir, day, def, routes, logs, pageDir })), E = D.flatMap(o => o.entries.map(e => ({ day: o.day, ...e }))), n = days.length;
   const recs = days.map(d => readJ(path.join(dir, `${d}.json`))), sum = f => D.reduce((s, o) => s + f(o), 0), real = x => !/no real closure/.test(x);
   const side = kind => { const U = byClosure(E, kind); return { at: Object.fromEntries(K.map(k => [k, share(U, u => u.h[k])])), all: share(U, u => K.every(k => u.h[k])), n: U.length }; };
+  // trains still listed after they were cancelled (launch check 14, live-crossings ticket 16): its own rule, read from the replay's record
+  const off = SC.cancelledTrains ? SC.cancelledTrains({ dir }, days) : null;
   const merge = E.filter(e => e.kind === 'merge'), first = byClosure(E, 'down'), min = k => sum(o => o.faults[k]) / 60 / n, at = l => l.map(([d, x]) => `${d} ${x}`);
-  return { days, closures: sum(o => o.closures), down: side('down'), up: side('up'), sharing: Object.fromEntries(K.map(k => [k, share(merge.filter(e => e.k === k), e => e.hit)])),
+  return { ...(off && { cancelledListed: off.listed, cancelledUnheard: off.without, cancelledRan: off.ran, cancelled: off.trains.length }), days, closures: sum(o => o.closures), down: side('down'), up: side('up'), sharing: Object.fromEntries(K.map(k => [k, share(merge.filter(e => e.k === k), e => e.hit)])),
     // trains crossing while the page did not say BARRIERS CLOSED; "no real closure" = the barrier's own record has none for it either (the feed's gap, not the page's)
     missed: at(D.flatMap(o => o.missed.filter(real).map(x => [o.day, x]))), missedNoRecord: at(D.flatMap(o => o.missed.filter(x => !real(x)).map(x => [o.day, x]))),
     never: at(D.flatMap(o => o.never.map(x => [o.day, x]))), falseDown: at(D.flatMap(o => o.falseDown.map(x => [o.day, x]))),
@@ -105,8 +107,9 @@ function figures({ dir, days, def, routes, logs, pageDir }) {
 
 // ---- held to the marks ----
 const get = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o), val = x => (Array.isArray(x) ? x.length : x);
-function hold(fig, set, marks = readJ(path.join(__dirname, 'marks.json'))) {
-  return marks[set].map(m => { const v = val(get(fig, m.figure)), ok = v != null && (m.most === undefined || v <= m.most) && (m.least === undefined || v >= m.least), list = get(fig, m.figure);
+// a mark with "needs" is held only where the app has that file: the check arrives with what it checks
+function hold(fig, set, marks = readJ(path.join(__dirname, 'marks.json')), has = f => fs.existsSync(path.join(__dirname, '../..', f))) {
+  return marks[set].filter(m => !m.needs || has(m.needs)).map(m => { const v = val(get(fig, m.figure)), ok = v != null && (m.most === undefined || v <= m.most) && (m.least === undefined || v >= m.least), list = get(fig, m.figure);
     return { ...m, value: v, ok, eg: !ok && Array.isArray(list) ? list.slice(0, 5) : undefined }; });
 }
 const num = v => (v == null ? 'nothing to measure' : Number.isInteger(v) ? String(v) : v.toFixed(1));
