@@ -15,7 +15,7 @@ a lot of human input to nudge it along and has a lot of unnecessary testing"). T
 | 2 | **Desk facts**: `<id>.seed.json` for each, and its barrier's address | Claude, by hand | ~30 min each |
 | 3 | **`node tools/launch.js <id> <id> <id>`** | Code, unattended, resumable | "How long" below |
 | 4 | **The page's own things**, while 3 runs: position, map picture, figures, place names | Claude | ~15 min each |
-| 5 | **`node tools/launch.js release <id> <id> <id>`**: live crossings untouched, the real server, run history | Code | ~1 h a batch |
+| 5 | **`node tools/launch.js release <id> <id> <id>`**: live crossings untouched, the real server, run history | Code | ~35 min; +1 h 45 min if shared code changed |
 | 6 | **One report** for the batch | Claude; **Rich: "go"** | |
 | 7 | **Release**: server, then pages | Claude, one after the other | ~30 min |
 | 8 | **Watch** | Code | days 1, 7, 30 |
@@ -104,7 +104,7 @@ On `main`'s side, on a branch from `origin/main`. `node scripts/build-crossings.
 `node tools/launch.js release <id> [<id>...]`, from the commit that will be deployed, with the latest `origin/backend-v2` merged in:
 
 - **others**: if shared code changed, every live crossing's page is replayed on a weekday and a Sunday by the live version and this one, and must be **the same to the byte**.
-- **server**: this commit's real server, run for 30 minutes over a recorded busy morning with every crossing on.
+- **server**: this commit's real server, run for 30 minutes over a recorded half hour with every crossing on. It picks a half hour in which every crossing with a barrier signal has a real closure, so no page passes unchecked.
 - **history**: each crossing's run history up to the newest day, ready to copy.
 
 And by hand: `npm test` green, and **the server's room** (next).
