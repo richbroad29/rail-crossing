@@ -44,7 +44,13 @@ var liveData = 'n/a';
 // STREAM_QUIET_MS (no connection, a dropped one, a sleeping tab), or when Show More asks for more closures than the
 // stream carries (STREAM_LIMIT, backend push.js).
 var STREAM_LIMIT = 6, STREAM_QUIET_MS = 15000;
-var stream = null, streamState = null, lastStreamAt = 0;
+var stream = null, streamState = null, lastStreamAt = 0, streamRetry = null;
+// How long the last data is still described (27 Dec 2026): past this the page says "No live data". Without a limit the
+// closures it knew of ran out one by one and it said "Crossing clear". The homepage map's rule for its dots, and predict.js's
+// for a held close.
+var STALE_MS = 90000;
+// A request that never answers is given up; an answer that lands after a newer one is dropped (pollSeq asked, takenSeq shown).
+var POLL_TIMEOUT_MS = 8000, pollSeq = 0, takenSeq = 0;
 
 var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPadOS 13+ reports as a Mac
@@ -101,7 +107,7 @@ function addAsApp() {
 // was split to prevent.
 var fmtTime = PREDICT.fmtTime, fmtShort = PREDICT.fmtShort, fmtCountdown = PREDICT.fmtCountdown,
     fmtWhen = PREDICT.fmtWhen, fmtSoon = PREDICT.fmtSoon,
-    fmtDuration = PREDICT.fmtDuration, fmtDownFor = PREDICT.fmtDownFor;
+    fmtDuration = PREDICT.fmtDuration, fmtLength = PREDICT.fmtLength;
 // How long the crossing stays clear from `time`: the gap from it to the EARLIEST predicted
 // close still to come, excluding the period that ends at `time` itself. Walks the period list
 // rather than reading derive(), which surfaces only the FIRST upcoming closure — while the
@@ -150,7 +156,8 @@ var cardShiftEnd = 0;      // while now < this, an animation owns the DOM; don't
 var cardShiftId = 0;       // the slide a waiting animation frame belongs to; the snap-back moves it on
 
 // One card = one upcoming event: when it happens, over how long the state it starts lasts.
-function buildEventCard(kind, pr, closedForMs, openForMs) {
+// `t` (now): an event an hour or more away has its length in whole minutes (PREDICT.fmtLength).
+function buildEventCard(kind, pr, closedForMs, openForMs, t) {
   // The next close is a forecast train (design §6): no open time is known after it, and the close is a clock time
   // "around" it, or "Not yet seen".
   if (pr.fc && kind === 'open' && pr.status !== 'CLOSED') return { kind: 'open', at: null };
@@ -161,12 +168,12 @@ function buildEventCard(kind, pr, closedForMs, openForMs) {
     return { kind: 'open', at: pr.nextOpenTime, held: pr.openHeld, awaiting: pr.openAwaiting, unknown: pr.openUnknown,
              sub: pr.openHeld ? ''
                               : pr.openUntilFc ? 'Open until around ' + PREDICT.fmtShort(pr.openUntilFc.f.at)
-                              : (openForMs > 0 ? 'Open for ' + fmtDownFor(openForMs) : '') };
+                              : (openForMs > 0 ? 'Open for ' + fmtLength(openForMs, pr.nextOpenTime - t) : '') };
   }
   // The real barrier: the close estimate has passed and it is not down yet -> "Overdue".
   return { kind: 'close', at: pr.nextCloseTime, held: pr.closeHeld, behind: pr.closeBehind, awaiting: pr.closeAwaiting,
            sub: pr.closeHeld ? ''
-                             : (closedForMs > 0 ? 'Closed for ' + fmtDownFor(closedForMs) : '') };
+                             : (closedForMs > 0 ? 'Closed for ' + fmtLength(closedForMs, pr.nextCloseTime - t) : '') };
 }
 
 // A held value (a minimum) is its figure in grey with "or more" on the line under it, never a countdown: "More than 2m 2s"
@@ -224,8 +231,8 @@ function fillEventCard(slot, ev, t, heldT) {
 function renderEventCards(pr, t, closedForMs, openForMs) {
   var heldT = pr.heldRef;
   var kinds = pr.status === 'CLOSED' ? ['open', 'close'] : ['close', 'open'];
-  var evs = [buildEventCard(kinds[0], pr, closedForMs, openForMs),
-             buildEventCard(kinds[1], pr, closedForMs, openForMs)];
+  var evs = [buildEventCard(kinds[0], pr, closedForMs, openForMs, t),
+             buildEventCard(kinds[1], pr, closedForMs, openForMs, t)];
   var track = $('cardsTrack');
   // Mid-animation: leave the DOM alone. The shifted strip is showing slots 1 and 2, which
   // ARE the current pair, so arriving here late costs nothing but a second of countdown.
@@ -300,24 +307,32 @@ function getOpenAfter(direction, train) {
   return CFG.openAfter || 0.75;
 }
 
+// The trains, [] with no data to show, or null when what is on the page still stands.
 async function fetchNationalRail() {
-  lastError = '';
-  vpsClosures = [];
+  var seq = ++pollSeq;
+  var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  var timer = ctl ? setTimeout(function () { ctl.abort(); }, POLL_TIMEOUT_MS) : null;
   try {
     // Ask only for as many closures as we can currently display. The default response used
     // to carry the whole day — 22 periods, 18.4 KB measured, of which the page shows three
     // — and that payload was the reason the poll had to be slow. `?limit=` is what makes a
     // 10s refresh cheaper than the old 30s one; Show More raises it (see showMoreClosures).
     var url = API_BASE + '/crossing/' + crossingId + '?limit=' + Math.max(6, closuresVisible + 1);
-    var response = await fetch(url);
+    var response = await fetch(url, ctl ? { signal: ctl.signal } : undefined);
     if (!response.ok) throw new Error('HTTP ' + response.status);
     var data = await response.json();
+    if (seq < takenSeq) return null;
+    takenSeq = seq;
     return takeData(data);
   } catch(e) {
     console.error('VPS API error:', e);
+    if (seq < takenSeq || (liveData === 'ok' && Date.now() - lastPayloadAt <= STALE_MS)) return null;
     lastError = e.message;
     liveData = 'failed';
+    vpsClosures = [];
     return [];
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -346,9 +361,13 @@ function buildClosuresFromVps(closures) { return PREDICT.buildClosures(closures,
 var refreshSvgArrow = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 8a6 6 0 11-1.5-4"/><path d="M14 2v4h-4"/></svg>';
 var refreshSvgTick = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8.5l3.5 3.5 6.5-8"/></svg>';
 
+// The arrow turns and becomes a tick only for a refresh somebody asked for. The page fetches by itself every 10 s;
+// until 2026-12-27 each of those spun it too, the only thing moving on a page where nothing had changed.
+var refreshTickTimer = null;
 function setRefreshState(state) {
   var btn = $('refreshBtn');
   if (!btn) return;
+  if (refreshTickTimer) { clearTimeout(refreshTickTimer); refreshTickTimer = null; }
   if (state === 'loading') {
     btn.classList.remove('refresh-done');
     btn.innerHTML = refreshSvgArrow;
@@ -359,25 +378,32 @@ function setRefreshState(state) {
     btn.classList.remove('refreshing');
     btn.classList.add('refresh-done');
     btn.innerHTML = refreshSvgTick;
-    setTimeout(function() { setRefreshState('idle'); }, 1500);
+    refreshTickTimer = setTimeout(function() { setRefreshState('idle'); }, 1500);
   } else {
     btn.classList.remove('refreshing', 'refresh-done');
     btn.innerHTML = refreshSvgArrow;
   }
 }
 
-async function refreshData() {
+// byHand: the refresh button, whose icon answers (setRefreshState). Not the page's own 10 s poll.
+async function refreshData(byHand) {
+  if (!CFG) return;   // no settings file yet: initCrossing is retrying, and there is nothing to draw the answer with
   try {
-    setRefreshState('loading');
-    $('errorBox').classList.add('hidden');
+    if (byHand) setRefreshState('loading');
     var liveTrains = await fetchNationalRail();
-    useTrains(liveTrains);
-    setRefreshState('done');
+    if (liveTrains) {
+      $('errorBox').classList.add('hidden');   // only now, so a message still true does not blink at every poll
+      useTrains(liveTrains);
+    }
+    updateStatus();   // at once, as the stream does, not up to a second later: the barrier is what people came for
+    if (byHand) setRefreshState(!liveTrains || liveData === 'failed' ? 'idle' : 'done');   // the tick only for new data
   } catch(e) {
+    // A fault in drawing the page, not in reaching the data (fetchNationalRail catches its own). The reason is for
+    // the console; the visitor gets what to do.
     console.error('Refresh error:', e);
-    $('errorBox').textContent = 'Error: ' + e.message;
+    $('errorBox').textContent = 'Something went wrong showing the times. Reload the page to try again.';
     $('errorBox').classList.remove('hidden');
-    setRefreshState('idle');
+    if (byHand) setRefreshState('idle');
   }
 }
 
@@ -396,8 +422,9 @@ function useTrains(liveTrains) {
     var cutoff = new Date(new Date().getTime() - 3600000);
     trainHistory = trainHistory.filter(function(t) { return t.bestTime > cutoff; });
     lastRefreshTs = new Date();
-  } else if (outage) {
-    // The outage message is in the list (renderClosures); nothing to add at the foot of the page.
+  } else if (outage || liveData === 'failed') {
+    // The outage message is in the list (renderClosures), and a failed poll is said in the status box and the list (its
+    // technical reason, "Failed to fetch", is in the console); nothing to add at the foot of the page.
     trains = [];
     $('errorBox').classList.add('hidden');
   } else {
@@ -405,9 +432,7 @@ function useTrains(liveTrains) {
     // The old "Data: LIVE" card is gone — LIVE was the expected state ~always and
     // told the user nothing. Only the failure cases are worth surfacing, and the
     // error box already does that; "no data" now gets its own message there.
-    $('errorBox').textContent = lastError
-      ? 'Error: ' + lastError
-      : 'No live data — showing nothing rather than a stale guess.';
+    $('errorBox').textContent = 'No live data — showing nothing rather than a stale guess.';
     $('errorBox').classList.remove('hidden');
   }
   // Render the backend's pre-computed closures — they carry the authoritative,
@@ -433,13 +458,21 @@ function startStream() {
       var now = Date.now();
       if (!STREAM.apply(streamState, type, msg, now)) return;
       lastStreamAt = now;
+      takenSeq = pollSeq + 1;   // newer than any poll already asked for
       $('errorBox').classList.add('hidden');
       useTrains(takeData(STREAM.data(streamState)));
       // At once, not at the next second: a barrier coming down shows the moment the server hears of it.
       updateStatus();
     });
   });
-  // EventSource reconnects by itself (retry: 5 s, from the server); the poll covers the gap.
+  // EventSource reconnects by itself after a dropped line (retry: 5 s, from the server), but an error reply (502 while the
+  // server restarts) closes it for good. Then open a new one, 20-40 s on so every page is not back at once. The poll covers the gap.
+  stream.onerror = function () {
+    if (!stream || stream.readyState !== 2) return;
+    stopStream();
+    clearTimeout(streamRetry);
+    streamRetry = setTimeout(startStream, 20000 + Math.random() * 20000);
+  };
 }
 function stopStream() { if (stream) { stream.close(); stream = null; streamState = null; lastStreamAt = 0; } }
 
@@ -458,13 +491,25 @@ function shownForecasts() {
   return PREDICT.slideForecast(forecastRows, age);
 }
 
+// The page's placeholder rows (crossing-page template) with a message in the first. No live data is a pause, not an
+// ending: with the room kept, the page below stays put when the data goes and when it comes back (it jumped up by
+// 193px, 0.09 on Google's layout-shift scale where 0.1 fails).
+function waitingRows(text) {
+  function row(t) {
+    return '<div class="cr-row cr-skel"' + (t ? '' : ' aria-hidden="true"') + '><span class="cr-when">&nbsp;</span>' +
+      '<span class="cr-trains"><span class="cr-train">' + (t || '&nbsp;') + '</span></span><span class="cr-under">&nbsp;</span></div>';
+  }
+  return row(text) + row('') + row('') +
+    '<button class="show-more-btn" type="button" tabindex="-1" aria-hidden="true" disabled style="visibility:hidden">Show more closures</button>';
+}
+
 function renderClosures(periods) {
   // Before the first poll returns, leave the page's placeholder cards alone: rendering an empty
   // list then wrote "No upcoming closures" with no data behind it, and collapsed the list so the
   // page jumped when the closures arrived. After a failed poll, say there is no data (see liveData).
   if (liveData === 'loading') return;
   if (liveData === 'failed') {
-    $('closureList').innerHTML = '<div class="empty">No live data right now</div>';
+    $('closureList').innerHTML = waitingRows('No live data right now');
     $('showMoreBtn').classList.add('hidden');
     return;
   }
@@ -519,19 +564,18 @@ function showMoreClosures() {
 }
 
 // No data to describe (see liveData): say so in the status card, and put the rest back to the
-// page's own LOADING look — grey booms as drawn in the markup, no lights, no countdowns.
+// page's own LOADING look — the posts and the road with no booms (a boom, up or down, would be a
+// claim about the barrier), no lights, no countdowns.
 // The design's words for an outage (§5.11, agreed with Rich 19 Nov; backend berth-first feed-health.js OUTAGE_MESSAGE).
 var OUTAGE_TEXT = 'Network Rail data is currently unavailable, so we can\u2019t predict closures. We\u2019re working to get this fixed.';
+var boomsPlaced = false;   // the drawing shows a real barrier state (updateStatus)
 function showNoLiveData() {
-  var card = $('statusCard');
-  card.classList.remove('pulse');
+  boomsPlaced = false; $('barrierWrap').classList.remove('bw-moves');   // placed, not swung: the barrier has not moved
   setStatusTone('NONE');
   $('statusTitle').textContent = 'NO LIVE DATA';
   // The backend cannot predict (outage): the same look, its message in the list below (renderClosures).
   $('statusMsg').textContent = outage ? 'Network Rail data is unavailable' : 'Can\u2019t reach the train data. Retrying\u2026';
-  $('barrierArmL').style.transform = '';
-  $('barrierArmR').style.transform = '';
-  setBarrierTone(null);
+  setBarrierTone(null);   // no state class = no booms (crossing.css .barrier-arm)
   ['lightA', 'lightB'].forEach(function(id) { $(id).setAttribute('opacity', '0'); $(id).setAttribute('class', ''); });
   for (var i = 0; i < 2; i++) {
     $('c' + i + 'label').textContent = '';
@@ -550,6 +594,8 @@ function showNoLiveData() {
 
 function updateStatus() {
   if (liveData === 'loading') return;
+  // Too old to describe: the line is lost, or the phone slept. Say so, and ask again now rather than at the next poll.
+  if (liveData === 'ok' && Date.now() - lastPayloadAt > STALE_MS) { liveData = 'failed'; refreshData(); }
   if (liveData === 'failed' || outage) { showNoLiveData(); renderClosures(); return; }
   var now = new Date();
   var t = now.getTime();
@@ -577,9 +623,7 @@ function updateStatus() {
     else if (pr.openUnknown) { msg = 'No train expected — opening time unknown'; }
     else if (pr.openAwaiting) { msg = 'Opening any moment'; }
     else { msg = openMs <= 0 ? 'Opening soon' : 'Opening in ' + fmtCountdown(openMs); }
-    $('statusCard').classList.add('pulse');
   } else {
-    $('statusCard').classList.remove('pulse');
     if (upcoming) {
       var ms = nextCloseTime.getTime() - t;
       // The heading names the state once; this line says why or when, never the heading's words again (live-crossings
@@ -607,6 +651,10 @@ function updateStatus() {
   // frame when raised (see the note on the svg). Do not reintroduce a scale here: shrinking
   // the boom as it rises keeps it in frame but draws a stubby half-boom, which reads as a
   // broken barrier rather than a raised one.
+  // They swing (crossing.css .bw-moves) only from a state already on the page: the first drawing, on opening the page or
+  // after an outage, puts them where they are. Swinging there showed barriers rising that had been up all along.
+  if (boomsPlaced) $('barrierWrap').classList.add('bw-moves');
+  boomsPlaced = true;
   var deg = status === 'CLOSED' ? 0 : status === 'CLOSING_SOON' ? 55 : 80;
   $('barrierArmL').style.transform = 'rotate(-' + deg + 'deg)';
   $('barrierArmR').style.transform = 'rotate(' + deg + 'deg)';
@@ -959,12 +1007,17 @@ function showModal(type) {
   }
   $('modalTitle').textContent = title;
   $('modalBody').innerHTML = body;
+  modalFrom = document.activeElement;
   $('modalOverlay').classList.add('show');
+  $('modalBox').focus();
 }
+var modalFrom = null;   // where the keyboard was: closing the pop-up goes back there
 
 function closeModal(e) {
   if (e && e.stopPropagation) e.stopPropagation();
   $('modalOverlay').classList.remove('show');
+  if (modalFrom && modalFrom.focus) modalFrom.focus();
+  modalFrom = null;
 }
 
 async function initCrossing(id) {
@@ -981,7 +1034,12 @@ async function initCrossing(id) {
     PREDICT.setChain(CFG.chain);   // this crossing's berth chain (shared/predict.js setChain)
     PREDICT.setDirections(CFG.directions);   // ...and how each of its directions is drawn
   } catch(e) {
-    $('statusMsg').textContent = 'Failed to load config: ' + e.message;
+    // The settings file didn't arrive (a dropped connection, usually). The same words and look as losing the train data,
+    // and a new try every 10 s: this used to say "Failed to load config" under "Loading" and stop for good.
+    console.error('Settings error:', e);
+    liveData = 'failed';
+    updateStatus();
+    setTimeout(function () { initCrossing(id); }, 10000);
     return;
   }
 

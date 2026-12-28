@@ -76,17 +76,17 @@
           <rect x="2" y="45" width="8" height="50" rx="2" class="bw-post"/>
           <rect x="190" y="45" width="8" height="50" rx="2" class="bw-post"/>
           <!-- Every fill here comes from shared/theme.css through its class (.arm-bar, .stripe,
-               .bw-post ...): the LOADING look until updateStatus() puts a bw-* state class on
-               #barrierWrap. Never drop the classes: an SVG rect with no fill defaults to black,
-               which on a dark background is invisible, so the barrier appeared to be missing for
-               the first moment after load. -->
-          <g id="barrierArmL" style="transform-origin:6px 49px;transition:transform 1s ease">
+               .bw-post ...). Never drop the classes: an SVG rect with no fill defaults to black.
+               The booms (.barrier-arm) are hidden until updateStatus() puts a bw-* state class on
+               #barrierWrap: before there is data, or when it is lost, we do not know where the
+               barrier is, and a level boom reads as "barriers down". -->
+          <g id="barrierArmL" class="barrier-arm" style="transform-origin:6px 49px">
             <rect x="6" y="45" width="91" height="8" rx="3" class="arm-bar"/>
             <rect x="22" y="45" width="13" height="8" rx="1" class="stripe" opacity=".3"/>
             <rect x="48" y="45" width="13" height="8" rx="1" class="stripe" opacity=".3"/>
             <rect x="74" y="45" width="13" height="8" rx="1" class="stripe" opacity=".3"/>
           </g>
-          <g id="barrierArmR" style="transform-origin:194px 49px;transition:transform 1s ease">
+          <g id="barrierArmR" class="barrier-arm" style="transform-origin:194px 49px">
             <rect x="103" y="45" width="91" height="8" rx="3" class="arm-bar"/>
             <rect x="113" y="45" width="13" height="8" rx="1" class="stripe" opacity=".3"/>
             <rect x="139" y="45" width="13" height="8" rx="1" class="stripe" opacity=".3"/>
@@ -155,7 +155,7 @@
   <div class="section section-plain">
     <div class="section-hdr">
       <h2 class="sec-h2">Upcoming closures</h2>
-      <button class="refresh-btn" id="refreshBtn" type="button" aria-label="Refresh live times" data-track="refresh: {{id}} page" onclick="refreshData()"></button>
+      <button class="refresh-btn" id="refreshBtn" type="button" aria-label="Refresh live times" data-track="refresh: {{id}} page" onclick="refreshData(true)"></button>
     </div>
     <!-- Placeholder cards the size of real ones, so the list doesn't push the page down when the
          first closures arrive (that shift was 0.09 CLS on a phone; Google's limit is 0.1). The usual
@@ -232,8 +232,9 @@
   </div>
 </nav>
 
-<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
-  <div class="modal" onclick="event.stopPropagation()">
+<!-- Escape is caught here, not on the document, so it closes the pop-up and leaves the menu under it open. -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)" onkeydown="if(event.key==='Escape')closeModal(event)">
+  <div class="modal" id="modalBox" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1" onclick="event.stopPropagation()">
     <h3 id="modalTitle"></h3>
     <div id="modalBody"></div>
     <button class="modal-close" onclick="closeModal()">Got it</button>

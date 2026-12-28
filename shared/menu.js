@@ -12,6 +12,9 @@
   var metaN = document.querySelector('meta[name="crossing-number"]');
   var CURRENT = metaN ? Number(metaN.getAttribute('content')) : 0;
 
+  // iPhones show a pressed control's :active colour only on a page that listens for touches, so this does, and no more.
+  document.addEventListener('touchstart', function () {}, { passive: true });
+
   // This page is a recent crossing on this device from now on (stored by crossing number).
   F.recordVisit(CURRENT);
 

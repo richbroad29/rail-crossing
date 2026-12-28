@@ -144,6 +144,40 @@ console.log('\nDecision 2: a train is held');
   check('any other held close: stands still, its row says since when, as before', at({}, '2026-12-16T19:02:20Z', '2026-12-16T19:02:24Z'), ['3m 0s', 'or more', '18:56']);
 }
 
+console.log('\nAn hour or more away: hours and minutes, lengths to the nearest minute; nearer, nothing changes (Rich, 26 Dec 2026)');
+{
+  // Polegate 26 Dec 07:43:04 (Rich's screenshot: "824m 28s", "Open for 99m 50s", "In 824 min"): its first three closures as served at 07:46,
+  // to within 2 s, set so the countdown is the screenshot's.
+  const t = (headcode, direction, origin, destination, bestTime) => ({ ...tr(headcode, direction, origin, destination), bestTime });
+  const ps = [
+    { start: '2026-12-26T21:27:32Z', predictedStart: '2026-12-26T21:27:32Z', end: '2026-12-26T21:30:43Z', trains: [t('8Y93', 'down', 'Horsham', 'Horsham', '2026-12-26T21:30:00Z')] },
+    { start: '2026-12-26T23:10:32Z', predictedStart: '2026-12-26T23:10:32Z', end: '2026-12-26T23:12:23Z', trains: [t('8Y93', 'up', 'Horsham', 'Horsham', '2026-12-26T23:12:00Z')] },
+    { start: '2026-12-27T07:05:32Z', predictedStart: '2026-12-27T07:05:32Z', end: '2026-12-27T07:07:23Z', trains: [t('1F93', 'up', 'Eastbourne', 'Haywards Heath', '2026-12-27T07:07:00Z')] }];
+  const v = show('polegate', ps, '2026-12-26T07:43:04Z');
+  check('Polegate 07:43:04: line / boxes', [v.line, v.close, v.open],
+        ['Next closure in 13h 44m', 'Next Close | 13h 44m | Closed for 3 mins', 'Next Open | 13h 48m | Open for 1h 40m']);
+  check('...the rows', v.rows, ['21:27 | In 13h 44m | Closed for 3 mins', '23:10 | In 15h 27m | Closed for 2 mins', '07:05 | In 23h 22m | Closed for 2 mins']);
+  const n = show('polegate', ps, '2026-12-26T20:47:32Z');
+  check('40 minutes away: as before, to the second', [n.line, n.close, n.rows[0].split(' | ')[2]],
+        ['Next closure in 40m 0s', 'Next Close | 40m 0s | Closed for 3m 10s', 'Closed for 3m 10s']);
+  // An opening of 20 s: as before when near, "under a minute" (never "0 mins") an hour or more away.
+  const short = [
+    { start: '2026-12-16T08:57:14Z', predictedStart: '2026-12-16T08:57:14Z', end: '2026-12-16T09:00:02Z', trains: [tr('1H08', 'west', 'London Victoria', 'Littlehampton')] },
+    { start: '2026-12-16T09:00:22Z', predictedStart: '2026-12-16T09:00:22Z', end: '2026-12-16T09:02:03Z', trains: [tr('1N16', 'west', 'Brighton', 'Southampton Central')] }];
+  check('an opening of 20 s, near and far', [show('portslade', short, '2026-12-16T08:50:02Z').open, show('portslade', short, '2026-12-16T07:00:02Z').open],
+        ['Next Open | 10m 0s | Open for 20 secs', 'Next Open | 2h 0m | Open for under a minute']);
+  // All day, through both closures: nothing on the page is 60 minutes or more in minutes, no hours carry seconds, and the
+  // Next close box gives the same length as that closure's own row.
+  // ("In 60 min" is right: a rounded pill in the last 30 s before the hour, as it always read.)
+  let drawn = 0; const bad = [];
+  for (let ms = RealDate.parse('2026-12-26T07:43:04Z'); ms < RealDate.parse('2026-12-27T07:10:00Z'); ms += 17000) {
+    const p = show('polegate', ps, new RealDate(ms).toISOString()), all = [p.line, p.close, p.open, ...p.rows].join(' | '); drawn++;
+    const next = p.heading === 'BARRIERS DOWN' ? null : p.close.split(' | ')[2];
+    if (/\b(?!60 min)([6-9]\d|\d{3,})(m| min)/.test(all) || /\dh \d+m \d/.test(all) || (next && next !== p.row.split(' | ')[2])) bad.push(new RealDate(ms).toISOString() + ' ' + all);
+  }
+  check('the whole day, ' + drawn + ' moments: none in long minutes, box and row agree', bad.slice(0, 3), []);
+}
+
 // The words the pages describe must be the words they show: the About text on every generated page (the site's About
 // page and each crossing's) said the page shows "train held" after 20 Dec, when no page says it any more.
 {

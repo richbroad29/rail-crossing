@@ -124,6 +124,14 @@ behaviour); 0 = never queued. For a new crossing: run the backtest, read N off Â
 
 The **frontend has no build step** â€” edit files, push to `main`, GitHub Pages deploys within ~1 minute.
 
+### When the train data stops arriving (2026-12-27)
+
+`shared/crossing.js` describes the last data for `STALE_MS` (90 s), then says "No live data" and asks again at once. Before
+this, a page whose requests hung, or a phone waking up, ran its old closures out and said "Crossing clear". One lost poll
+changes nothing on the page. A request gets 8 s; an answer that lands after a newer one (poll or stream) is dropped. A
+stream refused with an error (502 while the server restarts) is opened again 20-40 s later: EventSource gives up on those
+for good. Checked by `node .claude/skills/crossing-audit/scripts/stale-data-test.js`.
+
 ### The design system: read it before any design, copy or frontend change (2026-11-25)
 
 The public site's whole look and voice is written up as a design system, **railcrossing.uk Seaside**:
@@ -145,6 +153,25 @@ Mac in `~/rc-data/design-system/`. `build-tokens.py` regenerates `tokens.json` f
 `build-components.py` regenerates the previews from markup captured by `~/rc-data/brand-harness/capture.mjs`. A
 session without that folder reads the artifact's files back with the Artifact tool, edits them, and republishes only
 the changed ones (the index last, per the type's own instructions).
+
+### The design skills (emilkowalski/skills, installed 2026-12-27)
+
+Seventeen interface skills by Emil Kowalski, in `.claude/skills/` (MIT; the exact version is in `skills-lock.json`). The
+ones that suit this site: `emil-design-eng` and `improve-animations` (movement), `fix-layout-shift`, `mobile-native`,
+`break-ui` (worst-case data), `prototype`. `animate-expo`, `write-swift`, `ask-sonner` and `pick-ui-library` are for other
+kinds of project. **Where a skill and the design system disagree, the design system wins**: the countdown slide keeps its
+own curve, for example. Update the skills with `npx skills update --project`, then read the diff.
+
+**The press (Rich, 2026-12-27):** buttons and list rows shrink 3% (`scale(.97)`) as well as changing colour. It is one rule
+in `shared/menu.css`: a `<button>` gets it by itself; a new link drawn as a button or a row has to be named there. Its
+`::after` keeps the full size pressable, because a click on the very edge of a shrunken button is otherwise lost. The
+Nearby cards change colour only: shrinking one makes their swipeable strip jump 4px sideways.
+
+Movement on the public pages (2026-12-27): only an answer to a tap, or the barrier itself, moves. Things that open also
+close (menu, pop-ups, the map's card), as CSS transitions on the `hidden` attribute (`transition-behavior:allow-discrete`,
+with the old look for browsers without it), so they can be interrupted. The curves are `--rc-ease-out` and
+`--rc-ease-drawer` in theme.css. The booms swing only from a state already drawn (`bw-moves`), and the refresh icon turns
+only for a tap, never for the page's own 10 s poll. Everything has a `prefers-reduced-motion` form that fades instead.
 
 ### The look lives in `shared/theme.css` (2026-11 rebrand, "Seaside")
 

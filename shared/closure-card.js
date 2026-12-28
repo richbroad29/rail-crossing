@@ -179,14 +179,16 @@
   // pill ("In 8 min"). The observer keeps cardHtml.
   //
   // Same values, same formatters and the same held / imminent rules as cardHtml — only arranged
-  // differently — so the two layouts cannot describe one closure two ways. In particular the
+  // differently — so the two layouts cannot describe one closure two ways. (One difference, Rich 26 Dec 2026: "Closed for" is
+  // by fmtLength here, as in the boxes: whole minutes for a closure an hour or more away; the observer's cards keep the seconds.) In particular the
   // current closure's "Open in" countdown is P.fmtEta on exactly the pair the Next Open card is
   // derived from (see the comment in cardHtml), and card-test.js checks the two agree.
   function rowHtml(p, now, heldT) {
     var t = now.getTime();
     if (typeof heldT !== 'number') heldT = t;
     var isCurrent = p.barrier ? P.barrierCurrent(p, t) : t >= p.start.getTime() && (p.holdingOpen || t <= p.end.getTime());
-    var duration = P.fmtDownFor(p.end - (p.predictedStart || p.start));
+    var startsAt = p.predictedStart || p.start;
+    var duration = P.fmtLength(p.end - startsAt, startsAt - now);
     var when, whenCls = '', under, pill = '', pillCls = '';
     if (isCurrent) {
       var openLeft = p.end.getTime() - (p.holdingOpen ? heldT : t);
