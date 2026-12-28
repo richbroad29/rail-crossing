@@ -145,6 +145,10 @@ changes nothing on the page. A request gets 8 s; an answer that lands after a ne
 stream refused with an error (502 while the server restarts) is opened again 20-40 s later: EventSource gives up on those
 for good. Checked by `node .claude/skills/crossing-audit/scripts/stale-data-test.js`.
 
+**An answer with no trains in it is a quiet spell, not a fault (2026-12-28).** The backend sends `unavailable` when it cannot
+predict, never an empty list, so the page adds nothing: the heading and the list already say it. Until then it put a red
+"No live data" box under "Barriers open". The red box (`#errorBox`) is now only for a fault in drawing the page.
+
 ### The design system: read it before any design, copy or frontend change (2026-11-25)
 
 The public site's whole look and voice is written up as a design system, **railcrossing.uk Seaside**:

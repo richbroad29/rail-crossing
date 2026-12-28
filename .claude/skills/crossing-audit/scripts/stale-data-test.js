@@ -5,6 +5,7 @@
 //
 // The rules: "Barriers open" is never said from data more than 90 s old; one lost poll changes nothing; a slow old answer
 // never replaces a newer one; a stream refused while the server restarts is opened again.
+// And (28 Dec 2026) a quiet spell is not a fault: live data with no trains in it never brings up the red box.
 
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..', '..', '..');
@@ -42,7 +43,12 @@ function page({ push, answer }) {
   for (const f of ['predict', 'stream', 'closure-card', 'crossing']) vm.runInContext(read(`shared/${f}.js`), ctx, { filename: f });
   const settle = async () => { for (let i = 0; i < 25; i++) await null; };
   return { asked, streams, title: () => (els.statusTitle || {}).textContent, list: () => (els.closureList || {}).innerHTML || '',
+    msg: () => (els.statusMsg || {}).textContent,
+    // The red box low on the page: what it says while it shows, else ''.
+    redBox: () => els.errorBox && !els.errorBox.classList.contains('hidden') ? els.errorBox.textContent : '',
     start: async () => { ctx.initCrossing('portslade'); await settle(); },
+    // The closures list cannot be drawn: a stand-in for any fault in drawing the page.
+    breakList: on => on ? Object.defineProperty(els.closureList, 'innerHTML', { configurable: true, get: () => '', set() { throw new Error('cannot draw'); } }) : Object.defineProperty(els.closureList, 'innerHTML', { configurable: true, writable: true, value: '' }),
     refresh: async () => { ctx.refreshData(true); await settle(); },
     // `asleep`: the clock moves on without the page running, as on a phone in a pocket.
     async run(secs, asleep) { const end = now + secs * 1000; if (asleep) now = end;
@@ -80,6 +86,19 @@ const data = (...cs) => ({ upcomingClosures: cs, closureCount: cs.length });
 
   console.log('The stream is refused while the server restarts');
   { const p = page({ push: true, answer: () => ({ body: () => data(later) }) }); await p.start(); p.streams[0].refuse(); await p.run(15); check('polling meanwhile', [p.streams.length, p.asked.length >= 2], [1, true]); await p.run(20); check('a new stream within 40 s', p.streams.length, 2); }
+
+  console.log('Live data with no trains in it: a quiet spell, not a fault');
+  { const RED = 'the red box', down = { ...closure(T0 - 30000, T0 + 60000), trains: [], barrier: 'down', openUnknown: true }, fc = [{ expectedClose: iso(T0 + 1200000), state: 'forecast', direction: 'east', origin: 'Hove', destination: 'Brighton' }];
+    const quiet = { v: 1, at: iso(T0), closures: [], count: 0, forecast: [], fcount: 0, unavailable: null }, out = { reason: 'feed', since: iso(T0), message: '' };
+    const said = p => [p.title(), p.msg(), /No upcoming closures/.test(p.list())];
+    { const p = page({ answer: () => ({ body: () => data() }) }); await p.start(); await p.run(25); check('nothing due', said(p), ['BARRIERS OPEN', 'No more closures expected today', true]); check(RED, p.redBox(), ''); }
+    { const p = page({ push: true, answer: () => ({ body: () => data() }) }); await p.start(); p.streams[0].send('snapshot', quiet); check('nothing due, from the stream', said(p), ['BARRIERS OPEN', 'No more closures expected today', true]); check(RED, p.redBox(), ''); }
+    { const p = page({ answer: () => ({ body: () => ({ ...data(), berthFirst: { forecast: fc, forecastCount: 1 } }) }) }); await p.start(); await p.run(3); check('only a train not yet seen', [p.title(), p.msg()], ['BARRIERS OPEN', 'Next closure around 10:20']); check(RED, p.redBox(), ''); }
+    { const p = page({ answer: () => ({ body: () => data(down) }) }); await p.start(); await p.run(3); check('barriers closed with no train to explain it', [p.title(), p.msg()], ['BARRIERS CLOSED', 'No train expected \u2014 opening time unknown']); check(RED, p.redBox(), ''); }
+    // The real faults still say so, once.
+    { const p = page({ answer: () => ({ body: () => ({ ...data(), unavailable: out }) }) }); await p.start(); await p.run(3); check('Network Rail\u2019s feed is down', [p.title(), p.msg(), /currently unavailable/.test(p.list()), p.redBox()], ['NO LIVE DATA', 'Network Rail data is unavailable', true, '']); }
+    { const p = page({ answer: () => ({ status: 502 }) }); await p.start(); await p.run(3); check('the server can\u2019t be reached', [p.title(), /No live data right now/.test(p.list()), p.redBox()], ['NO LIVE DATA', true, '']); }
+    { const p = page({ answer: () => ({ body: () => data() }) }); await p.start(); await p.run(1); p.breakList(true); await p.refresh(); await p.run(0); check('a fault in drawing the page: the red box still says so', /^Something went wrong/.test(p.redBox()), true); p.breakList(false); await p.run(12); check('and it goes at the next good answer', [p.title(), p.redBox()], ['BARRIERS OPEN', '']); } }
 
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

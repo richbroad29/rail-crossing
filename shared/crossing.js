@@ -424,18 +424,12 @@ function useTrains(liveTrains) {
     var cutoff = new Date(new Date().getTime() - 3600000);
     trainHistory = trainHistory.filter(function(t) { return t.bestTime > cutoff; });
     lastRefreshTs = new Date();
-  } else if (outage || liveData === 'failed') {
-    // The outage message is in the list (renderClosures), and a failed poll is said in the status box and the list (its
-    // technical reason, "Failed to fetch", is in the console); nothing to add at the foot of the page.
-    trains = [];
-    $('errorBox').classList.add('hidden');
   } else {
+    // No trains, and nothing to add here. A failed poll or an outage is said in the status box and the list; an answer
+    // with no trains in it is a quiet spell, or a barrier down with no train to explain it, and both of those say so too.
+    // The server never sends an empty answer for a fault: it sends `unavailable`. Until 28 Dec 2026 this put up a red
+    // "No live data" box, under a status box saying the barriers were open.
     trains = [];
-    // The old "Data: LIVE" card is gone — LIVE was the expected state ~always and
-    // told the user nothing. Only the failure cases are worth surfacing, and the
-    // error box already does that; "no data" now gets its own message there.
-    $('errorBox').textContent = 'No live data — showing nothing rather than a stale guess.';
-    $('errorBox').classList.remove('hidden');
   }
   // Render the backend's pre-computed closures — they carry the authoritative,
   // TD clear-step-anchored OPEN time (and hold-until-cleared). buildClosuresFromVps
