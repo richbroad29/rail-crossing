@@ -1,14 +1,14 @@
 'use strict';
 /**
  * The Mac has 8 GB, and every session shares it: at most 3 replays at once, whoever started them (a fourth makes all of them
- * wait on the disk), and none started with under 20% of the memory free. Reading a crossing's routes, data or timetables counts
- * towards the same 3, one of those at a time, with 25% free (28 Dec 2026: one let in beside 3 replays, and the Mac ran out of
- * memory: the system stopped the replays). A job waits for its place, and the gate stays shut until
+ * wait on the disk), and none started with under 30% of the memory free (20% let the
+ * Mac run out on 28 Dec 2026, with 28% showing). Reading a crossing's routes, data or timetables counts
+ * towards the same 3, one of those at a time. A job waits for its place, and the gate stays shut until
  * that job shows in the process list, so two waiting jobs never take the same place.
  *   const { place } = require('./slots'); const started = await place('replay'); spawn(...); await started();
  */
 const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process');
-const KINDS = { replay: { job: /^(\S*\/)?node\s.*\b(replay-day|pld-replay|bfab6h|again|seed-runs)\.js/, most: 3, free: 20 }, prepare: { job: /^(\S*\/)?node\s.*\b(learn-routes|logic-data|day-timetables|daytt)\.js/, most: 1, free: 25 } };
+const KINDS = { replay: { job: /^(\S*\/)?node\s.*\b(replay-day|pld-replay|bfab6h|again|seed-runs)\.js/, most: 3, free: 30 }, prepare: { job: /^(\S*\/)?node\s.*\b(learn-routes|logic-data|day-timetables|daytt)\.js/, most: 1, free: 30 } };
 const MOST = 3;
 const lockOf = kind => (process.env.REPLAY_LOCK || path.join(os.homedir(), 'rc-data', '.replay-place.lock')) + (kind === 'replay' ? '' : `-${kind}`);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
