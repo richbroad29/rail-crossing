@@ -1,8 +1,8 @@
 {
   "_comment": "The bars a new crossing is held to (tools/launch/judge.js), the same at every crossing (Rich, 28 Dec 2026: one launch command). Set from what Rich has accepted: Polegate, Pevensey, Wallsend and Newhaven Town on their 14 unseen days (3-20 Dec 2026), each bar a little looser than the worst of the four; and from builds known to be faulty, kept in ~/rc-data/eastbourne/old, which every 'stop' bar here was checked to catch. level stop = a fault: nothing goes on until its cause is found. level look = goes into the report for Rich to weigh. A bar moves only with Rich's word, and never to let one crossing through.",
   "faults": [
-    { "name": "Trains that crossed while the page did not say BARRIERS DOWN", "figure": "missed", "most": 2, "level": "stop", "caught": "Newhaven Town 23 Dec: 216 in 3 days, the barrier signal read the wrong way round" },
-    { "name": "Closures never shown as BARRIERS DOWN", "figure": "never", "most": 0, "level": "stop" },
+    { "name": "Trains that crossed while the page did not say BARRIERS CLOSED", "figure": "missed", "most": 2, "level": "stop", "caught": "Newhaven Town 23 Dec: 216 in 3 days, the barrier signal read the wrong way round" },
+    { "name": "Closures never shown as BARRIERS CLOSED", "figure": "never", "most": 0, "level": "stop" },
     { "name": "A closure shown opening before it closes, minutes a day", "figure": "reversedMin", "most": 0.5, "level": "stop", "caught": "Polegate's first version: 155" },
     { "name": "Trains listed as coming back after they had crossed, a day", "figure": "wrongWayADay", "most": 1.5, "level": "stop", "caught": "Newhaven Town: 35; Hampden Park 2.5" },
     { "name": "Trains shown closing within 90 seconds that never came, a day", "figure": "warnedADay", "most": 1.5, "level": "stop", "caught": "Hampden Park: 5" },
@@ -16,8 +16,8 @@
     { "name": "Barrier up right in all seven windows, % of closures", "figure": "up.all", "least": 55, "level": "stop", "caught": "Hampden Park: 43" }
   ],
   "test": [
-    { "name": "Closures never shown as BARRIERS DOWN", "figure": "never", "most": 0, "level": "stop" },
-    { "name": "Trains that crossed while the page did not say BARRIERS DOWN", "figure": "missed", "most": 0, "level": "look" },
+    { "name": "Closures never shown as BARRIERS CLOSED", "figure": "never", "most": 0, "level": "stop" },
+    { "name": "Trains that crossed while the page did not say BARRIERS CLOSED", "figure": "missed", "most": 0, "level": "look" },
     { "name": "Barrier down right in all seven windows, % of closures", "figure": "down.all", "least": 50, "level": "stop" },
     { "name": "Barrier up right in all seven windows, % of closures", "figure": "up.all", "least": 60, "level": "stop" },
     { "name": "Which trains share a closure, right as the first crosses, %", "figure": "sharing.0", "least": 90, "level": "stop" },

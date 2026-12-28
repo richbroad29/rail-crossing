@@ -94,7 +94,7 @@ function figures({ dir, days, def, routes, logs, pageDir }) {
   const side = kind => { const U = byClosure(E, kind); return { at: Object.fromEntries(K.map(k => [k, share(U, u => u.h[k])])), all: share(U, u => K.every(k => u.h[k])), n: U.length }; };
   const merge = E.filter(e => e.kind === 'merge'), first = byClosure(E, 'down'), min = k => sum(o => o.faults[k]) / 60 / n, at = l => l.map(([d, x]) => `${d} ${x}`);
   return { days, closures: sum(o => o.closures), down: side('down'), up: side('up'), sharing: Object.fromEntries(K.map(k => [k, share(merge.filter(e => e.k === k), e => e.hit)])),
-    // trains crossing while the page did not say BARRIERS DOWN; "no real closure" = the barrier's own record has none for it either (the feed's gap, not the page's)
+    // trains crossing while the page did not say BARRIERS CLOSED; "no real closure" = the barrier's own record has none for it either (the feed's gap, not the page's)
     missed: at(D.flatMap(o => o.missed.filter(real).map(x => [o.day, x]))), missedNoRecord: at(D.flatMap(o => o.missed.filter(x => !real(x)).map(x => [o.day, x]))),
     never: at(D.flatMap(o => o.never.map(x => [o.day, x]))), falseDown: at(D.flatMap(o => o.falseDown.map(x => [o.day, x]))),
     pageNotServerSecs: recs.reduce((s, o) => s + ((o.ship && o.ship.mismatch) || 0), 0),
