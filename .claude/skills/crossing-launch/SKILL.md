@@ -13,7 +13,8 @@ description: The process for adding a new level crossing to railcrossing.uk — 
 > are gone: a new crossing is predicted by the berth-first engine. **2026-12-22 (Rich): Stages 5 and 6 are set with the
 > `crossing-improve` skill**, not by Rich in the logic tool; he agrees one proposal. **2026-12-23 (Rich): gate 13**, the page lists the first trains of the
 > morning all night: Portslade and Yapton both said "no more closures" for hours with trains due from about 5 am, and no other gate could
-> see it. Add a dated line here whenever a stage changes, and say why.
+> see it. **2026-12-28 (Rich): gate 14**, trains cancelled on the day are off the page: they stayed listed at all three live crossings, and
+> no gate looked. Nothing to set at a new crossing. Add a dated line here whenever a stage changes, and say why.
 
 **The goal (Rich, 4 Dec 2026, updated 22 Dec):** launching a crossing needs from Rich only his "agreed" to one proposal
 (its groups, triggers, leads, lags and which trains share a closure) and the go words. Everything else is a command, or a
@@ -268,6 +269,14 @@ whenever a group, trigger or lag changes. Where that file says stop, stop and ta
 | 11 | Coverage | 25-minute aim met on every route, or explained | `learn-routes.js` (Stage 3) |
 | 12 | Closing soon lead | The full 90 s warning share, shown beside Yapton's | `replay-check.js` (shown, no bar) |
 | 13 | Overnight list | Something listed at every look, every 10 min from midnight to 06:00 UTC: 0 blank, on a weekday, a Saturday and a Sunday | `overnight-check.js` (step 4) |
+| 14 | Cancelled trains off the page | On every test day, no train still listed more than 5 s after it is cancelled, unless the signalling has it; a day replayed without its cancellations is a FAIL | `replay-check.js` |
+
+Gate 14 has no setting: every berth-first crossing gets the rule from the shared code (`src/cancellations.js`). The report names any
+cancelled train that ran all the same; that its closure was caught is gates 5 and 8. **A FAIL that says "no cancellations in the logs"** is
+about the inputs, not the crossing: a day needs its own file and the two before it in `<logs>/cancellations/`. `pack-sync.sh` fetches those the
+server has written since ticket 16 went live. For earlier days they are made from the server's TRUST log with
+`tools/replay/cancellations-cut.js` (19 Nov-27 Dec 2026 are made: `~/rc-data/canx/logs/cancellations/`; 10 Dec has no log, so 10, 11 and 12 Dec can't pass: use other days). Any other FAIL comes to Rich with the
+train, the time it was cancelled and how long it stayed.
 
 Gates 2 and 3 replaced two spread bars copied from Portslade (close sd < 45 s, open sd < 20 s), which Yapton passed
 trimmed and failed raw (Rich, 11 Dec). The reference is an MCB-CCTV crossing: an automatic crossing should close
