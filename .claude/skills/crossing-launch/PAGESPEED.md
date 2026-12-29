@@ -35,9 +35,10 @@ fix below; these are the ways a launch or a page change can still break one.
    was 50 for that one button. An icon-only control gets `aria-label="<what it does>"`.
 3. **One "main content" marker per page.** The `<main>` sits inside `.wrap`, round the content and before the
    footer links, in every template. A new template needs one.
-4. **The local map picture is the largest thing on a phone's first screen** (Google's largest-paint element). It
-   must exist before launch (`scripts/render-local-maps.mjs --missing`), never lazy; the build marks it
-   `fetchpriority="high"` (largest paint 0.3-0.5 s sooner at phone speed; first text ~0.07 s later, which Google
+4. **The local map picture.** It must exist before launch (`scripts/render-local-maps.mjs --missing`). On a LIVE page it
+   sits in the closed About fold (29 Dec 2026), so it is `loading="lazy"`: fetched when the fold is opened, and the
+   largest thing on the first screen is text. On a coming-soon page it is the largest thing on a phone's first screen
+   (Google's largest-paint element): never lazy, and the build marks it `fetchpriority="high"` (largest paint 0.3-0.5 s sooner at phone speed; first text ~0.07 s later, which Google
    doesn't score).
 5. **Fonts: the page is drawn in the phone's own font, then redrawn when Schibsted Grotesk arrives.** Apple's
    font is nearly its width (the About page moved 0.0008), but Android's Roboto and Windows/Linux Arial-type

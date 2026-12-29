@@ -1,4 +1,4 @@
-// The closure card's header, checked against the event cards it is supposed to agree with.
+// The closure card's header, checked against the countdown above it that it is supposed to agree with.
 //
 //   node .claude/skills/crossing-audit/scripts/card-test.js
 //
@@ -7,7 +7,7 @@
 // that only breaks over time or in a state nobody screenshots.
 //
 // WHAT IT PROTECTS. The active closure's pill ("Closed 1m 16s") is the same countdown as the
-// Next Open card above it. They are not merely similar: derive() sets that card from
+// Next Open card above it in the observer, and as "Opening in" in the public page's status box. They are not merely similar: derive() sets that card from
 // `current.end` and `current.holdingOpen`, and cardHtml is handed the same period, so the two
 // are the same number by construction. Nothing enforces that but this file. If someone later
 // gives the pill its own arithmetic — a rounding, a floor, a different formatter — the app
@@ -58,7 +58,7 @@ function periods(endOffsetSecs, holdingOpen, extra) {
 }
 
 const pillOf = html => { const m = /closure-pill-active">Closed ([^<]*)</.exec(html); return m && m[1]; };
-// Exactly what fillEventCard() in shared/crossing.js prints, from the same derive() output.
+// Exactly what the observer's Next Open card prints, from the same derive() output.
 const boxOf = (pr, t) => P.fmtEta(pr.nextOpenTime.getTime() - t, pr.openHeld);
 
 console.log('\nActive-closure pill mirrors the Next Open card\n');

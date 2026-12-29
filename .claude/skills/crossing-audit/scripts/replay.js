@@ -9,7 +9,9 @@ if (!OUT) { console.error('usage: node replay.js <OUTDIR> [repo-root]'); process
 
 const els = {};
 const mkEl = id => ({
-  id, textContent: '', innerHTML: '', disabled: false, className: '',
+  // As in a browser, an element's text is its markup's: crossing.js writes the status box's lines as markup.
+  id, innerHTML: '', get textContent() { return this.innerHTML.replace(/<[^>]+>/g, '').replace(/&#39;/g, "'").replace(/&gt;/g, '>').replace(/&amp;/g, '&'); },
+  set textContent(v) { this.innerHTML = String(v).replace(/&/g, '&amp;').replace(/>/g, '&gt;'); }, disabled: false, className: '',
   style: new Proxy({}, { set: (o, k, v) => (o[k] = v, true), get: (o, k) => o[k] || '' }),
   classList: { _s: new Set(), add(...c) { c.forEach(x => this._s.add(x)); },
                remove(...c) { c.forEach(x => this._s.delete(x)); },
@@ -48,6 +50,9 @@ const setNow = ms => { global.Date = class extends RealDate {
   constructor(...a) { a.length ? super(...a) : super(ms); }
   static now() { return ms; } }; };
 
+// The figure on a status line that starts with these words: "Closing in 5m 14s" -> "5m 14s".
+const figure = (id, words) => { const s = els[id].textContent; return s.startsWith(words + ' ') ? s.slice(words.length + 1).replace(/ or more$/, '') : ''; };
+
 const out = [];
 for (const line of fs.readFileSync(path.join(OUT, 'main.jsonl'), 'utf8').trim().split('\n')) {
   let rec; try { rec = JSON.parse(line); } catch { continue; }
@@ -68,11 +73,11 @@ for (const line of fs.readFileSync(path.join(OUT, 'main.jsonl'), 'utf8').trim().
     time: new RealDate(ms).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour12: false }),
     backendState: rec.main.state,
     uiTitle: els.statusTitle.textContent, uiMsg: els.statusMsg.textContent,
-    // The two cards are a positional timeline now: slot 0 is whatever happens next, so its
-    // label flips between "Next Open" and "Next Close" with the barrier state. Sub-lines are
-    // durations ("Lasts 2m 30s"), not the clock times they used to be.
-    slot0: els.c0label.textContent + ' ' + els.c0value.textContent + ' / ' + els.c0sub.textContent,
-    slot1: els.c1label.textContent + ' ' + els.c1value.textContent + ' / ' + els.c1sub.textContent,
+    // The status box's third line, and the figures of its lines (since 29 Dec 2026 the page's one countdown): detect.py and
+    // regress.py read these three. '' when the line has no such figure.
+    uiSub: els.statusSub.textContent,
+    nextOpen: figure('statusMsg', 'Opening in') || figure('statusSub', 'Open again in'), nextClose: figure('statusMsg', 'Closing in'),
+    downFor: figure('statusSub', 'Closed for'),
     card1: card.slice(0, 200),
     currentClosureNull: rec.main.currentClosure === null,
     firstStart: c0 && c0.start, firstPredStart: c0 && c0.predictedStart, firstEnd: c0 && c0.end,
@@ -82,9 +87,9 @@ fs.writeFileSync(path.join(OUT, 'replay.json'), JSON.stringify(out, null, 1));
 console.log('samples:', out.length);
 let prev = null;
 for (const r of out) {
-  const key = [r.backendState, r.uiTitle, r.slot0, r.firstStart, r.firstEnd].join('|');
+  const key = [r.backendState, r.uiTitle, r.uiMsg, r.firstStart, r.firstEnd].join('|');
   if (key !== prev) console.log([r.time, String(r.backendState).padEnd(12),
-    r.uiTitle.padEnd(15), r.slot0.padEnd(34), r.slot1.padEnd(34),
+    r.uiTitle.padEnd(15), r.uiMsg.padEnd(34), r.uiSub.padEnd(28),
     '| ' + r.card1.slice(0, 70)].join(' '));
   prev = key;
 }

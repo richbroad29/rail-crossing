@@ -143,6 +143,50 @@ const ev = async (c, expression) => (await c.send('Runtime.evaluate', { expressi
 
 // ---- the checks ----
 const theme = readFileSync(join(ROOT, 'shared/theme.css'), 'utf8');
+const isLive = (html) => /id="statusCard"/.test(html);
+// Where a live crossing's figures come from (by crossing number, which the page's map picture links to).
+const figureSource = (html) => (JSON.parse(readFileSync(join(ROOT, 'scripts/data/crossing-figures.json'), 'utf8')).crossings[(html.match(/class="about-map"[^>]*\?crossing=(\d+)/) || [])[1]] || {}).source;
+
+// The status box, with every message it can show, at every phone width: one height, nothing cut off or spilling out, and
+// the page never wider than the phone. The page's own functions write the messages (crossing.js).
+const BOX_LINES = [
+  ['OPEN', ['Closing in', '23h 59m'], ['Closed for', '10m 40s']], ['OPEN', ['Closing in', '59m 59s'], ['Closed for', 'under a minute']],
+  ['OPEN', ['Closing around', '10:26']], ['OPEN', ['Next train not yet seen']], ['OPEN', ['No more closures expected today']],
+  ['OPEN', ['Closing in', '12m 30s', 'or more'], ['Train slower than expected'], 1], ['CLOSING_SOON', ['Closing in', '1m 29s'], ['Closed for', '10m 40s']],
+  ['CLOSING_SOON', ['Closing in', '1m 29s', 'or more'], ['Waiting for the train ahead'], 1], ['CLOSING_SOON', ['Train slower than expected']],
+  ['CLOSING_SOON', ['Expected at', '18:53'], ['Open again in', '10m 24s']], ['CLOSED', ['Opening in', '10m 36s'], ['Open for', '13h 44m']],
+  ['CLOSED', ['Opening in', '10m 36s'], ['Open until around', '10:26']], ['CLOSED', ['Opening once the train is clear']], ['CLOSED', ['Opening any moment']],
+  ['CLOSED', ['No train expected \u2014 opening time unknown'], null, 1], [null, ['Network Rail data is unavailable']], [null, ['Can\u2019t reach the train data. Retrying\u2026']]];
+async function statusBoxCheck(path) {
+  const c = await chrome();
+  try {
+    await c.send('Network.enable');
+    await c.send('Network.setBlockedURLs', { urls: ['*gc.zgo.at*', '*api.railcrossing.uk*', '*script.google.com*'] });
+    await c.send('Page.enable'); await c.send('Runtime.enable');
+    await c.send('Emulation.setDeviceMetricsOverride', { ...PHONE, width: 390 });
+    await c.send('Page.navigate', { url: BASE + path }); await sleep(3500);
+    await ev(c, 'document.fonts.ready.then(() => 1)');
+    // Stop the page's own redraws, so only this check writes in the box.
+    await ev(c, `(() => { const top = setTimeout(() => {}, 0); for (let i = 0; i <= top + 1000; i++) { clearTimeout(i); clearInterval(i); } updateStatus = () => {}; showNoLiveData = () => {}; return 1; })()`);
+    const bad = [], heights = [];
+    for (const width of [320, 340, 360, 375, 390, 412, 430]) {
+      await c.send('Emulation.setDeviceMetricsOverride', { ...PHONE, width }); await sleep(250);
+      const r = JSON.parse(await ev(c, `JSON.stringify((() => { const q = (s) => document.querySelector(s), card = q('#statusCard'), out = [];
+        for (const [st, when, then, long] of ${JSON.stringify(BOX_LINES)}) {
+          setSign(st); setStatusTone(st || 'NONE'); card.classList.remove('st-long'); if (long) card.classList.add('st-long');
+          q('#statusTitle').textContent = st ? PREDICT.stateLabel(st) : 'NO LIVE DATA'; setLine('statusMsg', when); setLine('statusSub', then);
+          const box = card.getBoundingClientRect(), sign = q('#barrierWrap').getBoundingClientRect(), t = q('#statusTitle');
+          const spill = ['#statusTitle', '#statusMsg', '#statusSub'].filter(s => { const e = q(s), b = e.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || b.bottom > box.bottom - 8 || (s !== '#statusTitle' && b.right > sign.left + 1); });
+          out.push([Math.round(box.height * 10) / 10, spill, when.concat(then || []).join(' '), document.documentElement.scrollWidth]);
+        } return out; })())`));
+      const h = [...new Set(r.map((x) => x[0]))];
+      heights.push(width + ': ' + h.join('/'));
+      if (h.length > 1) bad.push(`${width}px: heights ${h.join(', ')} (taller: "${r.filter((x) => x[0] === Math.max(...h)).map((x) => x[2]).join('", "')}")`);
+      for (const x of r) { if (x[1].length) bad.push(`${width}px: ${x[1].join(' ')} does not fit with "${x[2]}"`); if (x[3] > width) bad.push(`${width}px: the page is ${x[3]} wide`); }
+    }
+    report(path, `status box: one height for all ${BOX_LINES.length} messages, nothing cut`, !bad.length, bad.length ? [...new Set(bad)].slice(0, 5).join(' | ') : 'px at each width ' + heights.join(', '));
+  } finally { await c.quit(); }
+}
 
 function staticChecks(path) {
   const html = readFileSync(join(ROOT, path === '/' ? 'index.html' : path.slice(1) + 'index.html'), 'utf8');
@@ -168,8 +212,26 @@ function staticChecks(path) {
   report(path, 'no font asked for early (it holds the first paint)', !pre.length, pre.join(' '));
   if (IDS.some((id) => path === `/${id}/`)) {   // crossing pages only
     const img = (html.match(/<img src="local-map\.webp"[^>]*>/) || [])[0];
-    report(path, 'local map picture: present, early, not lazy', !!img && /fetchpriority="high"/.test(img) && !/loading="lazy"/.test(img),
-      img ? 'fetchpriority=' + ((img.match(/fetchpriority="(\w+)"/) || [])[1] || 'none') : 'missing: node scripts/render-local-maps.mjs --missing, then rebuild');
+    // On a live page the picture is in the closed About fold, so it is fetched when that opens; on a coming-soon page it
+    // is on the first screen, so it is fetched first.
+    const live = isLive(html);
+    report(path, live ? 'local map picture: present, fetched when its fold opens' : 'local map picture: present, early, not lazy',
+      !!img && /loading="lazy"/.test(img) === live && /fetchpriority="high"/.test(img) !== live,
+      img ? (img.match(/(?:fetchpriority|loading)="\w+"/g) || ['neither']).join(' ') : 'missing: node scripts/render-local-maps.mjs --missing, then rebuild');
+    if (live) {
+      // The page every live crossing has (Rich, 29 Dec 2026).
+      const has = { 'status box': /id="statusTitle"[\s\S]*id="statusMsg"[\s\S]*id="statusSub"/, 'sign': /id="signShape"/, 'closures list': /id="closureList"/,
+        'About fold with its map': /<details class="fold"><summary><h2>About [^<]+<\/h2><\/summary>\s*<div class="fold-in"><a class="about-map"/,
+        'Nearby fold': /<details class="fold"><summary><h2>Nearby (?:stations and )?crossings<\/h2>/, 'How it works fold': /<details class="fold"><summary><h2>How it works<\/h2>/ };
+      const wrong = Object.keys(has).filter((k) => !has[k].test(html));
+      const folds = (html.match(/<details class="fold"/g) || []).length, buttons = (html.match(/class="setup-btn/g) || []).length;
+      if (folds !== 3) wrong.push(folds + ' folds, not 3');
+      if (buttons !== 2) wrong.push(buttons + ' buttons under them, not 2');
+      report(path, 'the live crossing page: box, sign, list, 3 folds, 2 buttons', !wrong.length, wrong.length ? 'missing or wrong: ' + wrong.join(', ') + ' (rebuild from the current template)' : '');
+      // Figures from Network Rail's records carry their licence's words, or may not be used.
+      const nr = /How much does [^<]+ go down\?/.test(html), credit = (html.match(/class="footer footer-credit">([^<]*)/) || [])[1];
+      report(path, 'its figures, and where they are from', !nr || !!credit || figureSource(html) === 'app', nr ? credit || (figureSource(html) === 'app' ? 'our own record: no credit needed' : 'no credit in the footer') : 'no figures yet');
+    }
     const set = img ? [...(img.match(/srcset="([^"]*)"/) || ['', ''])[1].matchAll(/([\w.-]+\.webp) (\d+)w/g)].map((m) => [m[1], +m[2]]) : [];
     const absent = set.filter(([f]) => !existsSync(join(ROOT, path.slice(1), f))).map(([f]) => f);
     report(path, 'local map picture offered at 420, 610 and 720 wide', set.map(([, w]) => w).join() === '420,610,720' && !absent.length && /sizes="/.test(img || ''),
@@ -293,6 +355,7 @@ async function pageChecks(path) {
     await c.send('Page.reload', { ignoreCache: true }); await sleep(4000);
     imageReport(path, 'computer', JSON.parse(await ev(c, imageWaste)));
   } finally { await c.quit(); }
+  if (IDS.some((id) => path === `/${id}/`) && isLive(readFileSync(join(ROOT, path.slice(1), 'index.html'), 'utf8'))) await statusBoxCheck(path);
   await googleTest(path);
   // 2. The font arriving late on Android and Windows/Linux: draw the first screen with the site font, then with
   //    what those phones show until it arrives; nothing may move. Apple devices use their own font (barely moves).

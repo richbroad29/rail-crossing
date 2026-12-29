@@ -338,6 +338,8 @@ the gates before it are the replay check (Stage 8), the capacity check (step 2) 
    content" marker, names on every button and link, alt text, title/description/canonical, nothing from another
    site in the head, styles in the page and scripts deferred, the local map picture in its three widths and no
    bigger than its place (PageSpeed's own sum), and the text not moving when the font arrives on Android or Windows;
+   **the page every live crossing has (Rich, 29 Dec 2026): the big status box with the folding sign, one countdown, the
+   closures list, three folds, two buttons, at one height for every message on every phone width;**
    then Google's own test (Lighthouse 13.8, installed once in `~/rc-data/lab/lh`: the install line is at the top of
    page-check.mjs) as a phone and a computer. A FAIL names its fix; the lessons behind each check are in
    `PAGESPEED.md`. After the push, PageSpeed itself (Stage 10, "Then what PageSpeed sees").
@@ -356,23 +358,24 @@ the gates before it are the replay check (Stage 8), the capacity check (step 2) 
      The feedback Sheet's address and the confidence windows need nothing: `tools/write-definition.js` writes the
      shared ones from `config/page-defaults.json` (one Sheet for every crossing, each report marked with its crossing;
      the page's own default windows) unless the seed sets its own. Main's build refuses a crossing without them.
-  3. **Its figures** (13-14 Dec 2026). The page's About block is its questions (where, nearest station, how long it
-     stays down, closures a day, time closed a day, busiest time and hour, type, why so long, when it next closes),
-     written by the build from the crossing's own facts: the figure questions and the source-and-dates line under
-     them appear only when the crossing has figures, and never another crossing's (Rich: no borrowed comparisons).
+  3. **Its figures** (13-14 Dec 2026). The page's "About" fold says where the crossing is and its type, how
+     much it goes down (closures a day, time closed a day, how long each lasts, busiest time and hour), and why, or
+     how its barriers work, written by the build from the crossing's own facts (`aboutLive()`): the "How much does …
+     go down?" part and the footer's credit appear only when the crossing has figures, and never another crossing's
+     (Rich: no borrowed comparisons). The credit is written only for a source whose licence asks for it.
      Measure with `backend/scripts/crossing-figures.js --from <date> --to <date>` (whole UK days) from the best
      record of its closures:
      - a **real barrier record** if there is one: a Network Rail EIR barrier log, `--barrier-csv <file>` (check its
        letter says Open Government Licence: the page carries that credit);
      - else **the app's own record** once the crossing has been live for 4 weeks (Stage 11, day 30), on the server,
        `--crossing <id>` (days the record is broken, e.g. a feed outage in `~/rc-data/pack/KNOWN-FAULTS.json`, go in
-       `--no-data <d,d>`). With no record yet it launches without figures: the build leaves those questions out (no
+       `--no-data <d,d>`). With no record yet it launches without figures: the build leaves that part out (no
        hidden trial to measure first, Rich 14 Dec 2026).
      A kind of record the script can't read yet (S-Class barrier signals, as at Yapton) needs a reader in the
      script and its words in `FIGURE_SOURCES` (`scripts/build-crossings.js`) first: the build stops on a source it
      can't name. Check the days it prints as "line closed" were engineering closures, not a broken record. Paste
      the printed block into `scripts/data/crossing-figures.json` on `main` under its crossing number (not the
-     definition), and read the questions on the built page.
+     definition), and read the About fold on the built page.
      A coming-soon crossing that gets a barrier record (an EIR reply) can have its figures added the same way
      before it launches.
   4. Its local map picture: `node scripts/render-local-maps.mjs <id>` on the Mac (look at `<id>/local-map.webp`). It
@@ -392,7 +395,7 @@ the gates before it are the replay check (Stage 8), the capacity check (step 2) 
 - **Do** (Stage 9's steps 1-4, in that order): set `listed: true` in the seed, rewrite the definition, the release check,
   "push and deploy" the server, rebuild on `main`, `--check`, commit, "push". Verify the **running** page with `.claude/skills/crossing-audit/scripts/stale-check.js`.
 - **Then what crawlers see:** `curl -s -A OAI-SearchBot https://railcrossing.uk/<id>/` shows the title, the `<h1>`, the
-  description and the About block's questions without running code; `node scripts/indexnow.mjs /<id>/ /`.
+  description and the words of its three folds without running code; `node scripts/indexnow.mjs /<id>/ /`.
 - **Then what PageSpeed sees** (after the push; `PAGESPEED.md` check 2): Rich runs pagespeed.web.dev on
   `https://railcrossing.uk/<id>/`, phone and computer, and sends the links. Accessibility, Best practices, SEO and
   Agentic browsing all 100; layout shift under 0.1. Insights: the only ones expected to stay marked down are "use

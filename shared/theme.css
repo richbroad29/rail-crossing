@@ -151,30 +151,26 @@
   --rc-soon-stripe:rgba(29,39,51,.035);   /* slate-900 at 3.5%: the faint hatching on a coming-soon row */
 
   /* barrier status box: soft tints, dark text (no glow on a light page) */
-  --rc-closed:var(--red-100);      --rc-on-closed:var(--red-800);      --rc-closed-glow:none;
-  --rc-closing:var(--amber-100);   --rc-on-closing:var(--amber-900);   --rc-closing-glow:none;
-  --rc-open:var(--green-100);      --rc-on-open:var(--green-900);      --rc-open-glow:none;
+  --rc-closed:var(--red-100);      --rc-on-closed:var(--red-800);
+  --rc-closing:var(--amber-100);   --rc-on-closing:var(--amber-900);
+  --rc-open:var(--green-100);      --rc-on-open:var(--green-900);
   --rc-unknown:var(--sand-200);    --rc-on-unknown:var(--slate-700);   /* NO LIVE DATA */
 
-  /* countdown values on the Next open / Next close figures */
-  --rc-open-text:var(--green-700);
+  /* a closure row's time */
   --rc-close-text:var(--amber-700);
   --rc-held-text:var(--slate-500);      /* a held train: the number is a lower bound */
-  --rc-idle-text:var(--sand-600);       /* "--" before there is data */
 
   /* soft state fills: the current closure, the error box, the feedback buttons */
   --rc-closed-soft:var(--red-100);      --rc-on-closed-soft:var(--red-800);
   --rc-open-soft:var(--green-100);      --rc-on-open-soft:var(--green-900);
   --rc-ok-line:var(--green-700);        /* Refresh button once a refresh has landed */
 
-  /* the barrier drawing (the booms stay the real colours: red and white, amber, green) */
-  --rc-post:var(--sand-600);
-  --rc-road:var(--sand-600);            /* the dashed road line: the post colour, so the drawing is one grey */
-  --rc-lamp:var(--red-600);             /* the flashing lights */
-  --rc-arm-idle:var(--sand-400);        --rc-stripe-idle:var(--sand-100);    /* before there is data */
-  --rc-arm-closed:var(--red-600);       --rc-stripe-closed:var(--white);
-  --rc-arm-closing:var(--amber-500);    --rc-stripe-closing:var(--slate-900);
-  --rc-arm-open:var(--green-600);       --rc-stripe-open:var(--green-700);
+  /* the sign in the status box: a road sign in the barrier's colour */
+  --rc-arm-idle:var(--sand-400);        /* before there is data: a plain disc */
+  --rc-arm-closed:var(--red-600);
+  --rc-arm-closing:var(--amber-500);
+  --rc-arm-open:var(--green-600);
+  --rc-sign-ink:var(--white);           /* the bar, the arrow and the "!" */
 
   /* overlays and shadows (warm and light) */
   --rc-scrim:rgba(29,39,51,.45);          /* slate-900 at 45%: behind the crossing page's pop-up */
@@ -220,8 +216,8 @@
   --rc-app-splash:var(--sand-50);
 
   /* movement (2026-12-27): the two curves for things that open and close. Both start fast, so the page answers
-     the tap at once, and settle gently. Colour changes keep plain `ease`; the countdown slide and the booms
-     have their own (crossing.css). */
+     the tap at once, and settle gently. Colour changes keep plain `ease`; the sign's fold has its own
+     (crossing.js setSign). */
   --rc-ease-out:cubic-bezier(.23,1,.32,1);     /* pop-ups, the map's card, an answer unfolding */
   --rc-ease-drawer:cubic-bezier(.32,.72,0,1);  /* the menu: the curve iPhone sheets use */
 

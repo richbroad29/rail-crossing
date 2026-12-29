@@ -34,10 +34,8 @@ const TARGETS = [
 ];
 
 // Ids read off the deployed markup, not guessed.
-// c0* / c1* are the two timeline slots. They are POSITIONAL — slot 0 is whatever happens
-// next — so read c0label to know whether it is the open or the close.
-const PUBLIC_IDS = ['statusTitle', 'statusMsg', 'c0label', 'c0value', 'c0sub',
-  'c1label', 'c1value', 'c1sub', 'errorBox', 'showMoreBtn'];
+// The status box is three lines since 29 Dec 2026: the state, when it changes, how long that lasts.
+const PUBLIC_IDS = ['statusTitle', 'statusMsg', 'statusSub', 'errorBox', 'showMoreBtn'];
 const OBSERVER_IDS = ['predState', 'predClose', 'predCloseAt', 'predOpen', 'predOpenAt', 'predDown',
   'predDownRange', 'predWarn', 'predAge', 'predClosures', 'netText', 'pollAge', 'offsetText', 'clock'];
 

@@ -14,84 +14,58 @@ h1.hdr-title{margin:6px 0 0}
 .add-app-btn:active{background:var(--rc-accent-press)}
 .add-app-btn.hidden{display:none}
 
-/* The barrier status box, inside the header: what is happening now on the left, the barrier
-   drawing on the right. Its tone is a class set by crossing.js (setStatusTone / setBarrierTone)
-   so the colours stay in shared/theme.css; no class = the page's own LOADING look. */
-.status-card{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;border-radius:10px;padding:12px 10px 12px 16px;text-align:left;background:var(--rc-status-idle);color:var(--rc-on-hero);transition:background-color .5s,color .5s}
-.status-card.st-closed{background:var(--rc-closed);color:var(--rc-on-closed);box-shadow:var(--rc-closed-glow)}
-.status-card.st-closing{background:var(--rc-closing);color:var(--rc-on-closing);box-shadow:var(--rc-closing-glow)}
-.status-card.st-open{background:var(--rc-open);color:var(--rc-on-open);box-shadow:var(--rc-open-glow)}
-.status-card.st-none{background:var(--rc-unknown);color:var(--rc-on-unknown);box-shadow:none}
-.status-text{flex:1;min-width:0}
-/* Sentence case by styling, not by text: crossing.js writes BARRIERS OPEN / CLOSING SOON /
-   BARRIERS CLOSED / NO LIVE DATA and the audit tools read those words from the page. */
-.status-title{font-size:25px;font-weight:800;letter-spacing:-.4px;line-height:1.1;text-transform:lowercase}
-.status-title::first-letter{text-transform:uppercase}
-/* Room for two lines, always. The line-height is pinned because `normal` varies by font, and the
-   two-line min-height means the box is the same height in every barrier state, which is the
-   point: the longest messages ("Opening once the train is clear", "Can't reach the train data.
-   Retrying…") wrap beside the drawing, the common ones fit on one line. No tabular figures:
-   in Schibsted Grotesk they widen the full stop too ("data . Retrying"). */
-.status-msg{font-size:15px;font-weight:600;margin-top:3px;line-height:1.35;min-height:2.7em}
-.barrier-wrap{flex-shrink:0;display:flex;align-items:center}
-.barrier-wrap svg{display:block;width:124px;height:auto}
-.bw-post{fill:var(--rc-post)}
-.bw-road{stroke:var(--rc-road)}
-#lightA,#lightB{fill:var(--rc-lamp)}
-/* No state class (loading, no live data) = no booms: drawn level they read as "barriers closed" */
-.barrier-arm{visibility:hidden}
-.bw-closed .barrier-arm,.bw-closing .barrier-arm,.bw-open .barrier-arm{visibility:visible}
-.arm-bar{fill:var(--rc-arm-idle)}
-.stripe{fill:var(--rc-stripe-idle)}
-.bw-closed .arm-bar{fill:var(--rc-arm-closed)}.bw-closed .stripe{fill:var(--rc-stripe-closed)}
-.bw-closing .arm-bar{fill:var(--rc-arm-closing)}.bw-closing .stripe{fill:var(--rc-stripe-closing)}
-.bw-open .arm-bar{fill:var(--rc-arm-open)}.bw-open .stripe{fill:var(--rc-stripe-open)}
-/* The booms swing when the barriers do, and only then: bw-moves is not on the drawing until its first state has been
-   drawn (crossing.js updateStatus), so opening the page never shows barriers rising that were already up. */
-.bw-moves g{transition:transform 1s ease}
-/* Narrower phones: every heading stays on one line beside the drawing, so the box keeps its height as the state changes.
-   "Barriers closed" is the longest, 187px at full size (measured 28 Dec 2026): the drawing gives way to it, leaving 6px
-   to spare at 375px (iPhone SE and mini) and 5px at 360px (most Android phones). Check a longer heading here first. */
-@media (max-width:389px){.barrier-wrap svg{width:114px}}
-@media (max-width:374px){.barrier-wrap svg{width:100px}}
-@media (max-width:359px){.status-title{font-size:21px;line-height:1.31}.barrier-wrap svg{width:88px}}
+/* A live crossing's own name and road are smaller than other pages' titles: the status box under them is the page's
+   headline (Rich, 29 Dec 2026). */
+h1.hdr-name{font-size:20px;line-height:1.2;letter-spacing:-.3px;margin-top:2px}
+.hdr-name+.hdr-road{font-size:14px;margin-top:1px}
 
-/* Two-slot timeline, drawn as two figures side by side with a rule between them. The track
-   holds THREE slots — two visible, one waiting off the right edge — and a state change slides
-   the whole strip one slot left: the spent figure leaves, the right one takes the left slot,
-   and the waiting one arrives. `overflow:hidden` on the window is what makes the third slot
-   invisible until it is pushed in.
-   A slot is half the window less half the gap: basis (100% - 28px)/2, so the shift distance is
-   slot + gap = 50% + 14px. Keep the gap, the basis and the shift in step.
-   The rule is drawn IN the gap, on the right of the figure before it (.card::after), never as a
-   border on the figure after it (2026-11-25, Rich). As a border it travelled with the incoming
-   figure into the left slot, so when the strip snapped back a moment after the slide (the next
-   tick refills slots 0 and 1) the text jumped left and the rule vanished. In the gap, the rule
-   leaves to the left with the outgoing figure, the incoming one arrives exactly where it stays,
-   and the snap-back changes nothing on screen. The third slot's rule sits outside the window.
-   The .55s here and CARD_SHIFT_MS in crossing.js describe the same animation. */
-.cards{overflow:hidden;margin-top:2px;padding:4px 0 16px;border-bottom:1px solid var(--rc-line-soft)}
-.cards-track{display:flex;gap:28px;transition:transform .55s cubic-bezier(.4,0,.2,1)}
-.cards-track.shifted{transform:translateX(calc(-50% - 14px))}
-@media (prefers-reduced-motion:reduce){.cards-track{transition:none}}
-.card{flex:0 0 calc((100% - 28px)/2);position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;min-height:76px;min-width:0}
-.card::after{content:'';position:absolute;top:0;bottom:0;right:-14.5px;width:1px;background:var(--rc-line-soft)}
-/* crossing.js writes "Next Open" / "Next Close"; shown in sentence case. The line keeps its height while empty (before
-   the first data, and with none), so the figure under it does not drop when the words arrive. */
-.card-label{min-height:1.25em;line-height:1.25;font-size:13px;font-weight:600;color:var(--rc-dim);text-transform:lowercase}
-.card-label::first-letter{text-transform:uppercase}
-.card-value{font-size:30px;font-weight:800;letter-spacing:-.6px;line-height:1.1;font-variant-numeric:tabular-nums}
-.card-value.cv-idle{color:var(--rc-idle-text)}.card-value.cv-open{color:var(--rc-open-text)}
-.card-value.cv-close{color:var(--rc-close-text)}.card-value.cv-held{color:var(--rc-held-text)}
-/* A forecast train's clock time in the countdown's place (design §6): normal figures, as every clock time on the site
-   ("10 : 26" with tabular ones). */
-.card-value.cv-clock{font-variant-numeric:normal}
-/* A word in the countdown's place ("Overdue", "Unknown", "Not yet seen"): smaller, so it stays on one
-   line at a 390px phone width, in the same 33px line as a figure (30px x 1.1), so the cards never change height. */
-.card-value.cv-word{font-size:22px;line-height:1.5;letter-spacing:-.3px;white-space:nowrap}
-/* The "Lasts 2m 40s" line: the second fact about the event, a step below the
-   countdown in size so the countdown still leads. */
-.card-sub{font-size:13px;font-weight:500;color:var(--rc-dim);font-variant-numeric:tabular-nums}
+/* The status box, inside the header: the state as big as it fits, then when it changes and how long that lasts, with the
+   sign beside them. Its tone is a class set by crossing.js (setStatusTone / setBarrierTone) so the colours stay in
+   shared/theme.css; no class = the page's own LOADING look. It is the same height in every state: the heading is one line,
+   and the sign is taller than the longest message at every phone width (measured at 320 to 430px, 29 Dec 2026). */
+.status-card{margin-top:12px;border-radius:14px;padding:16px;text-align:left;background:var(--rc-status-idle);color:var(--rc-on-hero)}
+.status-card.st-closed{background:var(--rc-closed);color:var(--rc-on-closed)}
+.status-card.st-closing{background:var(--rc-closing);color:var(--rc-on-closing)}
+.status-card.st-open{background:var(--rc-open);color:var(--rc-on-open)}
+.status-card.st-none{background:var(--rc-unknown);color:var(--rc-on-unknown)}
+/* Colours change gently only when the barrier moves (crossing.js setMoves), never as the page opens or the data comes back */
+.status-card.st-moves{transition:background-color .3s ease,color .3s ease}
+/* Sentence case by styling, not by text: crossing.js writes BARRIERS OPEN / CLOSING SOON /
+   BARRIERS CLOSED / NO LIVE DATA and the audit tools read those words from the page.
+   7.7 is "Barriers closed", the longest heading, in widths of its own type size: it fills the box and stays on one line at
+   every width. Check a longer heading here first. */
+.status-title{font-size:min(calc((100vw - 64px)/7.7),54px);font-weight:800;letter-spacing:-.03em;line-height:1;white-space:nowrap;text-transform:lowercase}
+.status-title::first-letter{text-transform:uppercase}
+.status-low{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;min-height:96px}
+.status-text{flex:1;min-width:0}
+.status-msg,.status-sub{font-size:20px;font-weight:600;line-height:1.25;min-height:1.25em}
+.status-sub{margin-top:4px}
+.status-fig{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.status-clock{font-variant-numeric:normal}
+
+/* The sign (crossing.js, SIGN). Only its colours are here; its outline is worked out in drawSign. The stroke rounds its corners. */
+.barrier-wrap{flex:none;width:96px;height:96px}
+.barrier-wrap svg{display:block;width:100%;height:100%}
+.sign-disc{fill:var(--rc-arm-idle)}
+.bw-open .sign-disc{fill:var(--rc-arm-open)}.bw-closing .sign-disc{fill:var(--rc-arm-closing)}.bw-closed .sign-disc{fill:var(--rc-arm-closed)}
+/* No state class (loading, no live data) = a plain disc: any symbol is a claim about the barrier */
+.sign-mark{visibility:hidden;fill:var(--rc-sign-ink)}
+.sign-mark path{stroke:var(--rc-sign-ink);stroke-width:5;stroke-linejoin:round}
+.bw-open .sign-mark,.bw-closing .sign-mark,.bw-closed .sign-mark{visibility:visible}
+.bw-moves .sign-disc{transition:fill .3s linear}
+/* Straight between open and closed: by way of amber, as red and green mix to brown */
+.bw-direct.bw-open .sign-disc{animation:sign-opens .3s linear}
+.bw-direct.bw-closed .sign-disc{animation:sign-closes .3s linear}
+@keyframes sign-opens{from{fill:var(--rc-arm-closed)}50%{fill:var(--rc-arm-closing)}}
+@keyframes sign-closes{from{fill:var(--rc-arm-open)}50%{fill:var(--rc-arm-closing)}}
+
+/* Narrower phones */
+@media (max-width:374px){.status-low{min-height:88px}.barrier-wrap{width:88px;height:88px}.status-msg,.status-sub{font-size:18px}}
+@media (max-width:339px){.status-msg,.status-sub{font-size:16px}}
+/* "Closing in 2m 30s or more" and the reason under it, a long sentence, or no data's own words: smaller, so the box keeps its height */
+.st-none .status-msg{font-size:17px}
+.st-long .status-msg{font-size:18px}.st-long .status-sub{font-size:15px}
+@media (max-width:389px){.st-long .status-msg{font-size:16px}.st-long .status-sub{font-size:14px}}
 
 /* Sections. The closures list sits straight on the page (.section-plain); everything below it
    is a white card. */
@@ -175,13 +149,9 @@ h1.hdr-title{margin:6px 0 0}
 .show-more-btn{width:100%;height:44px;margin-top:12px;background:none;border:1px solid var(--rc-accent);border-radius:8px;color:var(--rc-accent);font-family:inherit;font-size:14px;font-weight:650;cursor:pointer}
 .show-more-btn:active{background:var(--rc-press)}
 .show-more-btn:disabled{cursor:default}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
-.blink-a{animation:blink 1s infinite}
-.blink-b{animation:blink 1s infinite .5s}
-/* Less movement asked for: the booms and the lamps hold still (the lamps lit), and the words carry the state. */
+/* Less movement asked for: the new sign fades in where the old one was (crossing.js setSign), and nothing folds. */
 @media (prefers-reduced-motion:reduce){
-  .blink-a,.blink-b,.refresh-btn.refreshing svg{animation:none}
-  .bw-moves g{transition:none}
+  .refresh-btn.refreshing svg{animation:none}
   .modal,.show .modal{transform:none}
   @starting-style{.show .modal{transform:none}}
 }
@@ -199,7 +169,30 @@ h1.hdr-title{margin:6px 0 0}
 .dbg-muted{color:var(--rc-debug-faint)}
 .dbg-divider{border-top:1px solid var(--rc-debug-line);margin:6px 0}
 
-/* About this crossing, How it works, Quick links: section headings and their content */
+/* A live crossing's page under its closures: one white section of folds (Rich, 29 Dec 2026), each a native <details>, closed,
+   its words in the HTML for search and answer engines. Inside, plain text under sub-headings: nothing is folded twice.
+   They unfold as the questions do (menu.css). */
+.folds{padding:2px 16px;margin-top:22px}
+.fold{border-bottom:1px solid var(--rc-line-soft)}
+.fold:last-child{border-bottom:0}
+.fold summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary h2{font-size:16px;line-height:1.35;font-weight:650;text-wrap:balance}
+.fold summary::after{content:'›';flex-shrink:0;width:20px;text-align:center;font-size:22px;line-height:1;color:var(--rc-dim);transform:rotate(90deg);transition:transform .2s ease}
+.fold[open] summary::after{transform:rotate(-90deg)}
+.fold summary:active{background:var(--rc-press)}
+.fold-in{padding:2px 0 16px;font-size:15px;line-height:1.5;color:var(--rc-dim)}
+.fold-in h3{font-size:16px;line-height:1.35;font-weight:700;color:var(--rc-text);margin:18px 0 4px;text-wrap:balance}
+.fold-in h3:first-child{margin-top:4px}
+.fold-in p+p{margin-top:8px}
+.fold-in .info-text{font-size:15px}
+.fold-in .about-map{margin-bottom:14px}
+.fold-in .about-map img{background:var(--rc-map-sea)}   /* fetched when the fold opens (0.3 s on 4G) */
+.folds+.setup-row{margin:0 0 22px}
+.folds+.setup-row .setup-btn{min-height:48px}
+@media (prefers-reduced-motion:reduce){.fold summary::after{transition:none}}
+
+/* Section headings and their content on the other pages (coming soon, county, About) */
 .about-hdr{font-size:19px;font-weight:800;letter-spacing:-.3px;margin:0 0 10px;text-wrap:balance}
 /* Where the About figures come from: one quiet line under the questions (2026-12-13). */
 .about-source{margin:12px 0 0;font-size:12.5px;line-height:1.45;color:var(--rc-dim)}
@@ -239,4 +232,5 @@ h1.hdr-title{margin:6px 0 0}
 .county-town{font-size:15px;font-weight:800;letter-spacing:-.2px;color:var(--rc-text);margin:16px 0 2px}
 .county-town:first-child{margin-top:2px}
 .info-text a{color:var(--rc-link)}
+.footer-credit a{color:inherit}
 .footer-credit{margin-top:6px;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
