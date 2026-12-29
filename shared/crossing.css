@@ -42,6 +42,7 @@ h1.hdr-name{font-size:20px;line-height:1.2;letter-spacing:-.3px;margin-top:2px}
 .status-sub{margin-top:4px}
 .status-fig{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .status-clock{font-variant-numeric:normal}
+.status-more{white-space:nowrap}
 
 /* The sign (crossing.js, SIGN). Only its colours are here; its outline is worked out in drawSign. The stroke rounds its corners. */
 .barrier-wrap{flex:none;width:96px;height:96px}
@@ -65,7 +66,10 @@ h1.hdr-name{font-size:20px;line-height:1.2;letter-spacing:-.3px;margin-top:2px}
 /* "Closing in 2m 30s or more" and the reason under it, a long sentence, or no data's own words: smaller, so the box keeps its height */
 .st-none .status-msg{font-size:17px}
 .st-long .status-msg{font-size:18px}.st-long .status-sub{font-size:15px}
-@media (max-width:389px){.st-long .status-msg{font-size:16px}.st-long .status-sub{font-size:14px}}
+@media (max-width:409px){.st-long .status-msg{font-size:16px}.st-long .status-sub{font-size:14px}}
+@media (max-width:389px){.st-long .status-msg{font-size:15px}}
+/* A short line alone stays where it was (its empty partner keeps its place); a sentence of two lines or more sits level with the sign */
+.st-long .status-sub:empty,.st-none .status-sub:empty{display:none}
 
 /* Sections. The closures list sits straight on the page (.section-plain); everything below it
    is a white card. */

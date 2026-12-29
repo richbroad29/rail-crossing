@@ -190,7 +190,7 @@ function statusLines(pr, shown, fcs, t) {
 // One line of the box. A clock time is set in normal figures, not the countdown's tabular ones, whose colon is digit-wide ("10 : 26").
 function setLine(id, line) {
   var html = !line ? '' : fbEsc(line[0]) + (line[1] ? ' <b class="status-fig' + (/:/.test(line[1]) ? ' status-clock' : '') + '">' + fbEsc(line[1]) + '</b>' : '') +
-    (line[2] ? ' ' + fbEsc(line[2]) : '');
+    (line[2] ? ' <span class="status-more">' + fbEsc(line[2]) + '</span>' : '');
   var el = $(id);
   if (el._html !== html) { el.innerHTML = html; el._html = html; }
 }

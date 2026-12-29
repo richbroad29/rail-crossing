@@ -177,6 +177,7 @@ async function statusBoxCheck(path) {
           q('#statusTitle').textContent = st ? PREDICT.stateLabel(st) : 'NO LIVE DATA'; setLine('statusMsg', when); setLine('statusSub', then);
           const box = card.getBoundingClientRect(), sign = q('#barrierWrap').getBoundingClientRect(), t = q('#statusTitle');
           const spill = ['#statusTitle', '#statusMsg', '#statusSub'].filter(s => { const e = q(s), b = e.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || b.bottom > box.bottom - 8 || (s !== '#statusTitle' && b.right > sign.left + 1); });
+          const more = q('.status-more'); if (more && more.offsetTop > q('.status-fig').offsetTop + 4 && innerWidth >= 360) spill.push('"or more" on a line of its own');
           out.push([Math.round(box.height * 10) / 10, spill, when.concat(then || []).join(' '), document.documentElement.scrollWidth]);
         } return out; })())`));
       const h = [...new Set(r.map((x) => x[0]))];
