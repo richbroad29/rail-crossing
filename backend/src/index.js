@@ -82,6 +82,12 @@ function publishSchedules(cif) {
     console.log(`VSTP: ${vstp.size} schedule(s) in force, ${bf.vstpEntries} crossing entr${bf.vstpEntries === 1 ? 'y' : 'ies'} from them` +
       (bf.withdrawn ? `; withdrew ${bf.withdrawn}` : ''));
   }
+  if (READS_VSTP) {
+    try {
+      const n = cancelled.follow(cancellations, bf.byCrossing, feedLogger.logDir('cancellations')), c = cancellations.counts;
+      if (n != null) console.log(`Cancellations: ${c.cancelled} in force, ${c.named} trains named, of ${cancellations.booked.size} booked; from ${n} kept message(s)`);
+    } catch (e) { console.error(`Cancellations: reading the kept messages failed (${e.message}) — from the feed only`); }
+  }
   for (const id of Object.keys(cif)) engines.schedule(id, cif[id], bf.byCrossing[id]);
 }
 
@@ -91,12 +97,14 @@ function onVstp(msg) {
 }
 
 // Trains cancelled on the day (src/cancellations.js), from the movement feed: every crossing's berth-first engine reads the
-// one store, and those the train is booked over work their list out again at once.
-const cancellations = new cancelled.Cancellations();
+// one store, and those the train is booked over work their list out again at once. It remembers the trains booked at our
+// crossings (publishSchedules); every message is kept in the day's file, for a train a later timetable brings in.
+const cancellations = new cancelled.Cancellations(new Set());
 function onTrust(msg, rxMs) {
-  const rec = cancelled.trustRecord(msg), change = rec && cancellations.apply(rec, rxMs);
-  if (!change) return;
-  if (change.uid) engines.cancellationChanged(change);
+  const rec = cancelled.trustRecord(msg);
+  if (!rec) return;
+  const change = cancellations.apply(rec, rxMs);
+  if (change && change.uid) engines.cancellationChanged(change);
   cancelled.keep(feedLogger.logDir('cancellations'), rec, rxMs);
 }
 
@@ -386,14 +394,8 @@ async function main() {
     } catch (e) { console.error(`VSTP: restart read failed (${e.message}) — from the feed only`); }
   }
 
-  // The trains already named and cancelled when the app last stopped.
-  if (READS_VSTP) {
-    try {
-      const n = cancelled.restore(cancellations, feedLogger.logDir('cancellations')), c = cancellations.counts;
-      console.log(`Cancellations: ${c.cancelled} in force, ${c.named} trains named, from ${n} kept message(s)`);
-    } catch (e) { console.error(`Cancellations: restart read failed (${e.message}) — from the feed only`); }
-    engines.useCancellations(cancellations);
-  }
+  // The trains cancelled on the day. Those already said when the app last stopped are read back with the timetable, below.
+  if (READS_VSTP) engines.useCancellations(cancellations);
 
   // Load CORPUS before schedule so CIF parsing can resolve TIPLOC names.
   // Awaiting keeps the order correct; ~770KB gzipped → typically sub-second.

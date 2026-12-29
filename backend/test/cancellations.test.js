@@ -22,7 +22,7 @@ class FakeDate extends RealDate { constructor(...a) { if (a.length === 0) super(
 global.Date = FakeDate;
 const quiet = fn => { const w = console.warn, l = console.log, e = console.error; console.warn = console.log = console.error = () => {}; try { return fn(); } finally { console.warn = w; console.log = l; console.error = e; } };
 
-const { Cancellations, trustRecord, keep, restore } = require('../src/cancellations');
+const { Cancellations, trustRecord, keep, restore, follow } = require('../src/cancellations');
 const { CrossingEngines } = require('../src/engines');
 const { usesBerthFirst } = require('../src/crossing-definitions');
 const { gzipSync } = zlib;
@@ -173,6 +173,20 @@ console.log('\nF. A restart remembers; the feed logger hands the messages on');
   const f = path.join(dir, 'cancellations-2026-12-27.jsonl'); fs.writeFileSync(`${f}.gz`, gzipSync(fs.readFileSync(f))); fs.unlinkSync(f);
   check('... after midnight, from the gzipped file', again('2026-12-28T04:00:00Z')[1], true);
   check('... with no files at all (the first start): nothing known, no fault', again('2026-12-27T17:00:00Z', path.join(tmp, 'none')), [0, false, { named: 0, cancelled: 0 }]);
+
+  // Only trains booked at our crossings are held; a timetable that brings one in later finds what was said before it came.
+  const e = entryOf('polegate', '2U53'), other = { ...entryOf('yapton', '1C67') }, tt = (...x) => ({ polegate: { trains: x }, yapton: { trains: [other] } });
+  const live = new Cancellations(new Set()), d2 = path.join(tmp, 'follow'), says = [];
+  const hear = l => { const r = trustRecord(l.msg); says.push(live.apply(r, at(l.rx))); keep(d2, r, at(l.rx)); };
+  check('the first timetable, no files yet', [quiet(() => follow(live, tt(), d2, at('2026-12-27T04:05:00Z'))), [...live.booked]], [0, [other.uid]]);
+  messagesOf('2U53').forEach(hear);
+  check('2U53 not in the timetable: heard, kept in the file, not held', [says, live.counts, fs.readFileSync(path.join(d2, 'cancellations-2026-12-27.jsonl'), 'utf8').trim().split('\n').length], [[null, null], { named: 0, cancelled: 0 }, 2]);
+  check('the same timetable again: the files are not read', follow(live, tt(), path.join(tmp, 'none'), at('2026-12-27T15:00:00Z')), null);
+  check('a timetable with 2U53 in it, before its cancellation: named, running', [follow(live, tt(e), d2, at('2026-12-27T14:52:03Z')), live.covers(e)], [1, false]);
+  follow(live, tt(), d2, at('2026-12-27T14:53:00Z'));
+  check('... and after it: cancelled, though said before the timetable came', [follow(live, tt(e), d2, at('2026-12-27T14:53:00Z')), live.covers(e), live.counts], [2, true, { named: 1, cancelled: 1 }]);
+  fs.mkdirSync(path.join(tmp, 'bad', 'cancellations-2026-12-27.jsonl'), { recursive: true });
+  check('a file that cannot be read: what is held stays', [quiet(() => follow(live, tt(e, { ...e, uid: 'NEW' }), path.join(tmp, 'bad'), at('2026-12-27T15:00:00Z'))), live.covers(e)], [0, true]);
 
   const fl = require('../src/feed-logger'), got = [];
   fl._setLogRootForTest(path.join(tmp, 'logs')); fl._initStateForTest('trust');

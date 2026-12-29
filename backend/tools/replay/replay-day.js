@@ -173,7 +173,7 @@ if (!opt['no-cancellations']) {
   }
   cx.feed.sort((a, b) => a.rx - b.rx);
   const { Cancellations } = require(B('src/cancellations'));
-  cx.store = new Cancellations(); eng.cancellations = cx.store;
+  cx.store = new Cancellations(new Set()); eng.cancellations = cx.store;
 }
 const hearCancellations = t => {
   while (cx.i < cx.feed.length && cx.feed[cx.i].rx <= t) {
@@ -189,6 +189,7 @@ const hearCancellations = t => {
 };
 let base = schedPrev || sched;
 const publishTT = b => { if (b) base = b; const bf = silence(() => berthFirstTimetables(base, vstpStore.list(), { [id]: def })); const x = bf.byCrossing[id] || { trains: [], days: null };
+  if (cx.store) silence(() => require(B('src/cancellations')).follow(cx.store, { [id]: x }, path.join(opt.logs, 'cancellations'), NOW));
   silence(() => eng.updateScheduleTrains(x.trains, x.days)); tt.publishes++; tt.vstpEntries = bf.vstpEntries; if (bf.error) tt.error = bf.error; };
 NOW = warm; publishTT();
 hearCancellations(warm);
