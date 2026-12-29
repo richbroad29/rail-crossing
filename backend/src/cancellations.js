@@ -15,16 +15,18 @@
 //   4. with no messages nothing is known to be cancelled, and the page is as it was.
 //
 // TRUST names a train by its own id (train_id) and gives its uid only once, when it is activated (0001; a median 1 h before
-// it starts, 8 h at most). So every activation in the country is remembered for two London dates (~36,000 a day): one can
-// come before the timetable that names the train. Measured over 38 days
-// run through one store: 7 MB held on a usual day, 11.5 at most (25 Dec, 30,000 trains cancelled); it does not add up.
+// it starts, 8 h at most). ~36,000 are activated a day in the country, ~700 of them booked at our first six crossings: only
+// those are held (`booked`, from the timetable in force). Every train in the country took 7 MB on a usual day and 11.5 at
+// most, on a server with 257 MB free at its lowest (29 Dec 2026). An activation can come before the timetable that has the
+// train (the 04:00 refresh, a short-notice timetable); so every message is kept in the file below whoever it is about, and
+// when a timetable brings in a train not booked before, the file is read again (follow).
 //
 // Where on the journey: TRUST gives the booked departure from the place it is cancelled from, and from the origin. Only
 // their DIFFERENCE is used, against the timetable's own (originMins to estimatedCrossingMins): whether TRUST's clock
 // times are an hour out in summer has not been measured (our log starts 19 Nov), and a difference can't be.
 //
 // What is read is kept, cut down, in data/logs/cancellations/ (a line a message, ~2 MB a day), so that a restart does not
-// forget the trains already named or cancelled, and so that a replay can be given them (tools/replay/replay-day.js; for days
+// forget the trains already named or cancelled, so that follow can read them again, and so that a replay can be given them (tools/replay/replay-day.js; for days
 // before this was live, tools/replay/cancellations-cut.js makes the same files from TRUST's own log, ~670 MB a day).
 
 const fs = require('fs');
@@ -58,7 +60,9 @@ function trustRecord(msg) {
 }
 
 class Cancellations {
-  constructor() {
+  // booked: the timetable uids to remember, a Set; null: every train.
+  constructor(booked = null) {
+    this.booked = booked;
     this.dates = [];              // newest first: { stamp, named: Map train_id -> 'uid|day|dep', off: Map 'uid|day' -> minutes into its journey }
   }
 
@@ -76,11 +80,12 @@ class Cancellations {
     return undefined;
   }
 
-  // Take in one record (trustRecord), received at nowMs. Returns null for one about a train that was never named here (we were
-  // not listening), which can't be matched to anything; else what it changed: { uid, day, cancelled } for a run cancelled
+  // Take in one record (trustRecord), received at nowMs. Returns null for one about a train that was never named here (it is
+  // not booked at our crossings, or we were not listening), which can't be matched to anything; else what it changed: { uid, day, cancelled } for a run cancelled
   // or reinstated, {} for a train named.
   apply(rec, nowMs = Date.now()) {
     const today = this._date(nowMs);
+    if (rec.t === 'named' && this.booked && !this.booked.has(rec.uid)) return null;
     if (rec.t === 'named') { today.named.set(rec.id, whole(`${runOf(rec.uid, rec.day)}|${rec.dep}`)); return {}; }
     const named = this._named(rec.id);
     if (named === undefined) return null;
@@ -118,23 +123,40 @@ function keep(dir, rec, nowMs = Date.now()) {
   fs.appendFileSync(fileFor(dir, londonDateStamp(new Date(nowMs))), JSON.stringify({ rx: nowMs, ...rec }) + '\n');
 }
 
-// Put back what was known before a restart, from the files keep() wrote (gzipped once their day is over: feed-logger.js).
+// Put back what was said up to nowMs, from the files keep() wrote (gzipped once their day is over: feed-logger.js), in place
+// of what the store holds. A line at a time, and a train that is not booked is passed over unparsed: the files hold the
+// whole country. A file that can't be read leaves the store as it was. Returns the number of messages taken in.
+const NAMED = /"t":"named".*?"uid":"([^"]*)"/;
 function restore(store, dir, nowMs = Date.now()) {
-  const today = londonDateStamp(new Date(nowMs));
+  const today = londonDateStamp(new Date(nowMs)), read = new Cancellations(store.booked);
   let n = 0;
   for (let k = KEEP_DATES - 1; k >= 0; k--) {
     const f = fileFor(dir, shiftDateStamp(today, -k));
-    let text = '';
+    let buf = null;
     try {
-      if (fs.existsSync(f)) text = fs.readFileSync(f, 'utf8');
-      else if (fs.existsSync(`${f}.gz`)) text = zlib.gunzipSync(fs.readFileSync(`${f}.gz`)).toString('utf8');
-    } catch (e) { console.error(`Cancellations: could not read ${path.basename(f)}: ${e.message}`); }
-    for (const line of text.split('\n')) {
-      if (!line) continue;
-      try { const { rx, ...rec } = JSON.parse(line); store.apply(rec, rx); n++; } catch (e) { /* a half-written last line */ }
+      if (fs.existsSync(f)) buf = fs.readFileSync(f);
+      else if (fs.existsSync(`${f}.gz`)) buf = zlib.gunzipSync(fs.readFileSync(`${f}.gz`));
+    } catch (e) { console.error(`Cancellations: could not read ${path.basename(f)}: ${e.message}`); return 0; }
+    for (let i = 0, end; buf && i < buf.length; i = end + 1) {
+      end = buf.indexOf(10, i); if (end < 0) end = buf.length;
+      const line = buf.toString('latin1', i, end), named = store.booked && NAMED.exec(line);
+      if (!line || (named && !store.booked.has(named[1]))) continue;
+      try { const { rx, ...rec } = JSON.parse(line); if (rx <= nowMs && read.apply(rec, rx)) n++; } catch (e) { /* a half-written last line */ }
     }
   }
+  store.dates = read.dates;
   return n;
 }
 
-module.exports = { Cancellations, trustRecord, keep, restore, KEEP_DATES };
+// The timetable now in force (timetable-publish.js byCrossing: { [id]: { trains } }): its trains are the ones remembered. If
+// any was not booked before, what was said of it already is read back from the files. Returns the messages read, or null
+// where no train is new. Call it before the engines are given the timetable, so that they are given both at once.
+function follow(store, byCrossing, dir, nowMs = Date.now()) {
+  const booked = new Set(), before = store.booked;
+  for (const x of Object.values(byCrossing)) for (const t of x.trains) if (t.uid) booked.add(t.uid);
+  store.booked = booked;
+  for (const uid of booked) if (!before || !before.has(uid)) return restore(store, dir, nowMs);
+  return null;
+}
+
+module.exports = { Cancellations, trustRecord, keep, restore, follow, KEEP_DATES };
