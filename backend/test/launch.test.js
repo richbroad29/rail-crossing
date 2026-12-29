@@ -74,7 +74,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-')), day = (d, n) => n
     check('from its first move of this run, not of an earlier one with the same number', U.movesOf(log, ['X7'], 'X7', { '3>4': 'down' }), [['down', 400]]); }
 
   console.log('F. The marks');
-  { const good = { missed: [], never: [], down: { all: 73 }, up: { all: 72 }, sharing: { 0: 97, 300: 84 }, warnedADay: 0.5, wrongWayADay: 0.3, notListed2min: 1.7, reversedMin: 0, twiceMin: 2, overlapMin: 1.4, orderMin: 0, blankNights: [], pageNotServerSecs: 0 };
+  { const good = { missed: [], never: [], down: { all: 73 }, up: { all: 72 }, sharing: { 0: 97, 300: 84 }, warnedADay: 0.5, wrongWayADay: 0.3, notListed2min: 1.7, reversedMin: 0, twiceMin: 2, overlapMin: 1.4, orderMin: 0, blankNights: [], pageNotServerSecs: 0, cancelledListed: [], cancelledUnheard: [] };
     const accepted = { polegate: { pageNotServerSecs: 1 }, pevensey: { down: { all: 76 }, missed: ['a'], warnedADay: 1, wrongWayADay: 0.4, notListed2min: 1, twiceMin: 0.6, overlapMin: 0.6, sharing: { 0: 96, 300: 85 } }, wallsend: { missed: ['a'], down: { all: 82 }, up: { all: 83 }, sharing: { 0: 97, 300: 89 }, notListed2min: 1.3 }, 'newhaven-town': { down: { all: 51 }, up: { all: 61 }, sharing: { 0: 95, 300: 87 }, notListed2min: 1.5, twiceMin: 2.3 } };
     const stops = (f, set) => J.hold({ ...good, ...f }, set).filter(m => !m.ok && m.level === 'stop').map(m => m.figure);
     for (const [k, f] of Object.entries(accepted)) check(`${k} as accepted: nothing stops it`, [stops(f, 'test'), stops(f, 'faults')], [[], []]);
