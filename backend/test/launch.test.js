@@ -25,13 +25,16 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-')), day = (d, n) => n
     for (const d of D) { fs.writeFileSync(path.join(pack, 'manifest', `${d}.json`), JSON.stringify({ day: d, sources: { 'td-all': d === cutShort ? { status: 'partial', why: 'covers 00:00-22:03 London' } : ok, barrier: ok, vstp: ok }, timetable: ok }));
       const ev = []; for (let i = 0; i < (d === closed ? 5 : 60); i++) for (const [p, s] of [['LOWER_START', 0], ['RAISE_START', 120]]) ev.push(JSON.stringify({ crossing: 'T', phase: p, ts: new Date(Date.parse(d + 'T06:00:00Z') + (i * 900 + s) * 1000).toISOString() }));
       fs.writeFileSync(path.join(full, 'sclass', `barrier-${d}.jsonl.gz`), zlib.gzipSync(ev.join('\n') + '\n')); }
-    const c = { pack, full, seed: { barrier: { crossing: 'T' } }, state: { looks: [] } }, r = L.chooseDays(c, '2026-06-30');
+    const c = { pack, full, seed: { barrier: { crossing: 'T' } }, state: { looks: [] } }, r = L.chooseDays(c, '2026-06-30', false);
     check('14 test days, the newest whole ones', [r.test.length, r.test[0], r.test[13]], [14, '2026-12-04', '2026-12-19']);
     check('the line closure and the day cut short are not among them, and both are named', [r.test.includes(closed), r.test.includes(cutShort), r.leftOut.length], [false, false, 2]);
     check('7 fault days, one of each day of the week, all before the test days', [r.faults.length, new Set(r.faults.map(d => new Date(d).getUTCDay())).size, r.faults[6] < r.test[0]], [7, 7, true]);
     check('fitted on everything before them', r.build, { from: '2026-06-30', to: day(r.faults[0], -1) });
     c.state.looks = [{ days: r.test }];
-    check('after a look those days test nothing again: it stops and says how many are missing', why(() => L.chooseDays(c, '2026-06-30')), 'only 0 whole days nobody has looked at (after 2026-12-19), 14 needed'); }
+    check('after a look those days test nothing again: it stops and says how many are missing', why(() => L.chooseDays(c, '2026-06-30', false)), 'only 0 whole days nobody has looked at (after 2026-12-19), 14 needed');
+    c.state.looks = []; const none = why(() => L.chooseDays(c, '2026-06-30', true)); check('once the app reads cancellations, days without them are not used, and the stop says that is why', [/^only 0 whole days/.test(none), /have no cancellations/.test(none)], [true, true]);
+    fs.mkdirSync(path.join(pack, 'cancellations'), { recursive: true }); const every = fs.readdirSync(path.join(pack, 'manifest')).map(f => f.slice(0, 10)).sort(), lost = r.test[5]; for (const d of [L.dayShift(every[0], -2), L.dayShift(every[0], -1), ...every]) if (d !== lost) fs.writeFileSync(path.join(pack, 'cancellations', `cancellations-${d}.jsonl.gz`), 'x');
+    const q = L.chooseDays(c, '2026-06-30', true); check('one day\'s cancellations missing: it and the two days after are left out, still 14 test days', [q.test.length, [0, 1, 2].some(n => q.test.includes(L.dayShift(lost, n)))], [14, false]); }
 
   console.log('B. Steps');
   { const c = L.context('t', { work: path.join(tmp, 'work'), logs: tmp }), f = c.w('out.json'); let runs = 0; const say = c.say; c.say = () => {};
@@ -87,7 +90,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-')), day = (d, n) => n
     check('only the outage message all night is no pass', L.blankNights(d, ['2026-12-03']), ['2026-12-03: only the outage message all night']); check('a look that was not taken is no pass', L.blankNights(d, ['2026-12-04']), ['2026-12-04 06:00 not looked at']); }
 
   { const lg = path.join(tmp, 'in'), t = path.join(tmp, 'in-tt'), r = path.join(tmp, 'in-runs'), put = f => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x'); }; for (const d of ['2026-12-01', '2026-12-02']) { put(path.join(lg, 'td-all', `td-all-${d}.jsonl.gz`)); put(path.join(lg, 'vstp', `vstp-${d}.jsonl.gz`)); put(path.join(t, `cif-${d}.json.gz`)); } put(path.join(lg, 'sclass', 'barrier-2026-12-02.jsonl.gz')); put(path.join(r, 'runs-2026-12-01.jsonl'));
-    check('every input there: nothing missing', L.missingInputs('2026-12-02', lg, t, r), []); fs.rmSync(path.join(lg, 'vstp'), { recursive: true }); check('no short-notice timetables: named, not run without', L.missingInputs('2026-12-02', lg, t, r), ['the short-notice timetables of 2026-12-02', 'the short-notice timetables of 2026-12-01']); check('no run history before the day', L.missingInputs('2026-12-01', lg, t, r).includes('run history before it'), true); }
+    check('every input there: nothing missing', L.missingInputs('2026-12-02', lg, t, r, false), []); fs.rmSync(path.join(lg, 'vstp'), { recursive: true }); check('no short-notice timetables: named, not run without', L.missingInputs('2026-12-02', lg, t, r, false), ['the short-notice timetables of 2026-12-02', 'the short-notice timetables of 2026-12-01']); check('no run history before the day', L.missingInputs('2026-12-01', lg, t, r).includes('run history before it'), true); }
 
   { const m = [{ name: 'c', figure: 'cancelledListed', most: 0, level: 'stop', needs: 'src/cancellations.js' }], h = (f, has) => J.hold(f, 'x', { x: m }, () => has).map(r => r.ok);
     check('cancelled trains: not asked before the app has them; none listed passes; one listed, or nothing measured, stops', [h({}, false), h({ cancelledListed: [] }, true), h({ cancelledListed: ['x'] }, true), h({}, true)], [[], [true], [false], [false]]);
