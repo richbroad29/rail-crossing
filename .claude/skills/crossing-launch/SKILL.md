@@ -79,7 +79,7 @@ into `~/rc-data/launch/jobs` while it runs (0: no new job). In order, each step 
 
 **Trains cancelled on the day are off the page** (Rich, 28 Dec 2026; gate 14 of the old process, now two of the marks). No setting: every crossing has it from the shared code (`src/cancellations.js`). A
 train still listed over 5 s after it is cancelled stops the launch, unless the signalling has it. The days need `cancellations/` in the log copy: `pack-sync.sh` brings what the server has written, and
-`tools/replay/cancellations-cut.js` makes older days from its TRUST log. A file that covers part of its day counts as missing: 9-13 Dec 2026 can't be used, nor can 30 Dec to 1 Jan until 30 Dec is made whole.
+`tools/replay/cancellations-cut.js` makes older days from its TRUST log. The records start on 19 Nov 2026 at 21:52. A file that covers part of its day counts as missing, so these days can't be used: 19-21 Nov, 9-13 Dec, and 30 Dec to 1 Jan until 30 Dec is made whole.
 
 ### When it stops
 
