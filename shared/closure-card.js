@@ -176,15 +176,15 @@
   // The same closure as a ROW — the public app's layout since the 2026-11 rebrand. Left: when it
   // closes ("Now" for the current one), with how long underneath ("Closed for 2m 30s", or for the
   // current one "Open in 1m 12s"). Middle: every train, origin → destination. Right: how soon, in a
-  // pill ("In 8 min"). The observer keeps cardHtml.
+  // pill ("In 8 mins"), on every row, the first too: the status box counts down to that one as well, but without
+  // its pill it looked like a fault (Rich, 30 Dec 2026). The observer keeps cardHtml.
   //
   // Same values, same formatters and the same held / imminent rules as cardHtml — only arranged
   // differently — so the two layouts cannot describe one closure two ways. (One difference, Rich 26 Dec 2026: "Closed for" is
   // by fmtLength here, as in the status box: whole minutes for a closure an hour or more away; the observer's cards keep the seconds.) In particular the
   // current closure's "Open in" countdown is P.fmtEta on exactly the pair the status box's "Opening in" is
   // derived from (see the comment in cardHtml), and card-test.js checks the two agree.
-  // `countedAbove`: the public page's status box is already counting down to this closure, so its row gives the clock time alone.
-  function rowHtml(p, now, heldT, countedAbove) {
+  function rowHtml(p, now, heldT) {
     var t = now.getTime();
     if (typeof heldT !== 'number') heldT = t;
     var isCurrent = p.barrier ? P.barrierCurrent(p, t) : t >= p.start.getTime() && (p.holdingOpen || t <= p.end.getTime());
@@ -218,7 +218,7 @@
         if (p.end.getTime() > t) under = 'Open in ' + P.fmtCountdown(p.end.getTime() - t);
       } else {
         when = P.fmtShort(pStart);
-        if (!countedAbove) pill = cap(P.fmtWhen(pStart.getTime() - t, w.halfWidthSecs >= 60 && !w.imminent));
+        pill = cap(P.fmtWhen(pStart.getTime() - t, w.halfWidthSecs >= 60 && !w.imminent));
       }
     }
     var html = '<div class="cr-row' + (isCurrent ? ' cr-current' : '') + '">';
@@ -266,18 +266,17 @@
     }) : periods, now, fc.length ? 0 : limit);
     if (!rel.length && !fc.length) return '<div class="empty">No upcoming closures</div>';
     var one = opts && opts.layout === 'rows' ? rowHtml : cardHtml;
-    var above = !!(opts && opts.countedAbove);   // the first row only: rowHtml
-    if (!fc.length) return rel.map(function (p, i) { return one(p, now, heldT, above && i === 0); }).join('');
+    if (!fc.length) return rel.map(function (p) { return one(p, now, heldT); }).join('');
     // By time: a closure by its close (the current one first), a forecast train by its barrier-down time.
     var t = tt, items = [];
     rel.forEach(function (p, i) {
       var cur = p.barrier ? P.barrierCurrent(p, t) : t >= p.start.getTime();
-      items.push({ k: cur ? -Infinity : (p.predictedStart || p.start).getTime(), i: i, html: function (first) { return one(p, now, heldT, above && first); } });
+      items.push({ k: cur ? -Infinity : (p.predictedStart || p.start).getTime(), i: i, html: function () { return one(p, now, heldT); } });
     });
     fc.forEach(function (f, i) { items.push({ k: f.at.getTime(), i: rel.length + i, html: function () { return forecastRowHtml(f, now); } }); });
     items.sort(function (a, b) { return a.k - b.k || a.i - b.i; });
     if (limit) items = items.slice(0, limit);
-    return items.map(function (x, i) { return x.html(i === 0); }).join('');
+    return items.map(function (x) { return x.html(); }).join('');
   }
 
   root.CLOSURE_CARD = { cardHtml: cardHtml, rowHtml: rowHtml, forecastRowHtml: forecastRowHtml, listHtml: listHtml,

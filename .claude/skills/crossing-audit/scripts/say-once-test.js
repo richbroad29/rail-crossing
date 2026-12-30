@@ -8,7 +8,8 @@
 //   - held close: Closing soon when its minimum is within 90 s (the barrier record: imminent in 81.5% of held seconds); its
 //     minimum with "or more", then "Waiting for the train ahead" (queued) or "Train slower than expected"; the reason alone
 //     once the minimum has run out.
-//   - the first row's countdown is the status box's, so the row gives its clock time alone.
+//   - the first row has its "In 12 mins" like every other, though the status box counts down to it too: without one it looked like
+//     a fault (Rich, 30 Dec 2026).
 //   - a closure that has ended is not listed.
 // Runs the REAL shared/predict.js + closure-card.js + crossing.js against a stub DOM at a frozen clock, as replay.js does.
 //   node .claude/skills/crossing-audit/scripts/say-once-test.js [repo-root]
@@ -88,8 +89,8 @@ console.log('Decision 1: the barrier is due but not down yet');
   const pe = [{ start: '2026-12-16T08:41:39Z', predictedStart: '2026-12-16T08:41:39Z', end: '2026-12-16T08:45:00Z', trains: [tr('1S07', 'east', 'Portsmouth Harbour', 'Brighton')] },
     { start: '2026-12-16T08:57:14Z', predictedStart: '2026-12-16T08:57:14Z', end: '2026-12-16T09:00:02Z', trains: [tr('1H08', 'west', 'London Victoria', 'Littlehampton')] }];
   const e = show('portslade', pe, '2026-12-16T08:45:07Z');
-  check('an ended closure is not listed: the first row is the next one', e.row, '08:57 |  | Closed for 2m 50s');
-  check('...and the first row leaves the countdown to the box', [e.line, e.sub], ['Closing in 12m 7s', 'Closed for 2m 50s']);
+  check('an ended closure is not listed: the first row is the next one', e.row, '08:57 | In 12 mins | Closed for 2m 50s');
+  check('...and the box counts down to the same closure', [e.line, e.sub], ['Closing in 12m 7s', 'Closed for 2m 50s']);
 }
 
 console.log('\nDecision 2: a train is held');
@@ -154,7 +155,7 @@ console.log('\nAn hour or more away: hours and minutes, lengths to the nearest m
     { start: '2026-12-27T07:05:32Z', predictedStart: '2026-12-27T07:05:32Z', end: '2026-12-27T07:07:23Z', trains: [t('1F93', 'up', 'Eastbourne', 'Haywards Heath', '2026-12-27T07:07:00Z')] }];
   const v = show('polegate', ps, '2026-12-26T07:43:04Z');
   check('Polegate 07:43:04: box', v.box, ['BARRIERS OPEN', 'Closing in 13h 44m', 'Closed for 3 mins']);
-  check('...the rows', v.rows, ['21:27 |  | Closed for 3 mins', '23:10 | In 15h 27m | Closed for 2 mins', '07:05 | In 23h 22m | Closed for 2 mins']);
+  check('...the rows', v.rows, ['21:27 | In 13h 44m | Closed for 3 mins', '23:10 | In 15h 27m | Closed for 2 mins', '07:05 | In 23h 22m | Closed for 2 mins']);
   const n = show('polegate', ps, '2026-12-26T20:47:32Z');
   check('40 minutes away: to the second', [n.line, n.sub, n.rows[0].split(' | ')[2]], ['Closing in 40m 0s', 'Closed for 3m 10s', 'Closed for 3m 10s']);
   const shut = show('polegate', ps, '2026-12-26T21:28:43Z');
@@ -168,14 +169,18 @@ console.log('\nAn hour or more away: hours and minutes, lengths to the nearest m
   check('no opening at all', show('portslade', none, '2026-12-16T08:59:02Z').box, ['BARRIERS CLOSED', 'Opening in 1m 0s', '']);
   // All day, through both closures: nothing on the page is 60 minutes or more in minutes, no hours carry seconds, and the
   // status box gives the same length as that closure's own row.
-  // ("In 60 min" is right: a rounded pill in the last 30 s before the hour, as it always read.)
-  let drawn = 0; const bad = [];
+  // ("In 60 mins" is right: a rounded pill in the last 30 s before the hour, as it always read.)
+  let drawn = 0; const bad = [], noPill = [], pills = new Set();
   for (let ms = RealDate.parse('2026-12-26T07:43:04Z'); ms < RealDate.parse('2026-12-27T07:10:00Z'); ms += 17000) {
     const p = show('polegate', ps, new RealDate(ms).toISOString()), all = [...p.box, ...p.rows].join(' | '); drawn++;
     const next = p.heading === 'BARRIERS CLOSED' || !/^Closed for/.test(p.sub) ? null : p.sub;
     if (/\b(?!60 min)([6-9]\d|\d{3,})(m| min)/.test(all) || /\dh \d+m \d/.test(all) || (next && next !== p.row.split(' | ')[2])) bad.push(new RealDate(ms).toISOString() + ' ' + all);
+    p.rows.map(r => r.split(' | ')).filter(r => r[0] !== 'Now').forEach(r => { pills.add(r[1]);
+      if (!/^(In (1 min|([2-9]|\d\d) mins|\d+h \d+m|under a minute)|Overdue)$/.test(r[1])) noPill.push(new RealDate(ms).toISOString() + ' ' + r.join(' | ')); });
   }
   check('the whole day, ' + drawn + ' moments: none in long minutes, box and row agree', bad.slice(0, 3), []);
+  check('...every row still to come has its pill, "1 min" or "2 mins"', noPill.slice(0, 3), []);
+  check('...both were drawn', [pills.has('In 1 min'), pills.has('In 2 mins')], [true, true]);
 }
 
 console.log('Rich, 28 Dec 2026: Barriers open / Closing soon / Barriers closed');
@@ -190,7 +195,7 @@ console.log('Rich, 28 Dec 2026: Barriers open / Closing soon / Barriers closed')
   const down = show('portslade', [{ start: '2026-12-16T08:59:00Z', predictedStart: '2026-12-16T08:59:00Z', end: '2026-12-16T09:01:36Z', closeConfirmed: true, trains: [tr('1H08', 'west', 'London Victoria', 'Littlehampton')] },
     { start: '2026-12-16T09:12:40Z', predictedStart: '2026-12-16T09:12:40Z', end: '2026-12-16T09:15:20Z', trains: [tr('1N18', 'west', 'Brighton', 'Southampton Central')] }], now);
   check('closed: box / rows', [...down.box, ...down.rows],
-        ['BARRIERS CLOSED', 'Opening in 1m 36s', 'Open for 11 mins', 'Now |  | Open in 1m 36s', '09:12 | In 13 min | Closed for 2m 40s']);
+        ['BARRIERS CLOSED', 'Opening in 1m 36s', 'Open for 11 mins', 'Now |  | Open in 1m 36s', '09:12 | In 13 mins | Closed for 2m 40s']);
   // ...and that train not yet seen comes after this closure, before the next one: open until around its time, no length.
   setNow(RealDate.parse(now));
   app.useTrains(app.takeData({ upcomingClosures: [{ start: '2026-12-16T08:59:00Z', predictedStart: '2026-12-16T08:59:00Z', end: '2026-12-16T09:01:36Z', closeConfirmed: true, trains: [tr('1H08', 'west', 'London Victoria', 'Littlehampton')] },

@@ -187,7 +187,9 @@ console.log('\nAn hour or more: hours and minutes, no seconds (Rich, 26 Dec 2026
   [[59 * M + 59 * S, '59m 59s'], [H, '1h 0m'], [H + 29 * S, '1h 0m'], [H + 30 * S, '1h 1m'], [2 * H - 20 * S, '2h 0m'],
    [824 * M + 28 * S, '13h 44m'], [827 * M + 39 * S, '13h 48m'], [1402 * M, '23h 22m']]
     .forEach(([ms, want]) => check('countdown, ' + ms / S + ' s', P.fmtCountdown(ms), want));
-  [[59 * M, 'in 59 min'], [59 * M + 40 * S, 'in 60 min'], [H, 'in 1h 0m'], [824 * M + 28 * S, 'in 13h 44m'], [927 * M, 'in 15h 27m']]
+  // "1 min", "2 mins" (Rich, 30 Dec 2026)
+  [[59 * S, 'in under a minute'], [M, 'in 1 min'], [89 * S, 'in 1 min'], [90 * S, 'in 2 mins'], [2 * M, 'in 2 mins'], [11 * M, 'in 11 mins'],
+   [59 * M, 'in 59 mins'], [59 * M + 40 * S, 'in 60 mins'], [H, 'in 1h 0m'], [824 * M + 28 * S, 'in 13h 44m'], [927 * M, 'in 15h 27m']]
     .forEach(([ms, want]) => check('rounded pill, ' + ms / S + ' s', P.fmtWhen(ms, true), want));
   // "Closed for" / "Open for" on the public pages: [length, how far off its event is, wanted]. Nearer than an hour, the
   // same words as before (fmtDownFor); an hour or more, to the nearest minute.
