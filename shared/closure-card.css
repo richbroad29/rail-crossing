@@ -46,6 +46,8 @@
 .cr-train{font-size:15px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
 .cr-pill{grid-column:3;grid-row:1;justify-self:end;font-size:12px;font-weight:700;color:var(--rc-pill-ink);background:var(--rc-pill-bg);border-radius:999px;padding:4px 10px;line-height:1.25;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cr-pill-imminent{color:var(--rc-on-closing);background:var(--rc-closing)}
+/* The smallest phones: "In under a minute" takes two lines, or it left "Southampton" too little room and broke the word. */
+@media (max-width:359px){.cr-pill{max-width:88px;white-space:normal;text-align:center}}
 /* The line height is written out (it is the font's own, 15px): `normal` differs by font, so the rows moved by a pixel when the site's font arrived. */
 .cr-under{grid-column:1 / 3;grid-row:2;font-size:12px;line-height:1.25;font-weight:500;color:var(--rc-dim);white-space:nowrap;font-variant-numeric:tabular-nums}
 .cr-under.cr-now{color:var(--rc-on-closed-soft);font-weight:700}
