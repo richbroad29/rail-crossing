@@ -87,7 +87,9 @@ const readLines = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n'
   check('LA only: BM step kept in its S-Class C-Class log (every frame)', readLines(ccFile('BM')).map(e => e.desc).join(','), '2N77,2N77');
   check('LA only: BM step NOT in any td log', fs.existsSync(tdFile('BM')), false);
   check('LA only: unrequested area in no crossing or S-Class log', fs.existsSync(tdFile('Q9')) || fs.existsSync(ccFile('Q9')), false);
-  // National log (berth-first Phase 0): every area, raw, whatever is configured. Two frames so far.
+  // National log (berth-first Phase 0): every area, raw, whatever is configured. Two frames so far, gathered and written once
+  // a second (src/log-gather.js), so written out here.
+  require('../src/log-gather').flushNow();
   check('national log: every area from every frame, raw', readLines(allFile).map(e => `${e.area_id}:${e.descr}`).join(','),
     'LA:1H23,BM:2N77,Q9:9Z99,LA:1H23,BM:2N77,Q9:9Z99');
   check('national log: receive time and message type kept', ['rx', 'type', 'area_id', 'from', 'to'].every(k => k in readLines(allFile)[0]), true);

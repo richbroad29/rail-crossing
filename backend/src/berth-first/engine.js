@@ -47,6 +47,7 @@ const { TrainGroups, project, minsToMs } = require('./groups');
 const { goesElsewhere, RunHistory } = require('./unlinked');
 const { forecastTimes } = require('./forecast');
 const { OwnOrder } = require('./own-order');
+const { LookAhead } = require('./look-ahead');
 
 const CROSSED_KEEP_MS = 10 * 60e3;     // a train is kept this long after its clear step (barrier-up lags are < 1 min)
 const STALL_DEFAULT_SECS = 300;        // a berth with too few trains for a measured stall threshold
@@ -171,6 +172,7 @@ class BerthFirstEngine {
     const engine = this;
     this.timing.bf = {
       entry: rec => engine.links.get(rec) || null,
+      inView: headcode => !!headcode && engine.view.some(v => v.headcode === headcode || (v.headcodes && v.headcodes.includes(headcode))),
       select: (merged, now) => engine._select(merged, now),
       lost: id => !engine.tracker.has(id),
       group: id => engine.groupOfId.get(id) || null,
@@ -187,6 +189,7 @@ class BerthFirstEngine {
       // elsewhere (the timing's own rules, unchanged).
       forecastCross: (entry, nowMs) => { const f = engine._forecastTimes(entry, entry && entry.direction, nowMs); return f ? f.rawCrossMs : null; }
     };
+    if (this.fixes.has('lookAhead')) this.timing.ahead = new LookAhead(this);
     // Every recompute of the timing, however it was triggered (a poll, its own TD events, the hold tick),
     // first brings the links up to date with the tracker.
     const recompute = this.timing._recompute.bind(this.timing);
@@ -831,7 +834,10 @@ class BerthFirstEngine {
   }
 
   // The run records of earlier days (index.js: the run log's last KEEP_DAYS, at startup).
-  loadRunHistory(records) { this.history = new RunHistory().addAll(records); this.decided.clear(); return this.history.records; }
+  loadRunHistory(records) { const add = this.startRunHistory(); for (const r of records || []) add(r); return this.endRunHistory(); }
+  // The same a record at a time: what to hand each to, then what to call at the end (how many were read).
+  startRunHistory() { const h = this.history = new RunHistory(); return r => h.add(r); }
+  endRunHistory() { this.history.pack(); this.decided.clear(); return this.history.records; }
 
   // A tracker merge: the dropped train's open runs are the kept one's.
   _mergeRuns(keepId, dropId) {
@@ -1166,6 +1172,7 @@ class BerthFirstEngine {
   }
 
   getApiState(limit) {
+    if (this.timing.ahead) this.timing.ahead.asked(limit, Date.now());
     const api = this.timing.getApiState(limit);
     api.engine = 'berth-first';
     if (this.timing.computedAt != null) api.computedAt = this.timing.computedAt;

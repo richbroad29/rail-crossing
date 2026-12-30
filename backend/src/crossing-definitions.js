@@ -168,7 +168,8 @@ const ENGINE_FIXES = {
   aheadGone: 'a train in front counts only if it will still be there when this one reaches the point the groups read (groups/facts.js; Polegate)',
   inOrder: 'a train that crosses more than once follows its own timetable in order: each crossing ticked off, the next one expected late or up to two hours early, none left = not counted down (own-order.js; Yapton)',
   bookedMade: 'a train that has made every crossing it is booked for one way is only possible when seen on that approach again (engine.js _bookedAllMade; Wallsend, Pevensey)',
-  earlyReturn: 'a train on its way back is matched to its booked return up to 8 h early once the way out is crossed (engine.js _returnLegs, link.js; Wallsend, Pevensey)'
+  earlyReturn: 'a train on its way back is matched to its booked return up to 8 h early once the way out is crossed (engine.js _returnLegs, link.js; Wallsend, Pevensey)',
+  lookAhead: 'trains are worked out only as far ahead as the rows a page is sent, the whole day only when somebody asks for more (look-ahead.js; the same page, less work)'
 };
 function engineFixesProblems(def) {
   const f = def && def.engineFixes;

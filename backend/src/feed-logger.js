@@ -43,7 +43,7 @@ const STUCK_GRACE_MS = 60 * 1000;
 // Days each log is kept. Every folder here is gzipped the day after it is written.
 // td-all is written by td-listener.js (the national C-Class log) but rotated here, with the others
 // that are gzipped daily rather than after 7 days: they are the big ones.
-// One policy for every log (retention.js: Rich 2026-11-19, 120 days from 2026-12-01). Volume test 2026-11-19 (evening
+// One policy for every log (retention.js: Rich: 45 days since 2026-12-30). Volume test 2026-11-19 (evening
 // rate): TRUST ~670 MB/day raw at ~16x, national C-Class ~280 MB/day raw at ~6-9x. VSTP is tiny.
 const { KEEP_DAYS: KEEP } = require('./retention');
 // runs: the berth-first engines' run records (src/run-log.js, Yapton ticket 26 part 4), read back at startup.

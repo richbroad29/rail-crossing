@@ -22,9 +22,10 @@ const LONDON_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London',
 const EARLY_HOUR = 4;   // first seen before 04:00 London: a late run of the day before's working may be what it is
 
 const F = require('../groups/facts');
+const { PackedLists } = require('./packed-lists');
 
 const PAST_WINDOW_MINS = 60, PAST_MIN_RUNS = 3, RECENT_DAYS = 30, SHARE_MIN = 10, CUT = 0.5;
-const KEEP_DAYS = 120;     // = every log's retention (retention.js): the history read at startup, and kept while running
+const { KEEP_DAYS } = require('../retention');   // every log's retention: the history read at startup, and kept while running
 
 // London day number and minute of day of a moment. The offset from UTC is looked up once per UTC hour.
 const offsetCache = new Map();
@@ -52,11 +53,16 @@ const typeOf = label => F.typeOf(label || '', false);
 //   { crossing, day, dir, id, berths: [[berth, ms, label], ...] (outside the last junction, first time in each),
 //     crossedAt (ms of its clear step) | null, crossedAs (its label then), linked, off, linkKnown (false: the day was
 //     linked against another day's timetable - left out of the type share) }
-// past:  dir|berth|label -> packed visits ((day * 1440 + minute) * 4 + crossed as this label (1) + crossed at all (2))
-// share: dir|berth|type and dir|berth|* -> Map(day -> [runs, crossed as this label]), unlinked runs only
+// past:  dir|berth|label -> visits, each one number ((day * 1440 + minute) * 4 + crossed as this label (1) + crossed at all (2))
+// share: dir|berth|type and dir|berth|* -> day, runs, crossed as this label, again and again; unlinked runs only
+// Both are held packed (packed-lists.js); the runs added since the last packing are held loose beside them, in the same
+// shape, and every question is asked of both. Packed at startup, once a day (prune), and whenever LOOSE_MAX visits are loose.
 // A decision reads one key's visits (a train's own, <= ~2 a day for KEEP_DAYS) and two keys' day totals: bounded.
+const LOOSE_MAX = 50000;
 class RunHistory {
-  constructor() { this.past = new Map(); this.share = new Map(); this.records = 0; this.visits = 0; }
+  constructor() { this.records = 0; this.visits = 0; this.past = PackedLists.EMPTY; this.share = PackedLists.EMPTY; this._loosen(); }
+
+  _loosen() { this.newPast = new Map(); this.newShare = new Map(); this.loose = 0; }
 
   add(rec) {
     if (!rec || !Array.isArray(rec.berths) || !rec.dir) return;
@@ -67,25 +73,38 @@ class RunHistory {
       const { n, mod } = londonDayMin(ms);
       const xAny = rec.crossedAt != null && rec.crossedAt > ms, xSame = xAny && rec.crossedAs === label;
       const k = `${rec.dir}|${b}|${label}`;
-      let a = this.past.get(k); if (!a) this.past.set(k, (a = []));
+      let a = this.newPast.get(k); if (!a) this.newPast.set(k, (a = []));
       a.push((n * 1440 + mod) * 4 + (xSame ? 1 : 0) + (xAny ? 2 : 0));
-      this.visits++;
+      this.visits++; this.loose++;
       if (!forShare) continue;
       for (const t of [typeOf(label), '*']) {
         const sk = `${rec.dir}|${b}|${t}`;
-        let m = this.share.get(sk); if (!m) this.share.set(sk, (m = new Map()));
-        const c = m.get(n) || [0, 0]; c[0]++; if (xSame) c[1]++; m.set(n, c);
+        let m = this.newShare.get(sk); if (!m) this.newShare.set(sk, (m = []));
+        let i = 0; while (i < m.length && m[i] !== n) i += 3;
+        if (i === m.length) m.push(n, 0, 0);
+        m[i + 1]++; if (xSame) m[i + 2]++;
       }
     }
+    if (this.loose >= LOOSE_MAX) this.pack();
   }
-  addAll(recs) { for (const r of recs || []) this.add(r); return this; }
+  addAll(recs) { for (const r of recs || []) this.add(r); return this.pack(); }
+
+  // Everything loose into the packed store; with `lo`, forgetting the days before it.
+  pack(lo = -Infinity) {
+    const visitsFrom = l => { let i = 0; while (i < l.length && l[i] >= lo * 5760) i++; return i === l.length ? l : l.filter(v => v >= lo * 5760); };
+    const daysFrom = l => { const out = []; for (let i = 0; i < l.length; i += 3) if (l[i] >= lo) out.push(l[i], l[i + 1], l[i + 2]); return out; };
+    const all = lo === -Infinity;
+    this.past = this.past.merged(this.newPast, all ? null : visitsFrom);
+    this.share = this.share.merged(this.newShare, all ? null : daysFrom);
+    this._loosen();
+    return this;
+  }
 
   // Forget evidence older than KEEP_DAYS (run once a day).
-  prune(nowMs) {
-    const lo = londonDayMin(nowMs).n - KEEP_DAYS;
-    for (const [k, a] of this.past) { const b = a.filter(v => Math.floor(v / 5760) >= lo); if (!b.length) this.past.delete(k); else if (b.length !== a.length) this.past.set(k, b); }
-    for (const [k, m] of this.share) { for (const d of [...m.keys()]) if (d < lo) m.delete(d); if (!m.size) this.share.delete(k); }
-  }
+  prune(nowMs) { this.pack(londonDayMin(nowMs).n - KEEP_DAYS); }
+
+  // A key's lists: the packed one, then the loose one.
+  _of(packed, loose, key) { return [packed.get(key), loose.get(key)].filter(Boolean); }
 
   /**
    * Steps 2 and 3 for an unlinked train carrying `label`, in `berth`, direction `dir`, at nowMs.
@@ -96,7 +115,7 @@ class RunHistory {
     const { n, mod } = londonDayMin(nowMs);
     const res = (by, runs, crossed) => ({ timed: runs > 0 && crossed / runs >= CUT, by, runs, crossed });
     let all = 0, allX = 0, rec = 0, recX = 0;
-    for (const v of this.past.get(`${dir}|${berth}|${label}`) || []) {
+    for (const visits of this._of(this.past, this.newPast, `${dir}|${berth}|${label}`)) for (const v of visits) {
       const vn = Math.floor(v / 5760), vm = Math.floor(v / 4) % 1440;
       if (vn >= n || vn < n - KEEP_DAYS || circ(vm, mod) > PAST_WINDOW_MINS) continue;
       const x = opts.anyName ? (v & 2) : (v & 1);
@@ -105,7 +124,11 @@ class RunHistory {
     }
     if (rec >= PAST_MIN_RUNS) return res('past runs', rec, recX);
     if (all >= PAST_MIN_RUNS) return res('past runs', all, allX);
-    const sum = key => { let t = 0, x = 0; const m = this.share.get(key); if (m) for (const [d, c] of m) if (d < n && d >= n - KEEP_DAYS) { t += c[0]; x += c[1]; } return [t, x]; };
+    const sum = key => {
+      let t = 0, x = 0;
+      for (const m of this._of(this.share, this.newShare, key)) for (let i = 0; i < m.length; i += 3) if (m[i] < n && m[i] >= n - KEEP_DAYS) { t += m[i + 1]; x += m[i + 2]; }
+      return [t, x];
+    };
     const [tt, tx] = sum(`${dir}|${berth}|${typeOf(label)}`);
     if (tt >= SHARE_MIN) return res('type share', tt, tx);
     const [at, ax] = sum(`${dir}|${berth}|*`);

@@ -14538,6 +14538,7 @@
     }
   },
   "engineFixes": [
-    "inOrder"
+    "inOrder",
+    "lookAhead"
   ]
 }

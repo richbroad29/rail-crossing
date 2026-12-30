@@ -64,22 +64,22 @@ const download = async (day, dst) => {
   r = await A.runOnce({ download, fullFile: full, today: '2026-11-26' });
   check('seven days on: a new full is archived', r.full, 'cif-full-2026-11-26-5302.json.gz');
 
-  // Pruning: past KEEP_DAYS (120) goes, except the full that is the base of the oldest kept update.
-  // On 26 Nov the update of 29 Jul (120 days) is kept, so its base, the full of 21 Jul (128 days), stays.
-  cif(path.join(archive, 'cif-update-2026-07-21-5200.json.gz'), 'update', 5200, '2026-07-21T00:30:00Z');
-  cif(path.join(archive, 'cif-update-2026-07-29-5208.json.gz'), 'update', 5208, '2026-07-29T00:30:00Z');
-  cif(path.join(archive, 'cif-full-2026-07-21-5200.json.gz'), 'full', 5200, '2026-07-21T00:30:00Z');
-  cif(path.join(archive, 'cif-full-2026-07-11-5190.json.gz'), 'full', 5190, '2026-07-11T00:30:00Z');
+  // Pruning: past KEEP_DAYS (45) goes, except the full that is the base of the oldest kept update.
+  // On 26 Nov the update of 12 Oct (45 days) is kept, so its base, the full of 4 Oct (53 days), stays.
+  cif(path.join(archive, 'cif-update-2026-10-04-5200.json.gz'), 'update', 5200, '2026-10-04T00:30:00Z');
+  cif(path.join(archive, 'cif-update-2026-10-12-5208.json.gz'), 'update', 5208, '2026-10-12T00:30:00Z');
+  cif(path.join(archive, 'cif-full-2026-10-04-5200.json.gz'), 'full', 5200, '2026-10-04T00:30:00Z');
+  cif(path.join(archive, 'cif-full-2026-09-24-5190.json.gz'), 'full', 5190, '2026-09-24T00:30:00Z');
   fs.writeFileSync(path.join(archive, 'notes.txt'), '');
   r = await A.runOnce({ download, fullFile: full, today: '2026-11-26' });
   check('prune: old update and the older full go; the base of the oldest kept update stays',
-    r.pruned.sort(), ['cif-full-2026-07-11-5190.json.gz', 'cif-update-2026-07-21-5200.json.gz']);
-  // Two days later (window starts 31 Jul) a newer full of 28 Jul is the base, so 21 Jul goes.
-  cif(path.join(archive, 'cif-full-2026-07-28-5207.json.gz'), 'full', 5207, '2026-07-28T00:30:00Z');
+    r.pruned.sort(), ['cif-full-2026-09-24-5190.json.gz', 'cif-update-2026-10-04-5200.json.gz']);
+  // Two days later (window starts 14 Oct) a newer full of 11 Oct is the base, so 4 Oct goes.
+  cif(path.join(archive, 'cif-full-2026-10-11-5207.json.gz'), 'full', 5207, '2026-10-11T00:30:00Z');
   r = await A.runOnce({ download, fullFile: full, today: '2026-11-28' });
-  check('prune: once a newer full is the base, the old one goes (with the update now past 120 days)',
-    r.pruned.sort(), ['cif-full-2026-07-21-5200.json.gz', 'cif-update-2026-07-29-5208.json.gz']);
-  check('prune: the 28 Jul full stays as the base of the window', fs.existsSync(path.join(archive, 'cif-full-2026-07-28-5207.json.gz')), true);
+  check('prune: once a newer full is the base, the old one goes (with the update now past 45 days)',
+    r.pruned.sort(), ['cif-full-2026-10-04-5200.json.gz', 'cif-update-2026-10-12-5208.json.gz']);
+  check('prune: the 11 Oct full stays as the base of the window', fs.existsSync(path.join(archive, 'cif-full-2026-10-11-5207.json.gz')), true);
   check('prune: unrelated files left alone', fs.existsSync(path.join(archive, 'notes.txt')), true);
 
   // A wrong file in the full's place is refused, not archived as a full.

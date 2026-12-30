@@ -441,13 +441,14 @@ async function main() {
   // A shadow too (a berth-first engine seeds its copied timing the same way), with a shadow's fault guard.
   engines.forShadows('sighting seed', sh => seedSightingsFromLog([sh]));
   // Unlinked trains' past runs (ticket 26 part 4): each berth-first engine reads its crossing's run records of the last
-  // 120 days, and writes each run it ends to the day's run log (src/run-log.js).
+  // KEEP_DAYS (retention.js), and writes each run it ends to the day's run log (src/run-log.js).
   if (Object.values(crossingsConfig).some(usesBerthFirst)) {
     try {
-      const byCrossing = runLog.readRecent(feedLogger.logDir('runs'));
-      for (const [id, role, eng] of engines.all()) {
-        if (typeof eng.loadRunHistory !== 'function') continue;
-        const n = eng.loadRunHistory(byCrossing.get(id) || []);
+      const reads = engines.all().filter(([, , eng]) => typeof eng.loadRunHistory === 'function'), of = new Map();
+      for (const [id, , eng] of reads) of.set(id, [...(of.get(id) || []), eng.startRunHistory()]);
+      runLog.eachRecent(feedLogger.logDir('runs'), r => { for (const add of of.get(r.crossing) || []) add(r); });
+      for (const [id, role, eng] of reads) {
+        const n = eng.endRunHistory();
         eng.runLog = rec => runLog.append(feedLogger.logDir('runs'), rec);
         console.log(`[${id}] ${role} berth-first: ${n} run record(s) of the last ${runLog.KEEP_DAYS} days read for unlinked trains`);
       }

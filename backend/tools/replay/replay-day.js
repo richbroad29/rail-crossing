@@ -196,7 +196,7 @@ hearCancellations(warm);
 let schedSwitched = !schedPrev;
 if (HIST_DIR) {
   const runLog = require(B('src/run-log'));
-  const recs = (runLog.readRecent(HIST_DIR, warm, 120).get(id) || []).filter(r => Math.max(0, r.crossedAt || 0, ...(r.berths || []).map(b => b[1])) + 30 * 60e3 < warm);
+  const recs = (runLog.readRecent(HIST_DIR, warm).get(id) || []).filter(r => Math.max(0, r.crossedAt || 0, ...(r.berths || []).map(b => b[1])) + 30 * 60e3 < warm);
   silence(() => eng.loadRunHistory(recs));
   tt.history = { records: recs.length, visits: eng.history.visits };
 }
