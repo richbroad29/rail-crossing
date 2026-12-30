@@ -18,6 +18,9 @@ let pass = 0, fail = 0;
 function check(label, actual, expected) { const a = JSON.stringify(actual), e = JSON.stringify(expected); if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; } }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-')), day = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10), why = f => { try { f(); return null; } catch (e) { return e.message; } };
 
+// a day's cancellation messages, from one hour of it to another
+const heard = (d, from = 0, to = 23.9) => zlib.gzipSync([from, to].map(h => JSON.stringify({ rx: Date.parse(d + 'T00:00:00Z') + h * 36e5, t: 'named' })).join('\n') + '\n');
+
 (async () => {
   console.log('A. The days');
   { const pack = path.join(tmp, 'pack'), full = path.join(tmp, 'full'); for (const d of [path.join(pack, 'manifest'), path.join(full, 'sclass')]) fs.mkdirSync(d, { recursive: true });
@@ -33,8 +36,10 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-')), day = (d, n) => n
     c.state.looks = [{ days: r.test }];
     check('after a look those days test nothing again: it stops and says how many are missing', why(() => L.chooseDays(c, '2026-06-30', false)), 'only 0 whole days nobody has looked at (after 2026-12-19), 14 needed');
     c.state.looks = []; const none = why(() => L.chooseDays(c, '2026-06-30', true)); check('once the app reads cancellations, days without them are not used, and the stop says that is why', [/^only 0 whole days/.test(none), /have no cancellations/.test(none)], [true, true]);
-    fs.mkdirSync(path.join(pack, 'cancellations'), { recursive: true }); const every = fs.readdirSync(path.join(pack, 'manifest')).map(f => f.slice(0, 10)).sort(), lost = r.test[5]; for (const d of [L.dayShift(every[0], -2), L.dayShift(every[0], -1), ...every]) if (d !== lost) fs.writeFileSync(path.join(pack, 'cancellations', `cancellations-${d}.jsonl.gz`), 'x');
-    const q = L.chooseDays(c, '2026-06-30', true); check('one day\'s cancellations missing: it and the two days after are left out, still 14 test days', [q.test.length, [0, 1, 2].some(n => q.test.includes(L.dayShift(lost, n)))], [14, false]); }
+    fs.mkdirSync(path.join(pack, 'cancellations'), { recursive: true }); const every = fs.readdirSync(path.join(pack, 'manifest')).map(f => f.slice(0, 10)).sort(), lost = r.test[5]; for (const d of [L.dayShift(every[0], -2), L.dayShift(every[0], -1), ...every]) if (d !== lost) fs.writeFileSync(path.join(pack, 'cancellations', `cancellations-${d}.jsonl.gz`), heard(d));
+    const q = L.chooseDays(c, '2026-06-30', true); check('one day\'s cancellations missing: it and the two days after are left out, still 14 test days', [q.test.length, [0, 1, 2].some(n => q.test.includes(L.dayShift(lost, n)))], [14, false]);
+    fs.writeFileSync(path.join(pack, 'cancellations', `cancellations-${lost}.jsonl.gz`), heard(lost, 9.75)); const h = L.chooseDays(c, '2026-06-30', true); check('that day\'s file is there but starts at 09:45: the same three days are left out', [h.test, h.leftOut.length], [q.test, q.leftOut.length]);
+    fs.writeFileSync(path.join(pack, 'cancellations', `cancellations-${lost}.jsonl.gz`), heard(lost)); check('made whole: they are used again', L.chooseDays(c, '2026-06-30', true).test.includes(lost), true); }
 
   console.log('B. Steps');
   { const c = L.context('t', { work: path.join(tmp, 'work'), logs: tmp }), f = c.w('out.json'); let runs = 0; const say = c.say; c.say = () => {};
@@ -94,8 +99,10 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-')), day = (d, n) => n
 
   { const m = [{ name: 'c', figure: 'cancelledListed', most: 0, level: 'stop', needs: 'src/cancellations.js' }], h = (f, has) => J.hold(f, 'x', { x: m }, () => has).map(r => r.ok);
     check('cancelled trains: not asked before the app has them; none listed passes; one listed, or nothing measured, stops', [h({}, false), h({ cancelledListed: [] }, true), h({ cancelledListed: ['x'] }, true), h({}, true)], [[], [true], [false], [false]]);
-    const lg = path.join(tmp, 'can'); fs.mkdirSync(path.join(lg, 'cancellations'), { recursive: true }); for (const d of ['2026-12-01', '2026-12-03']) fs.writeFileSync(path.join(lg, 'cancellations', `cancellations-${d}.jsonl.gz`), 'x');
-    const only = on => L.missingInputs('2026-12-03', lg, lg, lg, on).filter(x => /cancellations/.test(x)); check('a day without the cancellations of the day before is named, once the app reads them', [only(false), only(true)], [[], ['the cancellations of 2026-12-02']]); }
+    const lg = path.join(tmp, 'can'); fs.mkdirSync(path.join(lg, 'cancellations'), { recursive: true }); for (const d of ['2026-12-01', '2026-12-03']) fs.writeFileSync(path.join(lg, 'cancellations', `cancellations-${d}.jsonl.gz`), heard(d));
+    const only = on => L.missingInputs('2026-12-03', lg, lg, lg, on).filter(x => /cancellations/.test(x)); check('a day without the cancellations of the day before is named, once the app reads them', [only(false), only(true)], [[], ['the cancellations of 2026-12-02']]);
+    for (const [what, b] of [['stops at 14:00', heard('2026-12-02', 0, 14)], ['is cut off', heard('2026-12-02').subarray(0, 30)]]) { fs.writeFileSync(path.join(lg, 'cancellations', 'cancellations-2026-12-02.jsonl.gz'), b); check(`a file that ${what} counts as missing`, only(true), ['the cancellations of 2026-12-02']); }
+    fs.writeFileSync(path.join(lg, 'cancellations', 'cancellations-2026-12-02.jsonl.gz'), heard('2026-12-02')); check('a whole one does not', only(true), []); }
 
   { const lg = path.join(tmp, 'ret', 'sclass'), def = { directions: { up: {}, down: {} }, td: { area: 'X', up: { clear: { from: '1', to: '2' } }, down: { clear: { from: '3', to: '4' } } } }; fs.mkdirSync(lg, { recursive: true });
     const put = (d, l) => fs.writeFileSync(path.join(lg, `cclass-X-${d}.jsonl`), l.map(([t, desc, from, to]) => JSON.stringify({ event: 'CA', ts: `${d}T${t}Z`, desc, from, to })).join('\n')); const U = ['1', '2'], D = ['3', '4'];

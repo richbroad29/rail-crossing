@@ -98,14 +98,21 @@ function context(id, opt) {
 }
 
 // ---- the days: chosen once, before anything is fitted, and not moved afterwards ----
-// the app takes off the trains cancelled on the day (live-crossings ticket 16): a replayed day then needs their messages for itself and the two days before
-const CANCELS = path.join(ROOT, 'src/cancellations.js'), cancelsMissing = (logs, d) => [0, -1, -2].map(n => dayShift(d, n)).filter(x => !['', '.gz'].some(z => exists(path.join(logs, 'cancellations', `cancellations-${x}.jsonl${z}`))));
+// the app takes off the trains cancelled on the day (live-crossings ticket 16): a replayed day then needs their messages for itself and the two days before.
+// A file that starts late or stops early counts as missing: the server's own first one, 30 Dec 2026, starts at 09:45
+const CANCELS = path.join(ROOT, 'src/cancellations.js'), read = new Map();
+function wholeDay(f, d) {
+  const s = fs.statSync(f), k = `${f}|${s.size}|${s.mtimeMs}`; if (read.has(k)) return read.get(k);
+  let ok = false; try { const b = fs.readFileSync(f), l = (f.endsWith('.gz') ? zlib.gunzipSync(b) : b).toString().trim().split('\n'), h = x => (JSON.parse(x).rx - Date.parse(`${d}T00:00:00Z`)) / 36e5; ok = h(l[0]) >= -1 && h(l[0]) <= 1 && h(l[l.length - 1]) >= 23; } catch (e) { /* cut short or unreadable: not whole */ }
+  read.set(k, ok); return ok;
+}
+const cancelsMissing = (logs, d) => [0, -1, -2].map(n => dayShift(d, n)).filter(x => !['', '.gz'].map(z => path.join(logs, 'cancellations', `cancellations-${x}.jsonl${z}`)).some(f => exists(f) && wholeDay(f, x)));
 function chooseDays(c, first, cancels = exists(CANCELS)) {
   const all = fs.readdirSync(path.join(c.pack, 'manifest')).map(f => (f.match(/^(\d{4}-\d\d-\d\d)\.json$/) || [])[1]).filter(Boolean).sort(), looked = c.state.looks.flatMap(l => l.days).sort().pop() || '';
   const shuts = J.closuresOf(c.full, c.seed.barrier.crossing, all), per = d => shuts.filter(x => new Date(x.down).toISOString().slice(0, 10) === d).length, usual = all.map(per).sort((a, b) => a - b)[Math.floor(all.length / 2)];
   const { ok, refused } = checkDays(c.pack, all, false), good = ok.filter(d => per(d) >= usual / 4), quiet = ok.filter(d => !good.includes(d)), deaf = cancels ? good.filter(d => cancelsMissing(c.pack, d).length) : [], heard = good.filter(d => !deaf.includes(d));
-  const fresh = heard.filter(d => d > looked), test = fresh.slice(-TEST_DAYS), before = heard.filter(d => d < test[0])   /* days once tested on may be learned from, but only later ones can test again */, notes = [...refused, ...quiet.map(d => `${d}: only ${per(d)} closures (usual ${usual}): line closure?`), ...deaf.map(d => `${d}: not every cancellation of it and the two days before is in the log copy`)];
-  if (test.length < TEST_DAYS) throw new Stop(`only ${test.length} whole days nobody has looked at${looked ? ` (after ${looked})` : ''}, ${TEST_DAYS} needed${deaf.length ? `; ${deaf.length} more have no cancellations in the log copy` : ''}`, `copy the newest days (tools/pack/pack-sync.sh) or wait ${TEST_DAYS - test.length} more days`);
+  const fresh = heard.filter(d => d > looked), test = fresh.slice(-TEST_DAYS), before = heard.filter(d => d < test[0])   /* days once tested on may be learned from, but only later ones can test again */, notes = [...refused, ...quiet.map(d => `${d}: only ${per(d)} closures (usual ${usual}): line closure?`), ...deaf.map(d => `${d}: the cancellations of it and the two days before are not all in the log copy, whole`)];
+  if (test.length < TEST_DAYS) throw new Stop(`only ${test.length} whole days nobody has looked at${looked ? ` (after ${looked})` : ''}, ${TEST_DAYS} needed${deaf.length ? `; ${deaf.length} more have no cancellations, or part of a day's, in the log copy` : ''}`, `copy the newest days (tools/pack/pack-sync.sh) or wait ${TEST_DAYS - test.length} more days`);
   const faults = []; for (let i = before.length - 1; i >= 0 && faults.length < FAULT_DAYS; i--) if (!faults.some(d => weekday(d) === weekday(before[i]))) faults.unshift(before[i]);
   if (faults.length < 5 || !faults.some(d => weekday(d) === 0)) throw new Stop(`only ${faults.length} different days of the week before the test days, a Sunday among at least 5 needed`, 'more whole days are needed in the log copy');
   return { build: { from: first, to: dayShift(faults[0], -1) }, faults, test, leftOut: notes };
