@@ -65,7 +65,7 @@ into `~/rc-data/launch/jobs` while it runs (0: no new job). In order, each step 
 | Step | What it does | It stops when |
 |---|---|---|
 | barrier | Its real closures, decoded from the raw signalling days | under 200 closures; address not in `sclass.json` |
-| days | Test: the 14 newest whole days. Faults: one of each weekday just before. Fit: all before | too few whole days (says how many more) |
+| days | Test: the 14 newest whole days. Faults: one of each weekday just before. Fit: all before. A day counts only with its own cancellations and those of the two days before | too few whole days (says how many more) |
 | routes | Every way in, learned berth by berth | a hand-over between areas that doesn't join |
 | settings, definition | Groups, triggers, leads, lags, who shares a closure, the waits; then written | the app reads under 99% of closures as they were fitted |
 | timetables | Each day's, as the server would have had it | a booked train thrown away |
@@ -76,6 +76,10 @@ into `~/rc-data/launch/jobs` while it runs (0: no new job). In order, each step 
 
 **The bars** (`tools/launch/marks.json`, each with the known-bad build it was checked to catch) are the same at every crossing. They move only with Rich's word, never to let one crossing through.
 `look` marks go into the report for Rich to weigh; `stop` marks stop.
+
+**Trains cancelled on the day are off the page** (Rich, 28 Dec 2026; gate 14 of the old process, now two of the marks). No setting: every crossing has it from the shared code (`src/cancellations.js`). A
+train still listed over 5 s after it is cancelled stops the launch, unless the signalling has it. The days need `cancellations/` in the log copy: `pack-sync.sh` brings what the server has written, and
+`tools/replay/cancellations-cut.js` makes older days from its TRUST log. A file that covers part of its day counts as missing: 9-13 Dec 2026 can't be used, nor can 30 Dec to 1 Jan until 30 Dec is made whole.
 
 ### When it stops
 
@@ -94,10 +98,10 @@ On `main`'s side, on a branch from `origin/main`. `node scripts/build-crossings.
 1. **Position, by eye:** its `lat`/`lon` in `scripts/crossing-list.csv` against satellite pictures and OpenStreetMap (Network Rail is sometimes 80-200 m off); correct it, note it in `position_check`, set `hand_checked=yes`.
 2. **Map picture:** `node scripts/render-local-maps.mjs <id>`; look at `<id>/local-map.webp`.
 3. **Type in plain words:** an entry in `TYPE_WORDS` (`scripts/build-crossings.js`) if no live crossing has its type.
-4. **Figures**, if a barrier record can be read (`backend/scripts/crossing-figures.js`, into `scripts/data/crossing-figures.json` under its crossing number); without any it launches with those questions left out.
+4. **Figures**, if a barrier record can be read (`backend/scripts/crossing-figures.js`, into `scripts/data/crossing-figures.json` under its crossing number); without any it launches with that part of the About fold left out. Read the fold on the built page.
 5. **Place names:** the report lists every place its trains start or end at that nobody has named. Propose a name for each: usually the station nearby + Depot / Sidings / Yard / Quarry; a signal = that
    station; an abbreviation you can't expand = the town alone, never a guess. After "go" they go into `config/place-names.json` (`names`, or `kept`); check with `node test/corpus.test.js`.
-6. Look at each page at 390 px wide.
+6. Look at each page at 390 px wide: it has what every live crossing has (Rich, 29 Dec 2026), the big status box with the folding sign, one countdown, the closures list, three folds, two buttons.
 
 ## The batch's checks: `release`
 
@@ -137,8 +141,8 @@ One after the other. A step that fails stops the ones after it.
    `node tools/launch/merge-runs.js data/logs/runs <the copied folder> <id> <a backup folder>`, read what it says, then again with `--write`. Then restart.
 4. **Verify**: every feed connected once, ~10 s apart; a normal first 5-minute berth count; `/health` ok; `https://api.railcrossing.uk/crossing/<id>/stream` gives a snapshot at once; the `Page record:` line names the crossing. An hour later, `free -m` over 250 MB available.
 5. **The pages**: `git fetch`, `node scripts/build-crossings.js`, `--check`, `sh scripts/bump-assets.sh` if `shared/` changed, then **the page check, which must print PASS**:
-   `node .claude/skills/crossing-launch/page-check/page-check.mjs <id> [<id>...]`. It runs Google's own test as a phone and a computer, so nobody runs PageSpeed by hand. Then push.
-6. **After the push**: `node .claude/skills/crossing-audit/scripts/stale-check.js` on the running page; `curl -s -A OAI-SearchBot https://railcrossing.uk/<id>/` shows the title, heading and questions; `node scripts/indexnow.mjs /<id>/ /`.
+   `node .claude/skills/crossing-launch/page-check/page-check.mjs <id> [<id>...]`. It runs Google's own test as a phone and a computer, so nobody runs PageSpeed by hand, and holds the status box to one height for every message at every phone width. Then push.
+6. **After the push**: `node .claude/skills/crossing-audit/scripts/stale-check.js` on the running page; `curl -s -A OAI-SearchBot https://railcrossing.uk/<id>/` shows the title, the heading and the words of its three folds; `node scripts/indexnow.mjs /<id>/ /`.
 7. A new state or new words on a page go into the design system (`CLAUDE.md`).
 
 **A FAIL that looks wrong:** run the same check on a live crossing's page first. If it fails there too, the check is wrong: fix the check and go on. (Polegate waited 24 hours for a second word over a fault in the check itself.)

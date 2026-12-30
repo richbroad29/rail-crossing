@@ -277,23 +277,48 @@ function figureWords(f) {
     busyPerHour: plural(Math.round(f.busyPerHour), 'closure'),
     busiestHour,
     sourceShort: `${src.name}, ${period}`,                                  // for a sentence elsewhere
+    creditHtml: src.licence ? `${esc(src.lead)}, ${esc(period)}.${src.licence}` : '',     // a live page's footer
     sourceHtml: `${esc(src.lead)}, ${esc(period)}${left.length ? `, leaving out ${esc(andList(left))}` : ''}.${src.licence}`
   };
 }
-// The About block (Rich, 14 Dec 2026): the heading, the map, then these questions, collapsed like the
-// homepage's, then the figures' source line. Each is asked the way searchers ask it and answered
-// whole, naming the crossing, so a search result or an AI answer can quote it alone; the same text
-// goes into the page's FAQPage data. Live and coming-soon pages ask the same questions, each with its
-// own crossing's facts: the figure questions only where that crossing has figures, and "when will it
-// next close?" answered by what the page can do (the live times, or the request button).
-// c: { name, road, r (its crossing-list row), typeCode, typeWords, station: {st, d}, fw, live }
+// What the pages say about a crossing, from its own facts. The figure parts appear only where that crossing has figures.
+// c: { name, road, r (its crossing-list row), typeCode, typeWords, station: {st, d}, fw }
 const SIGNALLER_TYPES = new Set(['MCB-CCTV', 'MCB', 'MCB-R', 'MCB-OD']);
+function whereWords(c) {
+  const rest = whereLine(null, c.r);                                   // "Portslade by Sea, Brighton and Hove, East Sussex"
+  return c.road ? `${c.name} is ${/^off /i.test(c.road) ? c.road : `on ${c.road}`} in ${rest}.` : `${c.name} is in ${rest}.`;
+}
+const typeSentence = (c, who) => `${who} has ${c.typeWords.charAt(0).toLowerCase()}${c.typeWords.slice(1)} (Network Rail type ${c.typeCode}).`;
+function barriersQuestion(c) {
+  if (!TYPE_HOW[c.typeCode]) throw new Error(`${c.name}: no "what happens" words for type ${c.typeCode}; add it to TYPE_HOW`);
+  return [SIGNALLER_TYPES.has(c.typeCode) ? `Why are the barriers at ${c.name} down for so long?` : `How do the barriers at ${c.name} work?`,
+    TYPE_HOW[c.typeCode]];
+}
+// A LIVE crossing's About fold (Rich, 29 Dec 2026): under the map, where it is and its type, in one paragraph; how much it
+// goes down, in one part (closures a day, time closed a day, how long each lasts, the busiest time); then why, or how the
+// barriers work. Not here, because the page says it elsewhere: the nearest station (the next fold) and when it next closes
+// (the status box). { intro, qs: [[question, [paragraph, ...]], ...] }; the questions also go into the page's FAQPage data.
+function aboutLive(c) {
+  const n = c.name, fw = c.fw, qs = [];
+  if (fw) qs.push([`How much does ${n} go down?`, [
+    `On an average day ${n} closes ${plural(fw.perDayN, 'time')}, for ${fw.closedDur} in total. Half of all closures last between ${fw.a} and ${fw.b} minutes.`,
+    `It is busiest ${fw.busyRange}, with ${fw.busyPerHour} an hour on average.${fw.busiestHour}`]]);
+  const [q, a] = barriersQuestion(c);
+  qs.push([q, [a]]);
+  return { intro: `${whereWords(c)} ${typeSentence(c, 'It')}`, qs };
+}
+const aboutLiveHtml = x => `<p>${esc(x.intro)}</p>` +
+  x.qs.map(([q, ps]) => `\n        <h3>${esc(q)}</h3>${ps.map(p => `<p>${esc(p)}</p>`).join('')}`).join('');
+// The figures' licence asks for its sentence and a link wherever they are used, or the right to use them ends; it goes in
+// the footer, and a source that asks for nothing gets nothing (Rich, 29 Dec 2026: "only if it's required").
+const figureCreditHtml = fw => fw && fw.creditHtml ? `<div class="footer footer-credit">${fw.creditHtml}</div>` : '';
+
+// A COMING-SOON page's About block (Rich, 14 Dec 2026): the heading, the map, then these questions, collapsed like the
+// homepage's, then the figures' source line. Each is asked the way searchers ask it and answered whole, naming the
+// crossing, so a search result or an AI answer can quote it alone; the same text goes into the page's FAQPage data.
 function questions(c) {
   const n = c.name, fw = c.fw, qs = [];
-  if (!TYPE_HOW[c.typeCode]) throw new Error(`${n}: no "what happens" words for type ${c.typeCode}; add it to TYPE_HOW`);
-  const rest = whereLine(null, c.r);                                   // "Portslade by Sea, Brighton and Hove, East Sussex"
-  qs.push([`Where is ${n}?`, c.road
-    ? `${n} is ${/^off /i.test(c.road) ? c.road : `on ${c.road}`} in ${rest}.` : `${n} is in ${rest}.`]);
+  qs.push([`Where is ${n}?`, whereWords(c)]);
   qs.push([`What is the nearest station to ${n}?`,
     `The nearest station to ${n} is ${c.station.st.name}${/station\)?$/i.test(c.station.st.name) ? '' : ' station'}, ${fmtMiles(c.station.d)} away.`]);
   if (fw) {
@@ -305,12 +330,10 @@ function questions(c) {
       `On an average day ${n} is busiest ${fw.busyRange}, with ${fw.busyPerHour} an hour on average${src}.${fw.busiestHour}`]);
   }
   qs.push([`What type of level crossing is at ${n.replace(/\s+level crossing$/i, '')}?`,
-    `${n} has ${c.typeWords.charAt(0).toLowerCase()}${c.typeWords.slice(1)} (Network Rail type ${c.typeCode}).`]);
-  qs.push([SIGNALLER_TYPES.has(c.typeCode) ? `Why are the barriers at ${n} down for so long?` : `How do the barriers at ${n} work?`,
-    TYPE_HOW[c.typeCode]]);
-  qs.push([`When will ${n} next close?`, c.live
-    ? `The top of this page shows when the barriers at ${n} will next go down and come up, for every train, including freight and empty trains. The times are estimates, not a safety system: always obey the lights and barriers at the crossing.`
-    : `railcrossing.uk doesn't show live barrier times for ${n} yet. You can request them at the top of this page: requests help decide which crossings go live next.`]);
+    typeSentence(c, n)]);
+  qs.push(barriersQuestion(c));
+  qs.push([`When will ${n} next close?`,
+    `railcrossing.uk doesn't show live barrier times for ${n} yet. You can request them at the top of this page: requests help decide which crossings go live next.`]);
   return qs;
 }
 const questionsHtml = qs => '<div class="cq-list">\n' +
@@ -365,14 +388,13 @@ function page(id, d, r, template) {
     url: `${SITE}/${id}/`, where: f.where, stationName: p.stationName,
     typeCode: f.typeCode, typeWords: f.typeWords, directoryUrl: `../${directoryUrl}`, crossingNumber: d.crossingNumber
   };
-  const localMap = localMapHtml(id, d.name, d.road, r.town, d.crossingNumber);
+  const localMap = localMapHtml(id, d.name, d.road, r.town, d.crossingNumber, true);
   const cp = COUNTY_PAGES[f.county];
   const me = DIR.find(x => x.n === Number(d.crossingNumber));
-  const qs = questions({ name: d.name, road: d.road, r, typeCode: f.typeCode, typeWords: f.typeWords,
-    station: nearestStationOf(d.crossingNumber, Number(r.lat), Number(r.lon)), fw: f.fw, live: true });
-  const raw = { jsonLd: jsonLd(id, d, r, f, qs), localMap, nearby: me ? nearbySections(id, me, DIR) : '',
+  const about = aboutLive({ name: d.name, road: d.road, r, typeCode: f.typeCode, typeWords: f.typeWords, fw: f.fw });
+  const raw = { jsonLd: jsonLd(id, d, r, f, about.qs.map(([q, ps]) => [q, ps.join(' ')])), localMap, nearby: me ? nearbyFold(id, me, DIR) : '',
     countyNav: cp ? `<a data-track="county-link: ${esc(id)} page footer" href="${esc(cp.path)}">${esc(f.county)} crossings</a>` : '',
-    figureSource: figureSourceHtml(f.fw), questions: questionsHtml(qs) };                   // {{{x}}}: inserted unescaped
+    about: aboutLiveHtml(about), figureCredit: figureCreditHtml(f.fw) };                    // {{{x}}}: inserted unescaped
   const body = template.replace(/^<!--[\s\S]*?-->\n/, '');     // drop the template's own header
   return body
     .replace(/\{\{\{(\w+)\}\}\}/g, (m, k) => {
@@ -440,7 +462,9 @@ function dropComments(html) {
 // taking the first at least as sharp as itself (PageSpeed, 2026-12-20). `sizes` is the picture's width on the
 // page: the page column (480 px at most) less 68 px of padding, so 412 px on a wide screen.
 const LOCAL_MAP_WIDTHS = [420, 610];      // and the 720 original; scripts/local-map-sizes.mjs makes the same two
-function localMapHtml(slug, name, road, town, crossingNumber) {
+// `folded`: a live page's picture sits in its closed About fold, so the browser fetches it when the fold is opened (lazy); a
+// coming-soon page's is on the first screen, so it is fetched first.
+function localMapHtml(slug, name, road, town, crossingNumber, folded) {
   const lmPath = path.join(ROOT, slug, 'local-map.json');
   if (!fs.existsSync(lmPath) || !fs.existsSync(path.join(ROOT, slug, 'local-map.webp'))) return '';
   const missing = LOCAL_MAP_WIDTHS.filter(w => !fs.existsSync(path.join(ROOT, slug, `local-map-${w}.webp`)));
@@ -452,7 +476,7 @@ function localMapHtml(slug, name, road, town, crossingNumber) {
     (near.length ? `, with ${andList(near)} nearby.` : '.');
   const srcset = LOCAL_MAP_WIDTHS.map(w => `local-map-${w}.webp ${w}w`).concat('local-map.webp 720w').join(', ');
   const img = `<img src="local-map.webp" srcset="${srcset}" sizes="(max-width: 480px) calc(100vw - 68px), 412px" ` +
-    `width="360" height="240" decoding="async" fetchpriority="high" alt="${esc(alt)}">`;
+    `width="360" height="240" decoding="async" ${folded ? 'loading="lazy"' : 'fetchpriority="high"'} alt="${esc(alt)}">`;
   return `<a class="about-map" data-track="map-link: ${esc(slug)} local map" href="${esc(homeMapUrl(crossingNumber))}" aria-label="${esc(`See ${name} on the map`)}">${img}</a>`;
 }
 // The homepage map, starting on one crossing: in the middle, highlighted, with 20 km across showing (shared/home.js, startView).
@@ -750,7 +774,7 @@ const NEAR_STATIONS = (() => {
   return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')).crossings : {};
 })();
 const stationByCrs = new Map(STATIONS.map(st => [st.crs, st]));
-function nearbySections(slug, e, all) {
+function nearbyRows(slug, e, all) {
   const ns = NEAR_STATIONS[e.n];
   const stRows = ns ? ns.sides.map(sd => {
     const st = stationByCrs.get(sd.station), to = sd.towards && stationByCrs.get(sd.towards);
@@ -759,12 +783,22 @@ function nearbySections(slug, e, all) {
     const mi = fmtMiles(milesBetween(e.lat, e.lon, st.lat, st.lon)).replace(' miles', ' mi');
     return `<a class="pm-row" data-track="station-tap: ${esc(slug)} -> ${esc(st.crs)}" href="${esc(homeMapUrl(e.n))}"><span class="pm-row-main"><span class="pm-name">${esc(st.name)}</span><span class="pm-sub">${esc(line2)}</span></span><span class="pm-dist">${esc(mi)}</span><span class="pm-chev" aria-hidden="true">›</span></a>`;
   }).join('') : '';
-  const stations = stRows ? `<section class="section" aria-labelledby="stnHdr">\n    <h2 class="about-hdr" id="stnHdr">Nearby stations</h2>\n    <div class="near-list">${stRows}</div>\n  </section>\n  ` : '';
   // The three nearest other crossings, anywhere in Great Britain.
   const nearRows = all.filter(o => o.n !== e.n).map(o => ({ o, d: milesBetween(e.lat, e.lon, o.lat, o.lon) }))
     .sort((a, b) => a.d - b.d).slice(0, 3)
     .map(({ o, d }) => crossingRow(o, placeOf(o), `nearby-page-tap: ${slug} -> ${o.id || o.pg}`, fmtMiles(d).replace(' miles', ' mi'))).join('');
+  return { stRows, nearRows };
+}
+// A coming-soon page's two sections, and a live page's one fold.
+function nearbySections(slug, e, all) {
+  const { stRows, nearRows } = nearbyRows(slug, e, all);
+  const stations = stRows ? `<section class="section" aria-labelledby="stnHdr">\n    <h2 class="about-hdr" id="stnHdr">Nearby stations</h2>\n    <div class="near-list">${stRows}</div>\n  </section>\n  ` : '';
   return stations + `<section class="section" aria-labelledby="nearHdr">\n    <h2 class="about-hdr" id="nearHdr">Nearby crossings</h2>\n    <div class="near-list">${nearRows}</div>\n  </section>`;
+}
+function nearbyFold(slug, e, all) {
+  const { stRows, nearRows } = nearbyRows(slug, e, all);
+  return `<details class="fold"><summary><h2>Nearby ${stRows ? 'stations and ' : ''}crossings</h2></summary>\n      <div class="fold-in">` +
+    `${stRows ? `<h3>Nearby stations</h3><div class="near-list">${stRows}</div>\n        ` : ''}<h3>Nearby crossings</h3><div class="near-list">${nearRows}</div></div>\n    </details>`;
 }
 
 function soonPage(e, r, all, rows, liveSentence, template) {
@@ -777,7 +811,7 @@ function soonPage(e, r, all, rows, liveSentence, template) {
   const description = `${name} is on ${place} (${county}). ${typeWords}. Nearest station: ${ns.st.name}. Live barrier times are coming soon: request them for this crossing.`;
   const nearby = nearbySections(slug, e, all);
   const fw = figuresOf(e.n);
-  const qs = questions({ name, road: e.road, r, typeCode, typeWords, station: nearestStationOf(e.n, e.lat, e.lon), fw, live: false });
+  const qs = questions({ name, road: e.road, r, typeCode, typeWords, station: nearestStationOf(e.n, e.lat, e.lon), fw });
   const jsonLdText = JSON.stringify({
     '@context': 'https://schema.org',
     '@graph': [

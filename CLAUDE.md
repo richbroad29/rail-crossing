@@ -36,6 +36,9 @@ shared/track.js                  Usage counts (GoatCounter events); event names 
 shared/finder.js                 FINDING CORE — search / nearest / recents / request links, shared by menu + homepage
 shared/menu.js, menu.css         The burger menu on crossing pages
 shared/home.js, home.css         The homepage: search, Nearby, map (MapLibre, loaded after the text)
+shared/map-style.js              The calm base map: homepage map + scripts/render-local-maps.mjs
+redirect-map.html                /map/ → the homepage map (noindex; the live train map came off the site 17 Dec 2026)
+map/                             The live train map's code, kept but left out of the site by _config.yml
 shared/directory.json            The crossing directory: every GB road crossing (generated)
 scripts/crossing-list.csv        MASTER crossing list (Network Rail + road/town/county); edited, never regenerated
 scripts/build-crossings.js       Generates every page/file marked generated, from definitions + the list
@@ -84,12 +87,12 @@ and would restyle the observer wholesale if loaded there).
 A countdown to a physical trigger that has **not fired** is a lower bound, not a prediction. When
 a projected berth strike expires (the train is stopped, not slow), the backend serves the class's
 own lag from its own trigger — close `now + offsetSecs`, open `now + openLagSecs` — and flags it.
-The client renders the bound as a minimum ("59s" with "or more" under it) rather than counting down, and "Overdue"
+The client renders the bound as a minimum ("Closing in 59s or more") rather than counting down, and the reason alone
 once even the bound has passed. **Since 2026-12-20 (live-crossings tickets 06 + 11, Rich approved)** a held close is
 CLOSING SOON when its minimum is within 90 s, like any close (Network Rail's barrier record: imminent in 81.5% of held
-seconds), the line under the heading says why ("Waiting for the train ahead" for `queued`, otherwise "Train slower than
-expected"), and the Next open beside a held close is a minimum too. The page names a state once, in the heading; the boxes
-and rows never repeat it (`.claude/skills/crossing-audit/scripts/say-once-test.js`).
+seconds), and a line of the status box says why ("Waiting for the train ahead" for `queued`, otherwise "Train slower than
+expected"). The page names a state once, in the heading; the lines and
+rows never repeat it (`.claude/skills/crossing-audit/scripts/say-once-test.js`).
 
 `holdingOpen` additionally means **the period is still current past its `end`** — the closure ends
 when the train performs its clear step, not when a clock runs out. Three places must honour that
@@ -130,12 +133,25 @@ The **frontend has no build step** — edit files, push to `main`, GitHub Pages 
 `shared/predict.js`, which both apps use. Until then they were CROSSING CLEAR and BARRIERS DOWN. This file, the backend's
 comments and tests, and older notes still say "BARRIERS DOWN" for the CLOSED state: the same thing. Older rows in the
 feedback Sheet and saved replays carry the old words, so `detect.py` and `regress.py` read both.
-- A line that describes now never repeats the heading: a train not yet seen is "Next closure around 10:26" (was "Open until
-  around"). The boxes about the next close and open say "Lasts 2m 40s" (was "Closed for" / "Open for", which under "Barriers
-  closed" read as how long they had been closed already). The rows keep "Closed for", each beside its clock time.
-- "Barriers closed" is the longest heading: `shared/crossing.css` narrows the barrier drawing below 390px and 375px so it stays
-  on one line. Check any longer heading at 360 and 375px.
-- Questions people search for keep "down" ("How long does … stay down for?").
+- **Three lines, and the page's one countdown (Rich, 28-29 Dec 2026):** the state; when it changes; how long that lasts.
+  Open and closing soon: "Closing in 5m 14s" / "Closed for 1m 40s". Closed: "Opening in 1m 36s" / "Open for 11 mins". Every
+  other case is in `statusLines()` in `shared/crossing.js`. The first closure row leaves its own countdown out (`countedAbove`).
+- "Barriers closed" is the longest heading: the type size in `shared/crossing.css` (`.status-title`) is set from its width, so
+  it fills the box on one line at every width. Change that sum for a longer heading.
+- Questions people search for keep "down" ("How much does … go down?").
+
+### The crossing page (Rich, 2026-12-29)
+
+The same page for every live crossing, from `scripts/templates/crossing-page.html` and `shared/`: the status box with its
+sign, "Upcoming closures", three folds (About, Nearby stations and crossings, How it works), two buttons, the footer. A new
+crossing gets it by being built; `page-check.mjs` (crossing-launch) fails a live page without it. Coming-soon pages have
+their own template and change to this one when they go live.
+- **The sign** (`SIGN`, `drawSign`, `setSign` in `shared/crossing.js`): a bar while closed, an arrow while open, "!" while
+  closing soon, one shape that folds from each to the next in 450 ms ("Fold"). No data = a plain disc, never a symbol.
+  It moves only from a state already drawn, and is put in place at once when the page is out of sight, because browsers hold
+  animation frames back there: `node .claude/skills/crossing-audit/scripts/sign-test.js`.
+- **The status box is one height for every message**, 320 to 430px wide. A new or longer line: run `page-check.mjs`.
+- **Inside a fold, plain text under sub-headings:** nothing is folded twice. The street map is fetched when its fold opens.
 
 ### When the train data stops arriving (2026-12-27)
 
@@ -187,7 +203,7 @@ Nearby cards change colour only: shrinking one makes their swipeable strip jump 
 Movement on the public pages (2026-12-27): only an answer to a tap, or the barrier itself, moves. Things that open also
 close (menu, pop-ups, the map's card), as CSS transitions on the `hidden` attribute (`transition-behavior:allow-discrete`,
 with the old look for browsers without it), so they can be interrupted. The curves are `--rc-ease-out` and
-`--rc-ease-drawer` in theme.css. The booms swing only from a state already drawn (`bw-moves`), and the refresh icon turns
+`--rc-ease-drawer` in theme.css. The sign folds only from a state already drawn (`bw-moves`), and the refresh icon turns
 only for a tap, never for the page's own 10 s poll. Everything has a `prefers-reduced-motion` form that fades instead.
 
 ### The look lives in `shared/theme.css` (2026-11 rebrand, "Seaside")
@@ -200,12 +216,12 @@ colour (`--rc-accent:var(--sea-700)`). Stylesheets and code use only the job nam
 colour; a new palette colour needs a reason no existing one will do. See-through values stay written out as
 `rgba()` with a comment naming the palette colour they thin (no `color-mix()`, for older iPhones). Anything that
 reads theme.css as text must follow `var()` to the value, as `build-crossings.js` and `render-local-maps.mjs` do.
-Code picks a CLASS, never a colour: `crossing.js` sets `st-*` on the status box,
-`cv-*` on the countdown values and `bw-*` on `#barrierWrap`; `home.js` reads the map pins and map style with
+Code picks a CLASS, never a colour: `crossing.js` sets `st-*` on the status box
+and `bw-*` on `#barrierWrap`; `home.js` reads the map pins and map style with
 `tok()`; `build-crossings.js` and `render-local-maps.mjs` read theirs from the file too. `closure-card.css`
 keeps the observer's own dark colours as fallbacks (the observer does not load theme.css). The public page
 shows closures as ROWS (`CLOSURE_CARD.rowHtml`, `listHtml(…, { layout: 'rows' })`); the observer keeps the
-cards. Status words (BARRIERS CLOSED …) and card labels (Next Open …) are sentence-cased by CSS only: the DOM
+cards. Status words (BARRIERS CLOSED …) are sentence-cased by CSS only: the DOM
 text the audit tools read is unchanged. Schibsted Grotesk's tabular figures widen `:` and `.`, so times and
 distances are not set tabular.
 
@@ -261,7 +277,10 @@ Built from the burger-menu wayfinder map (`.scratch/burger-menu/`, local only; d
   trains going that way commonly finish) come from `scripts/data/crossing-stations.json`, made by
   `node scripts/derive-crossing-stations.js <cif-full.json.gz>` from an archived timetable. Junction
   crossings the geometry can't place are pinned by hand in `crossing-stations-overrides.json`.
-- **The About block** on every crossing page, live or coming soon (Rich, 14 Dec 2026): the heading "About
+- **The About fold** on a live crossing's page (Rich, 29 Dec 2026), written by `aboutLive()` in `build-crossings.js`: the
+  local map, where it is and its type in one paragraph, "How much does <name> go down?" (only with figures of its own), then
+  why the barriers are down for so long, or how they work. The footer credits the figures where their licence asks for it.
+- **The About block** on a coming-soon page (Rich, 14 Dec 2026): the heading "About
   <name>", the local map, then questions as searchers ask them (Where is…? How long does it stay down…? When is
   it busiest?…), collapsed, each answer naming the crossing, mirrored in FAQPage data, then the figures' source
   and dates. Written by `questions()` in `build-crossings.js`. A page shows only its own crossing's figures,

@@ -118,8 +118,8 @@ button,summary,.pm-row,.pm-item,.pm-seemore,.setup-btn,.feedback-link,.soon-btn,
    Dec 2026); elsewhere it opens at once, as before. No script: find-in-page still opens a closed one. */
 @supports (interpolate-size:allow-keywords){
   @media (prefers-reduced-motion:no-preference){
-    .cq,.hp-q{interpolate-size:allow-keywords}
-    .cq::details-content,.hp-q::details-content{height:0;overflow:clip;transition:height .2s var(--rc-ease-out),content-visibility .2s allow-discrete}
-    .cq[open]::details-content,.hp-q[open]::details-content{height:auto}
+    .cq,.hp-q,.fold{interpolate-size:allow-keywords}
+    .cq::details-content,.hp-q::details-content,.fold::details-content{height:0;overflow:clip;transition:height .2s var(--rc-ease-out),content-visibility .2s allow-discrete}
+    .cq[open]::details-content,.hp-q[open]::details-content,.fold[open]::details-content{height:auto}
   }
 }

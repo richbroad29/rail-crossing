@@ -23,7 +23,9 @@ function check(label, actual, expected) {
 // { after: ms, status } or { never: true }.
 function page({ push, answer }) {
   let now = T0, id = 0; const timers = new Map(), els = {}, asked = [], streams = [];
-  const el = () => { const c = new Set(); return { style: { setProperty() {} }, dataset: {}, textContent: '', innerHTML: '', disabled: false, className: '',
+  const el = () => { const c = new Set(); return { style: { setProperty() {} }, dataset: {}, innerHTML: '', disabled: false, className: '',
+    // As in a browser, an element's text is its markup's: crossing.js writes the status box's lines as markup.
+    get textContent() { return this.innerHTML.replace(/<[^>]+>/g, '').replace(/&#39;/g, "'").replace(/&amp;/g, '&'); }, set textContent(v) { this.innerHTML = String(v).replace(/&/g, '&amp;'); },
     classList: { add: (...x) => x.forEach(k => c.add(k)), remove: (...x) => x.forEach(k => c.delete(k)), toggle: (k, f) => (f === undefined ? !c.has(k) : f) ? c.add(k) : c.delete(k), contains: k => c.has(k) },
     setAttribute() {}, removeAttribute() {}, getAttribute() { return null; }, addEventListener() {}, appendChild() {}, querySelector() { return null; }, querySelectorAll() { return []; }, focus() {}, getBoundingClientRect() { return { left: 0, width: 0 }; } }; };
   const at = (ms, fn, every) => { timers.set(++id, { due: now + ms, fn, every }); return id; };
@@ -93,7 +95,7 @@ const data = (...cs) => ({ upcomingClosures: cs, closureCount: cs.length });
     const said = p => [p.title(), p.msg(), /No upcoming closures/.test(p.list())];
     { const p = page({ answer: () => ({ body: () => data() }) }); await p.start(); await p.run(25); check('nothing due', said(p), ['BARRIERS OPEN', 'No more closures expected today', true]); check(RED, p.redBox(), ''); }
     { const p = page({ push: true, answer: () => ({ body: () => data() }) }); await p.start(); p.streams[0].send('snapshot', quiet); check('nothing due, from the stream', said(p), ['BARRIERS OPEN', 'No more closures expected today', true]); check(RED, p.redBox(), ''); }
-    { const p = page({ answer: () => ({ body: () => ({ ...data(), berthFirst: { forecast: fc, forecastCount: 1 } }) }) }); await p.start(); await p.run(3); check('only a train not yet seen', [p.title(), p.msg()], ['BARRIERS OPEN', 'Next closure around 10:20']); check(RED, p.redBox(), ''); }
+    { const p = page({ answer: () => ({ body: () => ({ ...data(), berthFirst: { forecast: fc, forecastCount: 1 } }) }) }); await p.start(); await p.run(3); check('only a train not yet seen', [p.title(), p.msg()], ['BARRIERS OPEN', 'Closing around 10:20']); check(RED, p.redBox(), ''); }
     { const p = page({ answer: () => ({ body: () => data(down) }) }); await p.start(); await p.run(3); check('barriers closed with no train to explain it', [p.title(), p.msg()], ['BARRIERS CLOSED', 'No train expected \u2014 opening time unknown']); check(RED, p.redBox(), ''); }
     // The real faults still say so, once.
     { const p = page({ answer: () => ({ body: () => ({ ...data(), unavailable: out }) }) }); await p.start(); await p.run(3); check('Network Rail\u2019s feed is down', [p.title(), p.msg(), /currently unavailable/.test(p.list()), p.redBox()], ['NO LIVE DATA', 'Network Rail data is unavailable', true, '']); }
