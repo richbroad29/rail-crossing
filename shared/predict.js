@@ -326,7 +326,10 @@
       if (!at || isNaN(at.getTime())) continue;
       out.push({ at: at, state: r.state || 'forecast', closeMin: !!r.closeMin, direction: r.direction || null,
         origin: r.origin || '', destination: r.destination || '', trainType: r.trainType || 'passenger',
-        runsAsRequired: !!r.runsAsRequired, recentRunRate: typeof r.recentRunRate === 'number' ? r.recentRunRate : null });
+        runsAsRequired: !!r.runsAsRequired, recentRunRate: typeof r.recentRunRate === 'number' ? r.recentRunRate : null,
+        // where its train is, on a row whose time is near or past (backend engine.js _markStanding)
+        standing: !!r.standing, runSecs: typeof r.runSecs === 'number' ? r.runSecs : null, headcode: (r.standing && r.headcode) || null,
+        ahead: r.ahead || [], behind: r.behind || [] });
     }
     return out.sort(function (a, b) { return a.at - b.at; });
   }
@@ -338,8 +341,36 @@
     if (!any) return list;
     return list.map(function (f) { return f.closeMin ? Object.assign({}, f, { at: new Date(f.at.getTime() + ageMs) }) : f; });
   }
-  // 'notYetSeen' or 'forecast': how the page shows this train at t.
-  function forecastLook(f, t) { return f.state === 'notYetSeen' || f.at.getTime() - t <= NOT_SEEN_MS ? 'notYetSeen' : 'forecast'; }
+  // How the page shows this train at t: 'forecast' ("around" its time), 'notYetSeen', or 'delayed'.
+  // A train standing still on its way in is one of these rows too, though the signalling has seen it (live-crossings ticket 20,
+  // Rich agreed 30 Dec 2026). It is never "Not yet seen": while it could still make its time if it set off now it keeps it, and
+  // once that would be DELAYED_MS late or more it is "Delayed", with no time. Measured on the real pages of 18-30 Dec: of the
+  // time it reads "Delayed" the train really was that late 92% at Portslade, 100% at Yapton and Polegate; said at once, 82% at Portslade.
+  var DELAYED_MS = 60000;
+  function forecastLook(f, t) {
+    if (f.state !== 'notYetSeen' && f.at.getTime() - t > NOT_SEEN_MS) return 'forecast';
+    if (!f.standing || f.runSecs === null) return 'notYetSeen';
+    return t + f.runSecs * 1000 - f.at.getTime() >= DELAYED_MS ? 'delayed' : 'forecast';
+  }
+  // Where each row goes in the list at t. `items`: [{ k: its time in ms, trains: ['1S27|east', ...], f: the forecast train, or none }];
+  // sets each item's `k`. A row with a time stays at it. A row with none goes where its train can come: no sooner than runSecs
+  // from now, and a standing train after every train ahead of it on its own line and before every train behind it there, which
+  // can't pass it (30 Dec 2026, 20:30:13: Littlehampton and Southampton stood above the 20:32 train in front of both).
+  function placeForecasts(items, t) {
+    var none = items.filter(function (x) { return x.f && x.f.runSecs != null && forecastLook(x.f, t) !== 'forecast'; });
+    none.forEach(function (x) { x.k = Math.max(x.k, t + x.f.runSecs * 1000); });
+    none.filter(function (x) { return x.f.standing; }).sort(function (a, b) { return a.f.runSecs - b.f.runSecs; }).forEach(function (x) {
+      var lo = -Infinity, hi = Infinity;
+      var has = function (names, y) { return names.some(function (n) { return y.trains.indexOf(n + '|' + x.f.direction) >= 0; }); };
+      items.forEach(function (y) {
+        if (y === x) return;
+        if (has(x.f.ahead, y)) lo = Math.max(lo, y.k);
+        else if (has(x.f.behind, y) && none.indexOf(y) < 0) hi = Math.min(hi, y.k);
+      });
+      x.k = Math.max(Math.min(x.k, hi - 1), lo + 1);
+    });
+    return items;
+  }
   // The first forecast train to bring the barrier down after `after` (ms), if it comes before `before` (ms, or null:
   // no closure to beat): { f, look } or null. A row whose time has passed is skipped (the backend keeps it listed 10 min
   // past its crossing, "Not yet seen"): the replays that scored this (ticket 25, 4-7 Dec) took the earliest time ahead.
@@ -373,10 +404,11 @@
     if (x || before != null) return x;
     return forecastNext(fcs, t, after, null);
   }
-  // Is any listed forecast train overdue (the backend says the signalling should have shown it by now)?
-  function forecastOverdue(list) {
-    for (var i = 0; i < (list || []).length; i++) if (list[i].state === 'notYetSeen') return true;
-    return false;
+  // The first listed forecast train that is overdue (the backend says the signalling should have shown it by now), or null:
+  // { f, look }.
+  function forecastOverdue(list, t) {
+    for (var i = 0; i < (list || []).length; i++) if (list[i].state === 'notYetSeen') return { f: list[i], look: forecastLook(list[i], t) };
+    return null;
   }
 
   function heldRef(t, payloadAgeMs) {
@@ -854,7 +886,7 @@
     fmtCountdownRough: fmtCountdownRough, fmtWhen: fmtWhen, fmtSoon: fmtSoon,
     fmtHeld: fmtHeld, fmtEta: fmtEta, heldRef: heldRef, barrierCurrent: barrierCurrent, slideMinimums: slideMinimums,
     NOT_SEEN_MS: NOT_SEEN_MS, parseForecast: parseForecast, slideForecast: slideForecast, forecastLook: forecastLook,
-    forecastNext: forecastNext, forecastFirst: forecastFirst, forecastOverdue: forecastOverdue,
+    forecastNext: forecastNext, forecastFirst: forecastFirst, forecastOverdue: forecastOverdue, placeForecasts: placeForecasts,
     fmtDuration: fmtDuration, fmtDownFor: fmtDownFor, fmtLength: fmtLength,
     buildClosures: buildClosures, getWindowTier: getWindowTier, parseTrains: parseTrains,
     derive: derive, stateLabel: stateLabel,

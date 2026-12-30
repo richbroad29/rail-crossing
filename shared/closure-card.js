@@ -240,14 +240,14 @@
 
   // A FORECAST train as a row (Yapton ticket 25, part 6; design §6): one the signalling has not seen yet, from
   // PREDICT.parseForecast. One per row, never merged with another, and never a countdown: its barrier-down time as a
-  // clock time, "around" it; or "Not yet seen", with no time (PREDICT.forecastLook). No "Closed for": how long the
+  // clock time, "around" it; or "Not yet seen" or "Delayed", with no time (PREDICT.forecastLook). No "Closed for": how long the
   // barrier will be down is not known until the train is on the signalling.
   function forecastRowHtml(f, now) {
-    var seen = P.forecastLook(f, now.getTime()) === 'forecast';
+    var look = P.forecastLook(f, now.getTime()), seen = look === 'forecast';
     var html = '<div class="cr-row cr-forecast">';
     html += '<span class="cr-when' + (seen ? '' : ' cr-held') + '">' + esc(seen ? P.fmtShort(f.at) : '—') + '</span>';
     html += '<span class="cr-trains"><span class="cr-train">' + esc(f.origin) + ' → ' + esc(f.destination) + esc(typeLabel(f)) + '</span></span>';
-    if (!seen) html += '<span class="cr-pill">Not yet seen</span>';
+    if (!seen) html += '<span class="cr-pill">' + (look === 'delayed' ? 'Delayed' : 'Not yet seen') + '</span>';
     html += '<span class="cr-under">' + esc(seen ? 'Expected around ' + P.fmtShort(f.at) : 'Time not known yet') + '</span>';
     return html + '</div>';
   }
@@ -267,14 +267,15 @@
     if (!rel.length && !fc.length) return '<div class="empty">No upcoming closures</div>';
     var one = opts && opts.layout === 'rows' ? rowHtml : cardHtml;
     if (!fc.length) return rel.map(function (p) { return one(p, now, heldT); }).join('');
-    // By time: a closure by its close (the current one first), a forecast train by its barrier-down time.
+    // By time: a closure by its close (the current one first), a forecast train by its barrier-down time, or, shown with no time,
+    // where its train can come (PREDICT.placeForecasts).
     var t = tt, items = [];
     rel.forEach(function (p, i) {
       var cur = p.barrier ? P.barrierCurrent(p, t) : t >= p.start.getTime();
-      items.push({ k: cur ? -Infinity : (p.predictedStart || p.start).getTime(), i: i, html: function () { return one(p, now, heldT); } });
+      items.push({ k: cur ? -Infinity : (p.predictedStart || p.start).getTime(), i: i, trains: (p.trains || []).map(function (x) { return x.headcode + '|' + x.direction; }), html: function () { return one(p, now, heldT); } });
     });
-    fc.forEach(function (f, i) { items.push({ k: f.at.getTime(), i: rel.length + i, html: function () { return forecastRowHtml(f, now); } }); });
-    items.sort(function (a, b) { return a.k - b.k || a.i - b.i; });
+    fc.forEach(function (f, i) { items.push({ k: f.at.getTime(), i: rel.length + i, f: f, trains: [f.headcode + '|' + f.direction], html: function () { return forecastRowHtml(f, now); } }); });
+    P.placeForecasts(items, t).sort(function (a, b) { return a.k - b.k || a.i - b.i; });
     if (limit) items = items.slice(0, limit);
     return items.map(function (x) { return x.html(); }).join('');
   }

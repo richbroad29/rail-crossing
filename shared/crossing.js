@@ -166,10 +166,11 @@ function statusLines(pr, shown, fcs, t) {
              then: fc ? ['Open until around', fmtShort(fc.f.at)] : gap > 0 ? ['Open for', fmtLength(gap, left)] : null };
   }
   // The next close is a forecast train's (design §6): a clock time that does not tick; or one the signalling should have
-  // shown by now, which has no time. How long it will be down is not known until the train is on the signalling.
-  var first = PREDICT.forecastFirst(pr, fcs, t);
-  if (first) return { when: first.look === 'forecast' ? ['Closing around', fmtShort(first.f.at)] : ['Next train not yet seen'] };
-  if (!up) return { when: [PREDICT.forecastOverdue(fcs) ? 'Next train not yet seen' : 'No more closures expected today'] };
+  // shown by now, or one standing still that can't make its time, which have no time. How long it will be down is not known until
+  // the train is moving on the signalling.
+  var first = PREDICT.forecastFirst(pr, fcs, t) || (!up && PREDICT.forecastOverdue(fcs, t));
+  if (first) return { when: first.look === 'forecast' ? ['Closing around', fmtShort(first.f.at)] : first.look === 'delayed' ? ['Next train delayed'] : ['Next train not yet seen'] };
+  if (!up) return { when: ['No more closures expected today'] };
   var close = pr.nextCloseTime.getTime();
   if (pr.closeHeld) {
     // Held: why, from the server's reason (sent only while held) — a train ahead within two sections ("queued") or not yet

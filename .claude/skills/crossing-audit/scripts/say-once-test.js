@@ -191,6 +191,13 @@ console.log('Rich, 28 Dec 2026: Barriers open / Closing soon / Barriers closed')
   setNow(RealDate.parse(now)); app.setCFG(CFGS.portslade);
   app.useTrains(app.takeData({ upcomingClosures: [], closureCount: 0, berthFirst: { forecast: [f], forecastCount: 1 } })); app.updateStatus();
   check('a train not yet seen: box', [els.statusTitle.textContent, els.statusMsg.textContent, els.statusSub.textContent], ['BARRIERS OPEN', 'Closing around 09:05', '']);
+  // Standing still on the signalling and unable to make its time (live-crossings ticket 20): delayed, never "not yet seen".
+  const box = (rows, at) => { setNow(RealDate.parse(at || now)); app.useTrains(app.takeData({ upcomingClosures: [], closureCount: 0, berthFirst: { forecast: rows, forecastCount: rows.length } })); app.updateStatus(); return els.statusMsg.textContent; };
+  const still = { ...f, expectedClose: '2026-12-16T09:01:00Z', state: 'notYetSeen', standing: true };
+  check('standing still: can make its time / cannot / its time has passed / not seen at all', [box([{ ...still, runSecs: 110 }]), box([{ ...still, runSecs: 150 }]),
+    box([{ ...still, runSecs: 150 }], '2026-12-16T09:01:30Z'), box([{ ...still, standing: undefined, runSecs: 150 }])],
+  ['Closing around 09:01', 'Next train delayed', 'Next train delayed', 'Next train not yet seen']);
+  setNow(RealDate.parse(now));
   // While closed, nothing says "Closed for" but a later closure's row: it read as how long they had been closed already.
   const down = show('portslade', [{ start: '2026-12-16T08:59:00Z', predictedStart: '2026-12-16T08:59:00Z', end: '2026-12-16T09:01:36Z', closeConfirmed: true, trains: [tr('1H08', 'west', 'London Victoria', 'Littlehampton')] },
     { start: '2026-12-16T09:12:40Z', predictedStart: '2026-12-16T09:12:40Z', end: '2026-12-16T09:15:20Z', trains: [tr('1N18', 'west', 'Brighton', 'Southampton Central')] }], now);

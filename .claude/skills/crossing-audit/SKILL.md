@@ -28,9 +28,8 @@ These are ordered. Getting 1 wrong wastes the whole session.
    on the server `node backend/tools/page-record.js --crossing <id> --out <dir>
    backend/data/logs/<date>.jsonl*`, copy the two small files it writes (`stream-<date>.jsonl`,
    `state-<date>.jsonl`, the Mac recorder's format) to the Mac. Never a multi-hour recorder on the
-   Mac (Rich, 17 Dec 2026: he will not keep the laptop open and plugged in). A classic crossing
-   with a berth-first shadow (Portslade) has no page record: its `cat:"closures"` lines hold
-   each closure it served; `scripts/record.sh` still records its page.
+   Mac (Rich, 17 Dec 2026: he will not keep the laptop open and plugged in). Portslade's page
+   record starts on 22 Dec 2026; before that its `cat:"closures"` lines hold each closure it served.
 2. **Pin what is actually deployed, and watch for restarts.** Backend HEAD on the VPS, live
    frontend hash, and `/health` uptime sampled throughout. A mid-window restart silently
    invalidates conclusions — this happened (2026-07-25 20:58) and nearly produced a false
