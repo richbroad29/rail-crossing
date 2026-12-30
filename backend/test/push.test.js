@@ -116,6 +116,14 @@ console.log('B. diff');
   check('forecast trains unchanged: nothing sent', diff(pageView(f1), pageView(later(f1, 5)), F0 + 5000), null);
   check('...a field the page doesn\'t read changed (Darwin\'s departure, its group): nothing sent', diff(pageView(f1), pageView(later(f1, 5, b => {
     b.berthFirst.forecast[0].boardDeparture = '2026-12-04T09:31:30.000Z'; b.berthFirst.forecast[0].group = 'stopping A'; })), F0 + 5000), null);
+  // a train standing on its way in (live-crossings ticket 20): its number and where it is, only on its own row; sent when that changes
+  const s1 = fapi([fc('1N16', '2026-12-04T09:06:00.000Z', { state: 'notYetSeen', standing: true, runSecs: 300, ahead: ['1C13'] }), fc('2Y81', '2026-12-04T09:06:30.000Z', { state: 'notYetSeen', runSecs: 90 })]);
+  check('a standing train: its number and where it is; a train not seen: how soon it could come, no number', pageView(s1).forecast.map(f => [f.headcode, f.standing, f.runSecs, f.ahead]), [['1N16', true, 300, ['1C13']], [undefined, undefined, 90, undefined]]);
+  check('...unchanged: nothing sent', diff(pageView(s1), pageView(later(s1, 5)), F0 + 5000), null);
+  for (const [what, m] of [['it moves up', f => { f.runSecs = 200; }], ['the train ahead goes', f => { f.ahead = undefined; }], ['it moves on', f => { f.standing = undefined; }]]) {
+    const d = diff(pageView(s1), pageView(later(s1, 5, b => m(b.berthFirst.forecast[0]))), F0 + 5000);
+    check(`...${what}: the rows sent`, !!(d && d.forecast), true);
+  }
   const f2 = later(f1, 10, b => { b.berthFirst.forecast[0].expectedClose = '2026-12-04T09:31:10.000Z'; });
   check('Darwin moved 1N16 on 30 s: the forecast trains, whole', diff(pageView(f1), pageView(f2), F0 + 10000), { forecast: pageView(f2).forecast });
   const f3 = later(f1, 10, b => { b.berthFirst.forecast.push(fc('1B33', '2026-12-04T10:02:00.000Z')); });

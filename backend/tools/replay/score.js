@@ -303,6 +303,14 @@ function cancelledTrains(arm, days) {
   return { without, trains, listed: trains.filter(t => t.listedSecs > LISTED_SECS).map(t => `${name(t)}, ${t.listedSecs} s`), ran: trains.filter(t => t.crossed).map(name) };
 }
 
+// Trains standing still on their way in, over the days: replay-day.js's `standing`, added up; the days without it.
+function standingTrains(arm, days) {
+  const sum = {}, without = [];
+  for (const d of days) { const f = dayFile(arm.dir, d), x = fs.existsSync(f) ? readJ(f).standing : null; if (!x) { without.push(d); continue; } for (const [k, v] of Object.entries(x)) sum[k] = (sum[k] || 0) + v; }
+  return { ...sum, without };
+}
+const DELAYED_MIN_SECS = 300, DELAYED_RIGHT = 80;   // at least 5 min of "Delayed" to judge; the live crossings, 18-30 Dec 2026: 92% (Portslade), 100%, 100%
+
 // The launch checks the replay decides (crossing-launch ship gates), one arm against the reference crossing's launch figures.
 function launchChecks({ arm, days, down, up, pg, fw, reference }) {
   const G = [], p = pg[arm.name].per;
@@ -319,6 +327,11 @@ function launchChecks({ arm, days, down, up, pg, fw, reference }) {
     G.push({ name: '14. Cancelled trains off the page', bar: 'every day replayed with its cancellations; none listed once cancelled',
       result: c.without.length ? `no cancellations in the logs for ${c.without.join(', ')}` : `${n} cancelled before due, ${c.listed.length} still listed${c.listed.length ? ` (${c.listed.join('; ')})` : ''}, ${c.ran.length} ran all the same${c.ran.length ? ` (${c.ran.join('; ')})` : ''}`,
       verdict: c.without.length || c.listed.length ? 'FAIL' : 'PASS' });
+    // Trains the signalling has standing still (live-crossings ticket 20): never "Not yet seen", and "Delayed" only when they are.
+    const s = standingTrains(arm, days), share = s.delayedScored ? 100 * s.delayedRight / s.delayedScored : null, few = !(s.delayedScored >= DELAYED_MIN_SECS), m = x => (x / 60).toFixed(1);
+    G.push({ name: '15. Trains standing still', bar: `none reads "Not yet seen"; "Delayed" right ${DELAYED_RIGHT}% of the time or more`,
+      result: s.without.length ? `not recorded for ${s.without.join(', ')} (replayed by an older replay-day.js)` : `"Not yet seen" ${s.notSeen} s; "Delayed" ${m(s.delayed)} min${share === null ? '' : `, the barrier 1 min or more late for ${pct(share)} of it`}${few ? ' (too little to judge)' : ''}; kept their time ${m(s.kept)} min${s.keptScored ? `, within 2 min for ${pct(100 * s.keptRight / s.keptScored)}` : ''}`,
+      verdict: s.without.length || s.notSeen ? 'FAIL' : !few && share < DELAYED_RIGHT ? 'STOP: bring it to Rich' : 'PASS' });
   }
   if (reference) {
     const floor = down.floorPts;

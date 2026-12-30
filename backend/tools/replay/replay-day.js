@@ -16,7 +16,7 @@
  *
  * Scored, every second, against the real barrier (down = the "up" bit going off, up = the barrier starting to rise):
  * the next close the page shows (incl. forecast trains) and the barrier-up time, by how far ahead (bands); the page
- * DOWN / not DOWN against the barrier; trains missed; the Closing soon lead; page = server every second (ship.mismatch).
+ * DOWN / not DOWN against the barrier; trains missed; how trains standing still are shown (check 15); the Closing soon lead; page = server every second (ship.mismatch).
  * Writes <out>.json (the day's record), <out>.d3.json (every scored second of the barrier-down measure),
  * <out>.glast.json (each tracked train's latest barrier-down group), <out>.gclear.json (each crossing train's groups
  * when it crossed: [headcode, dir, sec, type, barrier-down group, barrier-up group]) and <out>.gdown.json (at each real
@@ -224,7 +224,7 @@ L.on('heartbeat', hb => { emitted.heartbeat = (emitted.heartbeat || 0) + 1; if (
 
 const BANDS = [[-Infinity, 0, 'now'], [0, 60, '0-1m'], [60, 120, '1-2m'], [120, 300, '2-5m'], [300, 480, '5-8m'], [480, 600, '8-10m'], [600, 1200, '10-20m'], [1200, 3600, '20-60m']];
 const band = s => { for (const [a, b, n] of BANDS) if (s >= a && s < b) return n; return null; };
-const r = { nextCloseCby: {}, fcRows: {}, nextClose: {}, nextCloseC: {}, nextOpen: {}, pageClosed1: [], pageNotOpen1: [], c1: null, n1: null, tl: [], unavail: [], uCur: null, invTicks: 0 };
+const r = { nextCloseCby: {}, fcRows: {}, nextClose: {}, nextCloseC: {}, nextOpen: {}, pageClosed1: [], pageNotOpen1: [], c1: null, n1: null, tl: [], unavail: [], uCur: null, invTicks: 0, stood: [] };
 // Rich's order of importance per band (grouping rule 14; e = shown - real, s):
 //   close: m1 = barrier down more than 30 s BEFORE the time shown (e > 30), m3 = more than 60 s after it (e < -60);
 //   open:  m1 = still down more than 10 s after the time shown (e < -10), m3 = up more than 10 s before it (e > 10).
@@ -313,6 +313,10 @@ for (let t = warm; t <= end; t += TICK) {
     const linked = new Set([...eng.links.keys()].map(x => x.uid));   // the timetable entries of the trains the berths have
     for (const c of cx.trains.values()) if (!c.reinstated && onPage.has(c.uid) && !linked.has(c.uid)) c.listedSecs += TICK / 1000;
   }
+  // trains standing still on their way in, near or past their time: how the page shows each (launch check 15)
+  for (const x of (st.berthFirst && st.berthFirst.forecast) || []) { if (!x.standing || x.runSecs == null || !x.expectedClose) continue;
+    const [f] = PREDICT.parseForecast([x]), look = PREDICT.forecastLook(f, t);
+    if (x.state === 'notYetSeen' || f.at.getTime() - t <= PREDICT.NOT_SEEN_MS) r.stood.push([t, x.headcode, x.direction, look, f.at.getTime()]); }
   const u = st.unavailable ? st.unavailable.reason : null;
   if (u !== (r.uCur ? r.uCur[2] : null)) { if (r.uCur) { r.uCur[1] = t; r.unavail.push(r.uCur); } r.uCur = u ? [t, null, u] : null; }
   const P = pageP, SL = (x, age) => PREDICT.slideMinimums ? PREDICT.slideMinimums(x, age) : x;
@@ -413,7 +417,16 @@ for (const e of dayEps) { if (e.lower - 90e3 < W[0] + 0) continue; soon.n++;
 const cancelledOut = !cx.store ? null : { days: cx.days, messages: cx.feed.length, trains: [...cx.trains.values()].filter(c => c.booked >= W[0] && c.booked < W[1]).map(c => {
   const x = clears.filter(k => k.hc === c.headcode && k.dir === c.direction && k.ms - c.booked >= -40 * 60e3 && k.ms - c.booked <= 150 * 60e3).sort((a, b) => Math.abs(a.ms - c.booked) - Math.abs(b.ms - c.booked))[0];
   return { ...c, crossed: x ? x.ms : null }; }) };
-const out = { crossing: id, day, definition: defFile, cancelled: cancelledOut, tt26: tt, darwin: dw ? { file: DARWIN, lines: dw.lines.length, applied: dw.di, atWarm: dw.warmApplied, polls: dw.polls, deliveries: dw.deliveries, wants: dw.wants, board: dw.board.status(end) } : null,
+// Standing trains: seconds shown each way, and against the real barrier for the train (its next crossing within 2 h): "Delayed"
+// right = down 1 min or more after the time shown; a time kept, right = down within 2 min of it.
+const standing = { delayed: 0, kept: 0, notSeen: 0, delayedScored: 0, delayedRight: 0, keptScored: 0, keptRight: 0 };
+for (const [t, hc, dir, look, at] of r.stood) {
+  const k = look === 'delayed' ? 'delayed' : look === 'forecast' ? 'kept' : 'notSeen'; standing[k] += TICK / 1000;
+  const c = k === 'notSeen' ? null : clears.filter(q => q.hc === hc && q.dir === dir && q.ms > t && q.ms < t + 7200e3).sort((a, b) => a.ms - b.ms)[0];
+  if (!c || !c.ep) continue;
+  const late = (c.ep.lower - at) / 1000; standing[k + 'Scored'] += TICK / 1000; if (k === 'delayed' ? late >= 60 : Math.abs(late) <= 120) standing[k + 'Right'] += TICK / 1000;
+}
+const out = { crossing: id, day, definition: defFile, standing, cancelled: cancelledOut, tt26: tt, darwin: dw ? { file: DARWIN, lines: dw.lines.length, applied: dw.di, atWarm: dw.warmApplied, polls: dw.polls, deliveries: dw.deliveries, wants: dw.wants, board: dw.board.status(end) } : null,
   nextCloseCby: r.nextCloseCby, fcRows: r.fcRows, ship: { ...ship, hours: (end - scoreFrom) / 3600e3, stream: stream.stats }, live: true,
   barrierDistrusts: eng.barrierDistrusts || [], from: W[0], to: W[1], srcs: [...srcs], schedPrev: !!schedPrev, truthDays: [...truthDays], emitted, episodes: dayEps.length, trains: dayClears.length,
   clearsOutsideBarrier: dayClears.filter(c => !c.ep).length, barrierDownMin: +(total(downSp) / 60e3).toFixed(1),
