@@ -177,7 +177,8 @@
   // closes ("Now" for the current one), with how long underneath ("Closed for 2m 30s", or for the
   // current one "Open in 1m 12s"). Middle: every train, origin → destination. Right: how soon, in a
   // pill ("In 8 mins"), on every row, the first too: the status box counts down to that one as well, but without
-  // its pill it looked like a fault (Rich, 30 Dec 2026). The observer keeps cardHtml.
+  // its pill it looked like a fault. Always whole minutes, "In 1 min", "In 2 mins", down to "In under a minute": the seconds
+  // are the box's (Rich, 30 Dec 2026). The observer keeps cardHtml, whose pill has seconds when the window is narrow.
   //
   // Same values, same formatters and the same held / imminent rules as cardHtml — only arranged
   // differently — so the two layouts cannot describe one closure two ways. (One difference, Rich 26 Dec 2026: "Closed for" is
@@ -203,7 +204,6 @@
       // The real barrier (predict.js derive): down with no train expected, or still down past its open estimate.
       if (p.barrier === 'down' && p.openUnknown) under = 'No train expected';
     } else {
-      var w = p.window || { imminent: false, halfWidthSecs: 120 };
       var pStart = p.predictedStart || p.start;
       under = 'Closed for ' + duration;
       if (p.closePending) {
@@ -218,7 +218,7 @@
         if (p.end.getTime() > t) under = 'Open in ' + P.fmtCountdown(p.end.getTime() - t);
       } else {
         when = P.fmtShort(pStart);
-        pill = cap(P.fmtWhen(pStart.getTime() - t, w.halfWidthSecs >= 60 && !w.imminent));
+        pill = cap(P.fmtWhen(pStart.getTime() - t, true));
       }
     }
     var html = '<div class="cr-row' + (isCurrent ? ' cr-current' : '') + '">';

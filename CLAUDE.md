@@ -136,7 +136,8 @@ feedback Sheet and saved replays carry the old words, so `detect.py` and `regres
 - **Three lines, and the page's one countdown (Rich, 28-29 Dec 2026):** the state; when it changes; how long that lasts.
   Open and closing soon: "Closing in 5m 14s" / "Closed for 1m 40s". Closed: "Opening in 1m 36s" / "Open for 11 mins". Every
   other case is in `statusLines()` in `shared/crossing.js`. The first closure row has its
-  pill ("In 12 mins") all the same: without it the row looked like a fault (Rich, 30 Dec 2026).
+  pill all the same: without it the row looked like a fault. Row pills are whole minutes, "In 1 min", "In 2 mins", never
+  seconds (Rich, 30 Dec 2026).
 - "Barriers closed" is the longest heading: the type size in `shared/crossing.css` (`.status-title`) is set from its width, so
   it fills the box on one line at every width. Change that sum for a longer heading.
 - Questions people search for keep "down" ("How much does … go down?").

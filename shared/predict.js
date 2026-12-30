@@ -53,7 +53,8 @@
   // driven by the confidence window: when the window is a minute or wider, second
   // precision is a lie. The window is no longer DRAWN as a ± band (2026-08-14) — this is
   // now the only place it reaches the user, as the difference between "in 3m 20s" and
-  // "in 3 mins", which is the honest way to spend it.
+  // "in 3 mins", which is the honest way to spend it. The observer's cards only: the public
+  // page's rows are always `rough`, whole minutes (Rich, 30 Dec 2026).
   function fmtWhen(ms, rough) {
     if (ms <= 0) return 'any moment now';
     if (!rough) return 'in ' + fmtCountdown(ms);
