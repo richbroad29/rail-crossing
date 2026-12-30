@@ -11,6 +11,8 @@
 //     3S93 did on 27 Oct, design §4 transition 7).
 // Nothing here is measured; every number in it came from the routes file, which carries its provenance.
 
+const SAME_LINE_SHARE = 0.95;   // passes(): this share of the trains in a berth went on through the other
+
 function compileRoutes(routes) {
   if (!routes || !Array.isArray(routes.areas)) throw new Error('routes: not a routes file (no areas)');
   const preferArea = routes.areas[0];
@@ -20,6 +22,7 @@ function compileRoutes(routes) {
     for (const o of others) { canonMap.set(o, keep); sameBerths.push([keep, o]); }
   }
   const canon = key => canonMap.get(key) || key;
+  const passesMemo = {};        // dir → Map('a>b' → passes)
 
   const dirs = Object.keys(routes.directions || {});
   const clears = [];
@@ -30,6 +33,7 @@ function compileRoutes(routes) {
   const nextOf = {};            // dir → Map(berth → the berth after it on the commonest route through it)
   const stall = {};             // dir → Map(berth → stall threshold seconds: the routes file's p95, every class)
   const certain = {};           // dir → Set of berths from a route's last junction inward: every train there crosses
+  const lines = {};             // dir → [{ ks, trains }]: each learned route's berths to the clear step, and how many trains took it
   const runThrough = {};        // dir → [{ station, berth, secs }]: less than `secs` in `berth` = running through `station`
   for (const d of dirs) {
     const x = routes.directions[d];
@@ -60,6 +64,7 @@ function compileRoutes(routes) {
       if (from0 >= 0 && iFrom >= from0) for (let i = from0; i <= iFrom; i++) cs.add(ks[i]);
     }
     certain[d] = cs;
+    lines[d] = (x.routes || []).map(r => { const ks = r.berths.map(canon); return { ks: ks.slice(0, ks.lastIndexOf(from) + 1), trains: r.trains || 0 }; });
     const nx = new Map();
     for (const r of (x.routes || []).slice().sort((a, b) => b.trains - a.trains)) {
       const ks = r.berths.map(canon);
@@ -127,6 +132,23 @@ function compileRoutes(routes) {
         secs += tm.get(k) || 0;
       }
       return secs;
+    },
+    // Does a train of direction d in berth `key` go on to pass through berth `by` on its way to the crossing? By the learned
+    // routes: nearly all the trains that were in `key` (SAME_LINE_SHARE) did. So a train in `by` is ahead of it on its own line,
+    // and one in `key` is behind a train in `by`; two on different branches are neither.
+    passes(d, key, by) {
+      const a = canon(key), b = canon(by), memo = passesMemo[d] || (passesMemo[d] = new Map()), k = `${a}>${b}`;
+      if (memo.has(k)) return memo.get(k);
+      let all = 0, via = 0;
+      for (const l of lines[d] || []) {
+        const i = l.ks.indexOf(a);
+        if (i < 0) continue;
+        all += l.trains;
+        if (l.ks.indexOf(b, i + 1) > i) via += l.trains;
+      }
+      const yes = all > 0 && via >= SAME_LINE_SHARE * all;
+      memo.set(k, yes);
+      return yes;
     },
     // Seconds in `key` past which a train on direction d's routes is stalled (design §5.6; the routes
     // file's p95 of normal time in the berth, every class together), or null with too few trains.

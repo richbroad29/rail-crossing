@@ -82,6 +82,15 @@ console.log('B. Scoring a made-up day');
   check('14: one that ran all the same is named', g14(logs([off({ crossed: T0 + 3700e3 })])), ['PASS', '1 cancelled before due, 0 still listed, 1 ran all the same (2026-12-01 2U53 due 11:00)']);
   check('14: reinstated, or cancelled only once it was due: not counted', g14(logs([off({ reinstated: T0 + 60e3, listedSecs: 900 }), off({ cancelled: T0 + 3601e3, listedSecs: 900 })]))[1], '0 cancelled before due, 0 still listed, 0 ran all the same');
   check('14: no cancellations in the logs, or a day short of them: FAIL', [g14(null), g14({ days: 2, messages: 9, trains: [] }), g14({ days: 3, messages: 0, trains: [] })].map(x => x[0]), ['FAIL', 'FAIL', 'FAIL']);
+  // 15: trains standing still on their way in. A page that still calls one "Not yet seen" fails; "Delayed" wrong too often goes to Rich.
+  const g15 = standing => { const dir = fs.mkdtempSync(path.join(tmp, 's')); fs.writeFileSync(path.join(dir, `${day}.json`), JSON.stringify({ ...day0, standing }));
+    const g = launchChecks({ arm: { name: 'x', dir }, days: [day], down, up, pg, fw: { x: { soonTrains: 0, soonSecs: 0 } }, reference: ref }).find(x => x.name.startsWith('15')); return [g.verdict, g.result]; };
+  const st = o => ({ delayed: 0, kept: 0, notSeen: 0, delayedScored: 0, delayedRight: 0, keptScored: 0, keptRight: 0, ...o });
+  check('15: "Delayed" right 92% of 10 min: PASS', g15(st({ delayed: 660, delayedScored: 600, delayedRight: 552, kept: 120, keptScored: 120, keptRight: 90 })),
+    ['PASS', '"Not yet seen" 0 s; "Delayed" 11.0 min, the barrier 1 min or more late for 92.0% of it; kept their time 2.0 min, within 2 min for 75.0%']);
+  check('15: right 60% of 10 min: to Rich', g15(st({ delayed: 600, delayedScored: 600, delayedRight: 360 }))[0], 'STOP: bring it to Rich');
+  check('15: right 60% of 2 min: too little to judge', g15(st({ delayed: 120, delayedScored: 120, delayedRight: 72 })), ['PASS', '"Not yet seen" 0 s; "Delayed" 2.0 min, the barrier 1 min or more late for 60.0% of it (too little to judge); kept their time 0.0 min']);
+  check('15: one second of "Not yet seen": FAIL; none standing: PASS; not recorded: FAIL', [g15(st({ notSeen: 1 })), g15(st()), g15(undefined)].map(x => x[0]), ['FAIL', 'PASS', 'FAIL']);
   check('14: no days given (an arm against an arm): not asked', G.some(x => x.name.startsWith('14')), false);
   // both closures early in their last minute: 100% vs a reference of 0
   const arm2 = path.join(tmp, 'arm2'); fs.mkdirSync(arm2); fs.copyFileSync(path.join(arm, `${day}.json`), path.join(arm2, `${day}.json`));

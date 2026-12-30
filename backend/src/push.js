@@ -43,9 +43,11 @@ const TRAIN_FIELDS = ['headcode', 'direction', 'origin', 'destination', 'operato
 const TRAIN_UNSHOWN = new Set(['bestTime', 'tdSeenAt']);
 // What the page reads of a forecast train (Yapton ticket 25, part 6; design §6): one the signalling has not seen yet,
 // listed on its own with "around" its barrier-down time (expectedClose), or as "Not yet seen" (state). closeMin: that
-// time is a minimum, moved on with the clock like a closure's. The earliest STREAM_LIMIT, with how many there are.
+// time is a minimum, moved on with the clock like a closure's. standing, runSecs, ahead, behind: where its train is, on a row
+// whose time is near or past (engine.js _markStanding); headcode with them, as other rows name it. The earliest STREAM_LIMIT, with how many there are.
 const FORECAST_FIELDS = ['direction', 'origin', 'destination', 'trainType', 'runsAsRequired', 'recentRunRate',
-  'expectedClose', 'state', 'closeMin'];
+  'expectedClose', 'state', 'closeMin', 'standing', 'runSecs', 'ahead', 'behind'];
+const STANDING_FIELDS = ['headcode', ...FORECAST_FIELDS];
 
 // Absent, null and false are the same to the page (it reads !!x, x || 0, x ? .. : null): leave them out.
 function pick(o, fields) {
@@ -63,7 +65,7 @@ function pageView(api, limit = STREAM_LIMIT) {
   const fc = ((api.berthFirst && api.berthFirst.forecast) || []).filter(f => f && f.expectedClose)
     .sort((x, y) => Date.parse(x.expectedClose) - Date.parse(y.expectedClose));
   return { closures, closureCount: typeof api.closureCount === 'number' ? api.closureCount : closures.length,
-    positions, unavailable: un, forecast: fc.slice(0, limit).map(f => pick(f, FORECAST_FIELDS)),
+    positions, unavailable: un, forecast: fc.slice(0, limit).map(f => pick(f, f.standing ? STANDING_FIELDS : FORECAST_FIELDS)),
     forecastCount: api.berthFirst && Number.isFinite(api.berthFirst.forecastCount) ? api.berthFirst.forecastCount : fc.length,
     ref: Number.isFinite(api.computedAt) ? api.computedAt : null };
 }
