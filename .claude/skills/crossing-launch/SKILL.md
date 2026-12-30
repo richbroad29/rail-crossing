@@ -275,7 +275,7 @@ Gate 14 has no setting: every berth-first crossing gets the rule from the shared
 cancelled train that ran all the same; that its closure was caught is gates 5 and 8. **A FAIL that says "no cancellations in the logs"** is
 about the inputs, not the crossing: a day needs its own file and the two before it in `<logs>/cancellations/`. `pack-sync.sh` fetches those the
 server has written since ticket 16 went live. For earlier days they are made from the server's TRUST log with
-`tools/replay/cancellations-cut.js` (19 Nov-27 Dec 2026 are made: `~/rc-data/canx/logs/cancellations/`; 10 Dec has no log, so 10, 11 and 12 Dec can't pass: use other days). Any other FAIL comes to Rich with the
+`tools/replay/cancellations-cut.js` (19 Nov-29 Dec 2026 are made and in the pack, `~/rc-data/pack/cancellations/`; 10 Dec has no log, so 10, 11 and 12 Dec can't pass: use other days). Any other FAIL comes to Rich with the
 train, the time it was cancelled and how long it stayed.
 
 Gates 2 and 3 replaced two spread bars copied from Portslade (close sd < 45 s, open sd < 20 s), which Yapton passed
