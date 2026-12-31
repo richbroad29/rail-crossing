@@ -14,8 +14,7 @@
 // usage: node test/launch.test.js
 const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib'), { execFileSync } = require('child_process');
 const L = require('../tools/launch'), J = require('../tools/launch/judge'), U = require('../tools/launch/unseen'), { KINDS, flat } = require('../tools/launch/slots');
-let pass = 0, fail = 0;
-function check(label, actual, expected) { const a = JSON.stringify(actual), e = JSON.stringify(expected); if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; } }
+const { check, done } = require('./check');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'launch-')), day = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10), why = f => { try { f(); return null; } catch (e) { return e.message; } };
 
 // a day's cancellation messages, from one hour of it to another
@@ -145,5 +144,5 @@ const heard = (d, from = 0, to = 23.9) => zlib.gzipSync([from, to].map(h => JSON
     const rec = (n, l) => { const f = path.join(tmp, n); fs.writeFileSync(f, zlib.gzipSync(l.join('\n'))); return f; }, l = Array.from({ length: 200 }, (_, i) => `[${i}]`), a = rec('a', l);
     check('the same recording, one with a line changed, one that stops early, and an empty one', [X.same(a, rec('b', l)), /^line 51 /.test(X.same(a, rec('c', l.map((x, i) => (i === 50 ? 'x' : x))))), /^line 151 /.test(X.same(a, rec('d', l.slice(0, 150)))), /said nothing/.test(X.same(rec('e', ['']), rec('f', [''])))], [null, true, true, true]); }
 
-  fs.rmSync(tmp, { recursive: true, force: true }); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+  fs.rmSync(tmp, { recursive: true, force: true }); done();
 })();

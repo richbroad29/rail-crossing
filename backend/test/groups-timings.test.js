@@ -11,9 +11,7 @@
 //   E  12 before, 4 in them: 160 s (too few recently: this group on all days)
 // Timing points: booked T0 300 s before the crossing, T1 300 s after; trains cross 60 s late: share 0.6.
 const T = require('../src/groups/timings');
-let pass = 0, fail = 0;
-const check = (label, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want);
-  if (g === w) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${g}\n          expected: ${w}`); fail++; } };
+const { check, done } = require('./check');
 
 const DAY = 86400, T0 = 1780000000;
 const D = { berths: ['BM:FAR', 'BM:MID', 'BM:TRIG', 'BM:PLAT', 'BM:X', 'BM:OFF'], tiplocs: ['STN', 'T0', 'T1'], types: ['stopping'], headcodes: ['1A00'],
@@ -120,5 +118,4 @@ console.log('past the trigger (the guard, Portslade 11 Dec)');
   check('Q (4 trains): the type\'s, 24 trains; the time 90% of them beat, so Q\'s own +50 s (median -40 s)', rq.map(r => [r.b, r.secs, r.n, r.source]), [[1, 50, 24, 'type']]);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

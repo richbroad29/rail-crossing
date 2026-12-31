@@ -9,11 +9,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), zlib = req
 const T = require('../src/darwin-table');
 const { DarwinBoard } = require('../src/darwin-board');
 
-let pass = 0, fail = 0;
-function check(name, got, want) {
-  const ok = JSON.stringify(got) === JSON.stringify(want);
-  if (ok) { pass++; console.log(`  PASS  ${name}`); } else { fail++; console.log(`  FAIL  ${name}\n        got  ${JSON.stringify(got)}\n        want ${JSON.stringify(want)}`); }
-}
+const { check, done } = require('./check');
 const quiet = fn => { const l = console.log, w = console.warn, e = console.error; console.log = console.warn = console.error = () => {}; try { return fn(); } finally { console.log = l; console.warn = w; console.error = e; } };
 console.log('\ndarwin-board\n');
 require('../src/logger').logHeld = function () {};
@@ -95,6 +91,5 @@ const n16 = b => ((b.rowsFor(['FORD']).FORD || []).find(r => r.rid === RID) || n
     check('  ...not another day\'s train with the same uid, nor another station', [e.serving.yapton.darwinRow('G88585', '2026-12-05', 'FORD'), e.serving.yapton.darwinRow('G88585', '2026-12-04', 'ANGMRNG')], [null, null]);
   }
 
-  console.log(`\n${pass} passed, ${fail} failed`);
-  if (fail) process.exit(1);
+  done();
 })().catch(e => { console.error(e); process.exit(1); });

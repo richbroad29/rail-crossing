@@ -29,12 +29,7 @@ const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
 const def = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.draft.json'), 'utf8'));
 const routes = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.routes.json'), 'utf8'));
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'berth-labelled-handover-'));
 td._setLogFilesForTest({ td: a => path.join(tmp, `td-${a}.jsonl`), cclass: a => path.join(tmp, `cc-${a}.jsonl`),
@@ -89,6 +84,5 @@ console.log('1C02, 20 Nov: labelled into BM:H987 as ZH and TB step it there; cro
   check('...one tracked train throughout, from its first westbound sighting to the crossing', [...new Set(seen.filter(([t]) => t >= firstOnRoute[0]).map(([, x]) => x))], [id]);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
 fs.rmSync(tmp, { recursive: true, force: true });
-process.exit(fail ? 1 : 0);
+done();

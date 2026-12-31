@@ -21,20 +21,7 @@ const listener = require('../src/td-listener');
 const attempts = [];
 listener._setStompitForTest({ connect: (opts, cb) => { attempts.push(Date.now()); } });
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else {
-    console.log(`  FAIL  ${label}`);
-    console.log(`          got:      ${actual}`);
-    console.log(`          expected: ${expected}`);
-    fail++;
-  }
-}
-function checkTruthy(label, actual) {
-  if (actual) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label} (got: ${actual})`); fail++; }
-}
+const { check, checkTruthy, done } = require('./check');
 
 const { STALE_MS } = listener._constantsForTest;
 const NOW = Date.now();
@@ -174,15 +161,9 @@ console.log('\n  -- the watchdog actually asks for a reconnect --');
   listener._setFeedStateForTest({ lastMessageAt: Date.now(), feedStartedAt: t - 3600000, currentClient: null,
     forcedReconnects: 1, retryDueAt: null });
   listener._startForTest();
-  const done = () => {
+  const cameDue = () => {
     checkTruthy('a connect attempt is made when the retry comes due', attempts.length > before);
-    console.log();
-    if (fail > 0) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
-    console.log(`All ${pass} tests passed.`);
-    // Exit explicitly. The retry chain under test is designed to keep trying forever, so its
-    // pending timer would otherwise hold the process open — which is the correct production
-    // behaviour and the reason this cannot just fall off the end.
-    process.exit(0);
+    done();   // it also ends the process, which the retry chain under test would otherwise keep open for ever
   };
-  setTimeout(done, 20);
+  setTimeout(cameDue, 20);
 }

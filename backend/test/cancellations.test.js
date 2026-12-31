@@ -31,12 +31,7 @@ const { framesFromLines } = require('../tools/lib/replay-feed');
 const FIX = path.join(__dirname, 'fixtures', 'berth-first'), CFG = path.join(__dirname, '..', 'config', 'crossings');
 const copy = x => JSON.parse(JSON.stringify(x));
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const at = s => RealDate.parse(s);
 const lines = fs.readFileSync(path.join(FIX, 'cancellations-messages.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
 const entries = JSON.parse(fs.readFileSync(path.join(FIX, 'cancellations-entries.json'), 'utf8'));
@@ -198,5 +193,4 @@ console.log('\nF. A restart remembers; the feed logger hands the messages on');
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

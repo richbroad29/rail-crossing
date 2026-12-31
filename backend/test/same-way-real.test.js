@@ -21,11 +21,7 @@ const cfg = path.join(__dirname, '..', 'config', 'crossings');
 const def = JSON.parse(fs.readFileSync(path.join(cfg, 'yapton.json'))), routes = JSON.parse(fs.readFileSync(path.join(cfg, 'yapton.routes.json')));
 const FX = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', 'berth-first', 'same-way-2Y52-1B50-2026-12-16.json.gz'))));
 const at = s => RealDate.parse(`${FX.day}T${s}Z`), hms = x => new RealDate(x).toISOString().slice(11, 19);
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 function replay(share) {
   const d = JSON.parse(JSON.stringify(def)); d.timing.sameDirectionShare = share;
   const feed = [...FX.events.map(e => ({ ms: RealDate.parse(e.rx), e })), ...FX.barrier.map(b => ({ ms: RealDate.parse(b.ts), b }))].sort((a, b) => a.ms - b.ms);
@@ -66,5 +62,4 @@ console.log('E. Every closure to come opens after it closes, and before the next
 { let rev = 0, over = 0; for (const [t, api] of R.never) api.upcomingClosures.forEach((p, i, all) => { if (RealDate.parse(p.predictedStart) <= t) return;
     if (p.predictedStart >= p.end) rev++; if (i && all[i - 1].predictedStart !== p.predictedStart && RealDate.parse(p.predictedStart) < RealDate.parse(all[i - 1].end)) over++; });
   check('"never", over 35 min of seconds (ab28b6c: 508 s opened before they closed)', [rev, over], [0, 0]); }
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

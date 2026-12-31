@@ -14,14 +14,9 @@ const { definitionProblems, loadCrossings } = require('../src/crossing-definitio
 const { makeDirectionResolver, oppositeOf } = require('../src/direction');
 const { parseRdmJson } = require('../src/ldb-poller');
 const { analyseRoute, estimateCrossingTime } = require('../src/schedule-parser');
-const CrossingState = require('../src/crossing-state');
-require('../src/logger').logHeld = function () {};
+const CrossingState = require('../src/berth-first/timing');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${actual}\n          expected: ${expected}`); fail++; }
-}
+const { check, done } = require('./check');
 
 const MAP = { east: 'up', west: 'down' };
 const BACK = { up: 'east', down: 'west' };
@@ -141,5 +136,4 @@ console.log('\nControl\n');
     JSON.stringify(renamed(C.closures, BACK)) === JSON.stringify(A.closures), false);
 }
 
-console.log(fail ? `\n${fail} FAILED, ${pass} passed` : `\nAll ${pass} tests passed.`);
-process.exit(fail ? 1 : 0);
+done();

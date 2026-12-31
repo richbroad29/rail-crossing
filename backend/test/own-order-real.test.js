@@ -20,11 +20,7 @@ const FIX = path.join(__dirname, 'fixtures', 'berth-first'), has = f => fs.exist
 const lines = (f, skip = 1) => fs.readFileSync(path.join(FIX, f), 'utf8').split('\n').filter(Boolean).slice(skip).map(l => JSON.parse(l));
 const def = require('../config/crossings/yapton.json'), routes = require('../config/crossings/yapton.routes.json');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'own-order-'));
 td._setLogFilesForTest({ td: a => path.join(tmp, `td-${a}.jsonl`), cclass: a => path.join(tmp, `cc-${a}.jsonl`), survey: () => path.join(tmp, 'survey.jsonl'), tdAll: () => path.join(tmp, 'td-all.jsonl') });
 td._setCrossingAreasForTest(routes.areas);
@@ -122,6 +118,5 @@ if (require.main === module) (async () => {
   }
   // What each run says about OTHER trains (unlinked.js, type share) is the same with the fix as without: 2Y43, 28 Nov.
   for (const [hc, [x, y]] of Object.entries(evidence)) check(`${hc}: its runs are the same evidence for other trains, with the fix or without (${x.length})`, y, x);
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  done();
 })().catch(e => { console.error(e); process.exit(1); });

@@ -7,12 +7,7 @@
 const { PackedLists } = require('../src/berth-first/packed-lists');
 const { RunHistory, KEEP_DAYS, londonDayMin } = require('../src/berth-first/unlinked');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 let seed = 7; const rnd = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return (seed >>> 9) % n; };
 const all = p => { const o = {}; for (let i = 0; i < p.size; i++) o[p.name(i)] = [...p.list(i)]; return o; };
 const sorted = m => Object.fromEntries([...m].sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -65,5 +60,4 @@ console.log('\nB. The records: packed, loose or some of each, the same answers')
   check(`after forgetting: nothing older than ${KEEP_DAYS} days, the oldest day that counts still there`, [Math.min(...days), Math.min(...shareDays)], [first, first]);
   check('...and the same answers', JSON.stringify(ask(some, 74)) === JSON.stringify(want), true);
 }
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

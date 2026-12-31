@@ -2,11 +2,7 @@
 // crossing-figures.js: the page's About figures from a record of closures (Rich, 13 Dec 2026).
 const { measure, readBarrierCsv } = require('../scripts/crossing-figures');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (JSON.stringify(actual) === JSON.stringify(expected)) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${JSON.stringify(actual)}\n          expected: ${JSON.stringify(expected)}`); fail++; }
-}
+const { check, done } = require('./check');
 
 // Three November days (GMT = UTC). Day 1 and 3: a closure every hour 06:00-21:59 lasting 120 s, plus
 // two more at 12:xx (180 s) on day 1 and at 17:xx (180 s) on day 3. Day 2: one closure (line closed).
@@ -63,5 +59,4 @@ check('S-Class: CLOSED to RAISE_START, doubles once, a lost RAISE_START dropped'
    { start: Date.parse('2026-12-06T00:30:00Z'), end: Date.parse('2026-12-06T00:32:00Z') }]);
 fs.rmSync(dir, { recursive: true });
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail > 0 ? 1 : 0);
+done();

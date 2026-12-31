@@ -11,12 +11,7 @@ const fs = require('fs'), os = require('os'), path = require('path');
 const { checkDays } = require('../tools/replay-check');
 const { barrierDown, barrierUp, launchChecks, page } = require('../tools/replay/score');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'replay-check-'));
 
 console.log('A. Days');
@@ -108,5 +103,4 @@ console.log('B. Scoring a made-up day');
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

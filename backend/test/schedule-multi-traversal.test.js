@@ -26,20 +26,7 @@ const CrossingState = require('../src/crossing-state');
 
 const crossingsConfig = require('../src/crossing-definitions').loadCrossings();
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else {
-    console.log(`  FAIL  ${label}`);
-    console.log(`          got:      ${actual}`);
-    console.log(`          expected: ${expected}`);
-    fail++;
-  }
-}
-function checkTruthy(label, actual) {
-  if (actual) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label} (got: ${actual})`); fail++; }
-}
+const { check, checkTruthy, done } = require('./check');
 
 const ALWAYS = {
   schedule_start_date: '2020-01-01', schedule_end_date: '2035-12-31',
@@ -548,7 +535,5 @@ const portsladeCfg = crossingsConfig.portslade.schedule;
     }
   }
 
-  console.log();
-  if (fail > 0) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
-  console.log(`All ${pass} checks passed.`);
+  done();
 })();

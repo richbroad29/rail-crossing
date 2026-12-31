@@ -10,11 +10,7 @@ const path = require('path');
 const zlib = require('zlib');
 const A = require('../src/cif-archive');
 
-let pass = 0, fail = 0;
-function check(name, got, want) {
-  const ok = JSON.stringify(got) === JSON.stringify(want);
-  if (ok) { pass++; console.log(`  PASS  ${name}`); } else { fail++; console.log(`  FAIL  ${name}\n        got  ${JSON.stringify(got)}\n        want ${JSON.stringify(want)}`); }
-}
+const { check, done } = require('./check');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cif-archive-'));
 const archive = path.join(tmp, 'archive');
@@ -88,6 +84,5 @@ const download = async (day, dst) => {
   check('a non-full file in the full slot is not archived', r.full, null);
 
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log(`\n${pass} passed, ${fail} failed\n`);
-  process.exit(fail ? 1 : 0);
+  done();
 })();

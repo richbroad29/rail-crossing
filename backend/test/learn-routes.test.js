@@ -24,12 +24,7 @@ const { RouteTracker, countSameSteps, chooseSameBerths } = require('../tools/lib
 const { loadCif, link } = require('../tools/lib/cif-link');
 const { clearVsBarrier, unexplained, cutTurnbacks, cutOutward } = require('../tools/learn-routes');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-routes-'));
 const dirs = { tdAllDir: path.join(tmp, 'td-all'), sclassDir: path.join(tmp, 'sclass'), tdDir: path.join(tmp, 'td') };
@@ -508,6 +503,5 @@ fs.writeFileSync(path.join(dirs.sclassDir, 'cclass-AA-2026-11-21.jsonl.gz'), zli
   }
 
   if (!process.env.KEEP) fs.rmSync(tmp, { recursive: true, force: true }); else console.log("kept", tmp);
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  done();
 })().catch(e => { console.error(e); process.exit(1); });

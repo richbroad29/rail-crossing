@@ -7,11 +7,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), zlib = req
 const T = require('../src/darwin-table');
 const L = require('../src/darwin-logger');
 
-let pass = 0, fail = 0;
-function check(name, got, want) {
-  const ok = JSON.stringify(got) === JSON.stringify(want);
-  if (ok) { pass++; console.log(`  PASS  ${name}`); } else { fail++; console.log(`  FAIL  ${name}\n        got  ${JSON.stringify(got)}\n        want ${JSON.stringify(want)}`); }
-}
+const { check, done } = require('./check');
 console.log('\ndarwin-table\n');
 
 const RID = '202612047188585';
@@ -154,6 +150,5 @@ const AT_0915 = Date.parse('2026-12-04T09:15:30Z');
     await new Promise(r => srv.close(r));
   }
 
-  console.log(`\n${pass} passed, ${fail} failed`);
-  if (fail) process.exit(1);
+  done();
 })().catch(e => { console.error(e); process.exit(1); });

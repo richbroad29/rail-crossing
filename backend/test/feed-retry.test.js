@@ -91,19 +91,9 @@ function makeBroker() {
   return b;
 }
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${actual}\n          expected: ${expected}`); fail++; }
-}
-function checkAtMost(label, actual, max) {
-  if (actual <= max) { console.log(`  PASS  ${label} (${actual})`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${actual}\n          expected: at most ${max}`); fail++; }
-}
-function checkAtLeast(label, actual, min) {
-  if (actual >= min) { console.log(`  PASS  ${label} (${actual})`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${actual}\n          expected: at least ${min}`); fail++; }
-}
+const { check, checkTruthy, done } = require('./check');
+const checkAtMost = (label, actual, max) => checkTruthy(`${label} (${actual}, at most ${max})`, actual <= max);
+const checkAtLeast = (label, actual, min) => checkTruthy(`${label} (${actual}, at least ${min})`, actual >= min);
 const quiet = fn => { const e = console.error, l = console.log; console.error = () => {}; console.log = () => {}; try { return fn(); } finally { console.error = e; console.log = l; } };
 const secs = ms => Math.round(ms / 1000);
 
@@ -355,7 +345,4 @@ console.log('\nWhat a failed connect means\n');
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log();
-if (fail > 0) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
-console.log(`All ${pass} tests passed.`);
-process.exit(0);
+done();

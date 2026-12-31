@@ -7,12 +7,7 @@
 const net = require('net'), fs = require('fs'), os = require('os'), path = require('path');
 const { guardNetwork, shiftedDate, framesFrom, barrierClosures, logFaults, verdict } = require('../tools/server-run/lib');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const connectTo = o => new Promise(res => {
   const s = net.connect(o);
   s.on('connect', () => { s.destroy(); res('connected'); });
@@ -125,6 +120,5 @@ const connectTo = o => new Promise(res => {
     for (const [label, f, want] of cases) { const r = good(); f(r); check(label, failed(r), want); }
   }
 
-  console.log(fail ? `\n${fail} FAILED, ${pass} passed` : `\nAll ${pass} checks passed.`);
-  process.exit(fail ? 1 : 0);
+  done();
 })().catch(e => { console.error(e); process.exit(1); });

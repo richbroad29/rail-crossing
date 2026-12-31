@@ -12,12 +12,7 @@
 
 const { platformsOf, MIN_ROUTE_DAYS } = require('../tools/learn-routes');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 
 const T0 = Date.parse('2026-07-01T08:00:00Z');
 // A train: approach berth 0010 for 60 s, then the platform berth for `stand` s, then 0004 for 30 s, then crosses.
@@ -53,5 +48,4 @@ check('no booked platform is a platform of its own', list[0].bookedPlatforms, [n
 check('time stood in the platform berth', list[1].standSecs.p50, 120);
 check('last calls counted per station (freight and unlinked trains left out)', [...out.lastCalls].sort(), [['OTH', 5], ['STN', 49]]);
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

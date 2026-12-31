@@ -27,12 +27,7 @@ const unzip = f => zlib.gunzipSync(fs.readFileSync(path.join(FIX, f))).toString(
 const timetables = JSON.parse(unzip('look-ahead-timetables-2026-11-24.json.gz'));
 const read = f => JSON.parse(fs.readFileSync(path.join(cfgDir, f), 'utf8'));
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const at = hms => RealDate.parse(`2026-11-24T${hms}Z`);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'look-ahead-'));
 td._setLogFilesForTest({ td: a => path.join(tmp, `td-${a}.jsonl`), cclass: a => path.join(tmp, `cc-${a}.jsonl`),
@@ -129,5 +124,4 @@ console.log('\nD. Only where a crossing names it');
   check('...and it is a switch the definitions know', definitionProblems(live.portslade).filter(p => /engineFixes/.test(p)), []);
 }
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

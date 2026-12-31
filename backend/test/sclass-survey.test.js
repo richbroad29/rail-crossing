@@ -12,11 +12,7 @@ const path = require('path');
 const td = require('../src/td-listener');
 const rotation = require('../src/sclass-rotation');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${actual}\n          expected: ${expected}`); fail++; }
-}
+const { check, done } = require('./check');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const readLines = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(JSON.parse) : []);
 const sf = (area, address, data) => ({ SF_MSG: { area_id: area, msg_type: 'SF', address, data, time: String(Date.now()) } });
@@ -98,6 +94,5 @@ const body = (...w) => JSON.stringify(w);
   check('S-Class files gzipped from the day after (age > 0)', rotation._gzipAfterDays, 0);
 
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log(`\n${pass} passed, ${fail} failed\n`);
-  process.exit(fail ? 1 : 0);
+  done();
 })();

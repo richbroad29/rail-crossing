@@ -6,23 +6,13 @@
 // 'unknown' — never a default. The cases are the real ones from the 2026-11-06 measurement
 // over 179 days of Portslade logs, where the old place-name guess was wrong.
 
-const CrossingState = require('../src/crossing-state');
-require('../src/logger').logHeld = function () {};
+const CrossingState = require('../src/berth-first/timing');
 const { parseRdmJson } = require('../src/ldb-poller');
 const { matchesPlace, directionFromPlaces, validateDirections, makeDirectionResolver } = require('../src/direction');
 const cfg = require('../src/crossing-definitions').loadCrossings().portslade;
 const DIRS = cfg.directions;
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else {
-    console.log(`  FAIL  ${label}`);
-    console.log(`          got:      ${actual}`);
-    console.log(`          expected: ${expected}`);
-    fail++;
-  }
-}
+const { check, done } = require('./check');
 
 console.log('\nDeparture-board direction\n');
 
@@ -117,5 +107,4 @@ console.log('  -- unknown in the merge --');
   check('a berth on neither chain places nothing', s._directionFromBerth('A035'), null);
 }
 
-console.log(`\n${pass} passed, ${fail} failed\n`);
-setImmediate(() => process.exit(fail ? 1 : 0));
+done();

@@ -32,12 +32,7 @@ const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
 const draft = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.draft.json'), 'utf8'));
 const routes = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.routes.json'), 'utf8'));
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const at = s => RealDate.parse(`2026-11-11T${s}Z`);   // GMT: London wall clock = UTC
 const iso = ms => new RealDate(ms).toISOString();
 
@@ -369,5 +364,4 @@ console.log('K. Past the trigger (the guard, Portslade 11 Dec): a train that lea
   check('...compiled to a look-up by berth', compileLogic(withGroups(g), routes).logic.dirs.up.types.none.down.groups.A2.timings.after.get('BM:BH74'), 20);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

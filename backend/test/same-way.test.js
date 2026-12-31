@@ -19,12 +19,7 @@ const ENGINES = { classic: quiet(() => require('../src/crossing-state')), 'berth
 const { loadCrossings } = require('../src/crossing-definitions');
 const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const BASE = Date.parse('2026-12-16T18:00:00Z');
 const s = x => BASE + x * 1000, off = isoT => (Date.parse(isoT) - BASE) / 1000;
 // close = best - 90 s east, - 150 s west (no trigger); struck: strike + 100 s east / + 61 s west. open = best + 30 s.
@@ -137,5 +132,4 @@ for (const name of Object.keys(ENGINES)) {
   const live = loadCrossings(cfgDir);
   check('both live definitions carry it', Object.values(live).every(d => ['never', 'overlap'].includes(d.timing.sameDirectionShare)), true);
 }
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

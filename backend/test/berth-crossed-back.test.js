@@ -37,12 +37,7 @@ const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
 const def = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.draft.json'), 'utf8'));
 const routes = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.routes.json'), 'utf8'));
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 
 // The listener writes its logs; send them to a scratch folder.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'berth-crossed-back-'));
@@ -179,5 +174,4 @@ console.log('\nE. 1C62 crosses westbound, turns round at Portsmouth Harbour as 2
   check('after crossing back eastbound (23:33:52) it is never linked to 1C62 again, timed westbound, or in a westbound closure', r.wrong.slice(0, 3), []);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

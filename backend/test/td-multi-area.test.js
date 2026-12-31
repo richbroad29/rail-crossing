@@ -18,16 +18,7 @@ const tdPaths = require('../src/td-paths');
 const td = require('../src/td-listener');
 const rotation = require('../src/td-rotation');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else {
-    console.log(`  FAIL  ${label}`);
-    console.log(`          got:      ${actual}`);
-    console.log(`          expected: ${expected}`);
-    fail++;
-  }
-}
+const { check, done } = require('./check');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const readLines = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(JSON.parse) : []);
 
@@ -127,6 +118,5 @@ const readLines = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n'
   check('counts', `${res.gzipped}/${res.pruned}`, '2/2');
 
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log(`\n${pass} passed, ${fail} failed\n`);
-  process.exit(fail ? 1 : 0);
+  done();
 })().catch(e => { console.error(e); process.exit(1); });

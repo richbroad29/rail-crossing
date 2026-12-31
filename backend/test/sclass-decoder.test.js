@@ -5,12 +5,7 @@
 
 const { SClassDecoder, parseDataBytes, hexByte } = require('../src/sclass-decoder');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 function ok(label, cond) { check(label, !!cond, true); }
 
 // BM/Yapton bit map (mirrors config/sclass.json): byte 09, bit7=raised(UP),
@@ -148,5 +143,4 @@ console.log('\nreal config/sclass.json\n');
   check('real config: YN snapshot keys', Object.keys(rd.snapshot('BM', 'YN') || {}).sort(), ['failed', 'lowered', 'raised']);
 }
 
-console.log(`\nS-Class decoder: ${pass} passed, ${fail} failed\n`);
-process.exit(fail ? 1 : 0);
+done();

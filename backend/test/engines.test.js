@@ -18,16 +18,7 @@ const { CrossingEngines, FACTORIES, _copyForTest } = require('../src/engines');
 const { BerthFirstEngine } = require('../src/berth-first/engine');
 const CrossingState = require('../src/crossing-state');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else {
-    console.log(`  FAIL  ${label}`);
-    console.log(`          got:      ${actual}`);
-    console.log(`          expected: ${expected}`);
-    fail++;
-  }
-}
+const { check, done } = require('./check');
 const throws = fn => { try { fn(); return null; } catch (e) { return e.message; } };
 
 const shipped = defs.loadCrossings();
@@ -273,6 +264,4 @@ console.log('\nCopies keep Dates and Maps\n');
   check('nested objects are new objects', c.nested[0] !== src.nested[0], true);
 }
 
-console.log();
-if (fail > 0) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
-console.log(`All ${pass} checks passed.`);
+done();

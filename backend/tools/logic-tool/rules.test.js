@@ -1,7 +1,6 @@
 // Tests for rules.js on planted data with known answers. Run: node rules.test.js
 const R = require('./rules.js');
-let pass = 0, fail = 0;
-const check = (label, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) { pass++; console.log('  PASS ', label); } else { fail++; console.log('  FAIL ', label, '\n     got', g, '\n     want', w); } };
+const { check, done } = require('../../test/check');
 const DAY = 86400, B = 7, T0 = 1780000000;
 let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const noisy = (m, w) => m + (rnd() - 0.5) * w;
@@ -112,4 +111,4 @@ check('twoStep: stand, then origin inside one group', T.map(o => [o.fact, o.step
   check('...a file that does not record the routes refuses nothing (the bay is steadiest)', R.ownBerth(its.map(x => ({ ...x, D: old })), 'close', 2).b, 1);
 }
 // Berth timings (ticket 16): tested with their module, backend test/groups-timings.test.js.
-console.log(fail ? `${fail} FAILED, ${pass} passed` : `All ${pass} tests passed.`); process.exit(fail ? 1 : 0);
+done();

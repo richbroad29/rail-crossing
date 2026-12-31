@@ -81,11 +81,8 @@ if (process.argv[2] === '--scenario') {
 
 // ---- parent: run each scenario and check it ---------------------------------------------------
 
-let pass = 0, fail = 0;
-function check(label, ok, detail) {
-  if (ok) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}${detail ? `\n          ${detail}` : ''}`); fail++; }
-}
+const { checkTruthy, done } = require('./check');
+const check = (label, ok, detail) => checkTruthy(ok || !detail ? label : `${label}: ${detail}`, ok);
 
 function run(scenario) {
   const r = spawnSync(process.execPath, [__filename, '--scenario', scenario], { encoding: 'utf8', timeout: 20000, cwd: path.join(__dirname, '..') });
@@ -110,5 +107,4 @@ for (const [scenario, expectLog] of [
   check(`${scenario}: exactly one reconnect is scheduled`, reconnects === 1, `${reconnects} scheduled: ${JSON.stringify(logs)}`);
 }
 
-console.log(`\n${fail === 0 ? 'All' : ''} ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

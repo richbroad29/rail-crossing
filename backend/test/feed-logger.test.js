@@ -3,11 +3,7 @@
 const fs = require('fs'), os = require('os'), path = require('path');
 const F = require('../src/feed-logger');
 
-let pass = 0, fail = 0;
-function check(name, got, want) {
-  const ok = JSON.stringify(got) === JSON.stringify(want);
-  if (ok) { pass++; console.log(`  PASS  ${name}`); } else { fail++; console.log(`  FAIL  ${name}\n        got  ${JSON.stringify(got)}\n        want ${JSON.stringify(want)}`); }
-}
+const { check, done } = require('./check');
 
 console.log('\nfeed-logger\n');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feedlog-'));
@@ -75,7 +71,5 @@ F._setLogRootForTest(dir);
     ['2026-07-01.jsonl.gz', '2026-07-02.jsonl']);
 
   fs.rmSync(dir, { recursive: true, force: true });
-  console.log();
-  if (fail > 0) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
-  else { console.log(`All ${pass} tests passed.`); process.exit(0); }
+  done();
 })();

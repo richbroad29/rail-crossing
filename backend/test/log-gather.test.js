@@ -8,12 +8,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const G = require('../src/log-gather');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log-gather-'));
 const read = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
@@ -38,6 +33,5 @@ const read = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
     check(`the last second is written when the process ends (${how})`, read(f), 'one\ntwo\n');
   }
   fs.rmSync(dir, { recursive: true, force: true });
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  done();
 })();

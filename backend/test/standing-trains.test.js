@@ -24,11 +24,7 @@ const { trainTypeOf } = require('../src/train-type');
 const cfg = f => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'crossings', f), 'utf8'));
 const FX = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'fixtures', 'berth-first', 'standing-portslade-2026-12-30.json.gz'))).toString());
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const at = s => RealDate.parse(`2026-12-30T${s}Z`);
 const row = (e, hc) => e.getApiState(6).berthFirst.forecast.find(f => f.headcode === hc) || null;
 const marks = f => f && { state: f.state, standing: f.standing, runSecs: f.runSecs, ahead: f.ahead, behind: f.behind };
@@ -107,5 +103,4 @@ console.log('D. Which trains are on one line (routes.js passes)');
   check(`no two berths each ahead of the other, at every crossing with routes (${ids.length})`, both, []);
 }
 
-console.log(`\nAll ${pass + fail} checks: ${pass} passed, ${fail} failed.`);
-process.exit(fail ? 1 : 0);
+done();

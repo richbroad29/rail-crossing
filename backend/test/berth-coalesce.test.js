@@ -22,12 +22,7 @@ const ClosureTiming = quiet(() => require('../src/berth-first/timing'));
 const CrossingState = quiet(() => require('../src/crossing-state'));
 const def = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'crossings', 'portslade.json'), 'utf8'));
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const at = s => new RealDate(`2026-11-25T${s}Z`);
 NOW = at('11:14:50').getTime();
 const now = new Date();
@@ -75,5 +70,4 @@ check('crossing-state.js still skips the 25 Nov period (any held train)',
     [ann('1H25', 'east', '11:16:47', '11:20:55', true), ann('1S23', 'east', '11:13:41', '11:16:24'), ann('1N26', 'west', '11:18:20', '11:20:55')]]),
   ['2Y24w', '1H25e+1S23e+1N26w']);
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

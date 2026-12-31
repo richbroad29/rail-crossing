@@ -25,12 +25,7 @@ const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
 const def = require('./portslade-classic')();
 const routes = JSON.parse(fs.readFileSync(path.join(cfgDir, 'portslade.routes.json'), 'utf8'));
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 
 // Step 5: a healthy feed. The engine publishes only once it has replayed its logged hour (empty here: a cold start)
 // and heard every area of its routes; the heartbeats then come every 30 s, as the real feed's do.
@@ -113,5 +108,4 @@ console.log('\nE. a cancellation for another train');
 }
 
 global.Date = RealDate;
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

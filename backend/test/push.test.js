@@ -19,12 +19,7 @@ const { pageView, diff: rawDiff, bringUp, CrossingStream, PushHub } = require('.
 // computedAt (the classic engine) counts as computed at `now`.
 const diff = (a, b, now) => { if (a.ref == null) a.ref = now; if (b.ref == null) b.ref = now; return rawDiff(bringUp(a, b.ref), b); };
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const T0 = Date.parse('2026-11-12T10:00:00Z');
 const iso = ms => new Date(ms).toISOString();
 const train = (hc, extra) => ({ headcode: hc, direction: 'up', origin: 'Barnham', destination: 'Brighton', trainType: 'passenger',
@@ -314,5 +309,4 @@ console.log('E. PageRecorder: the server\'s own record of what the page is told 
   check('classic: a change of state is logged', lines.slice(-1)[0], { ev: 'state', data: { state: 'CLOSING_SOON', nextClose: null, nextOpen: null } });
 }
 
-console.log(`\nAll ${pass + fail} checks: ${pass} passed, ${fail} failed.`);
-process.exit(fail ? 1 : 0);
+done();

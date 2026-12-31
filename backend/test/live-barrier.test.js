@@ -31,12 +31,7 @@ const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
 const draft = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.draft.json'), 'utf8'));
 const routes = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.routes.json'), 'utf8'));
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const at = s => RealDate.parse(`2026-11-11T${s}Z`);
 const iso = ms => new RealDate(ms).toISOString();
 const hms = x => (x == null ? null : new RealDate(typeof x === 'number' ? x : Date.parse(x)).toISOString().slice(11, 19));
@@ -374,6 +369,5 @@ console.log('I. A liveBarrier block without its two holds is refused');
     [['portslade'], ['yapton'], 1, true]);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
 global.Date = RealDate;
-process.exit(fail ? 1 : 0);
+done();

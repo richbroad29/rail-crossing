@@ -26,11 +26,7 @@ const DEF = cfg('yapton.json'), ROUTES = cfg('yapton.routes.json'), clone = o =>
 // mulberry32. (The usual 1103515245 generator loses its low bits in JavaScript's numbers and repeats itself after ~14,000 draws.)
 const random = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const at = s => RealDate.parse(`2026-11-26T${s}Z`), iso = ms => new RealDate(ms).toISOString();
 const hms = x => (x == null ? null : new RealDate(typeof x === 'number' ? x : RealDate.parse(x)).toISOString().slice(11, 19));
 const UP = { crossing: 'YN', area: 'BM', raised: true, lowered: false }, MID = { crossing: 'YN', area: 'BM', raised: false, lowered: false }, DN = { crossing: 'YN', area: 'BM', raised: false, lowered: true };
@@ -285,5 +281,4 @@ console.log('G. The numbers');
   check('choosing which trains share again keeps them', [w.whenTimePasses, w.shortestAheadSecs], [H.whenTimePasses, H.shortestAheadSecs]);
   check('the definition carries what the holds file says', [DEF.liveBarrier.whenTimePasses, DEF.liveBarrier.shortestAheadSecs], [H.whenTimePasses, H.shortestAheadSecs]);
 }
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

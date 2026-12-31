@@ -21,16 +21,7 @@
 
 const { parseRdmJson, applyEstimateMemory, deduplicateTrains } = require('../src/ldb-poller');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else {
-    console.log(`  FAIL  ${label}`);
-    console.log(`          got:      ${actual}`);
-    console.log(`          expected: ${expected}`);
-    fail++;
-  }
-}
+const { check, done } = require('./check');
 
 // Offset of the resolved time from the scheduled one, in seconds. The whole point of
 // this file: which of the three values did we take?
@@ -156,6 +147,4 @@ console.log('\nLDB time resolution — actual / forecast / timetable\n');
   check('no list passed: behaves exactly as before', board(svc({ trainid: '1H03', isCancelled: true })).length, 0);
 }
 
-console.log();
-if (fail > 0) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
-else { console.log(`All ${pass} tests passed.`); }
+done();

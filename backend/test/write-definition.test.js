@@ -14,12 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const { composeDefinition, validate, differences, lastPassing, busiestRoute, approachChain, oneLineFrom } = require('../tools/write-definition');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const clone = o => JSON.parse(JSON.stringify(o));
 const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
 const SEED = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.seed.json'), 'utf8'));
@@ -169,5 +164,4 @@ check('changed leaves only; comments and written stamps aside',
   differences({ _comment: 'a', timing: { x: 1, y: [1, 2] }, groups: { written: { at: 1 }, a: 1 } }, { _comment: 'b', timing: { x: 2, y: [1, 2] }, groups: { written: { at: 2 }, a: 1 }, engine: 'berth-first' }),
   [['timing.x', 1, 2], ['engine', undefined, 'berth-first']]);
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

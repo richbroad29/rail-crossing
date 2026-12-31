@@ -17,11 +17,7 @@ const { BerthFirstEngine } = quiet(() => require('../src/berth-first/engine'));
 const T = require('../src/darwin-table');
 const { darwinTimeMs } = require('../src/berth-first/forecast');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 console.log('\nforecast-times\n');
 
 const cfg = path.join(__dirname, '..', 'config', 'crossings'), fx = path.join(__dirname, 'fixtures', 'berth-first');
@@ -110,5 +106,4 @@ console.log('G. Darwin\'s "delayed" with the departure still ahead: a minimum th
   check('...still a minimum to the forecast itself (min), but it does not slide', [f.min, f.slides], [true, false]);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+done();

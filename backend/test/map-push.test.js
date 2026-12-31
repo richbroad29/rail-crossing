@@ -11,12 +11,7 @@
 // usage: node test/map-push.test.js
 const { MapHub, mapView, urgent, nextDue } = require('../src/map-push');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const T0 = Date.parse('2026-12-04T10:00:00Z');
 const iso = ms => new Date(ms).toISOString();
 const train = hc => ({ headcode: hc, direction: 'up', origin: 'Barnham', destination: 'Brighton', trainType: 'passenger',
@@ -174,5 +169,4 @@ console.log('D. MapHub');
   check('past the limit: refused with 503 (the map polls instead)', [s1.code, s2.code], [200, 503]);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+done();

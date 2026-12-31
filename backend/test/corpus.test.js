@@ -11,28 +11,7 @@ const { _cleanDisplayName } = corpus;
 
 const TARGET = path.join(__dirname, '..', 'data', 'corpus', 'corpus-latest.json.gz');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) {
-    console.log(`  PASS  ${label}`);
-    pass++;
-  } else {
-    console.log(`  FAIL  ${label}`);
-    console.log(`          got:      ${actual}`);
-    console.log(`          expected: ${expected}`);
-    fail++;
-  }
-}
-
-function checkTruthy(label, actual) {
-  if (actual) {
-    console.log(`  PASS  ${label} (got: ${actual})`);
-    pass++;
-  } else {
-    console.log(`  FAIL  ${label} (got: ${actual})`);
-    fail++;
-  }
-}
+const { check, checkTruthy, done } = require('./check');
 
 // Pure-function tests run unconditionally — no CORPUS file needed.
 check('cleanDisplayName: trailing single paren group', _cleanDisplayName('VICTORIA (C)'), 'VICTORIA');
@@ -48,7 +27,7 @@ check('cleanDisplayName: only parens collapses to empty', _cleanDisplayName('(C)
   if (!fs.existsSync(TARGET)) {
     console.error(`SKIP  CORPUS file not on disk at ${TARGET}`);
     console.error('      Run download first or scp from VPS to test locally.');
-    process.exit(0);
+    return done();
   }
 
   const size = await corpus.loadCorpusFromDisk();
@@ -83,8 +62,7 @@ check('cleanDisplayName: only parens collapses to empty', _cleanDisplayName('(C)
   check('Cleaned VICTRIC has no "("', victoria.includes('('), false);
   check('Cleaned VICTRIC has no ")"', victoria.includes(')'), false);
 
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail > 0 ? 1 : 0);
+  done();
 })().catch(err => {
   console.error('Test runner error:', err);
   process.exit(1);

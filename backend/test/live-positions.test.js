@@ -12,23 +12,10 @@
 //   - the endpoint returns the list plus serverTime + ttlSecs.
 
 const http = require('http');
-const CrossingState = require('../src/crossing-state');
+const CrossingState = require('../src/berth-first/timing');
 const { createApi } = require('../src/api');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else {
-    console.log(`  FAIL  ${label}`);
-    console.log(`          got:      ${actual}`);
-    console.log(`          expected: ${expected}`);
-    fail++;
-  }
-}
-function checkTruthy(label, actual) {
-  if (actual) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label} (got: ${actual})`); fail++; }
-}
+const { check, checkTruthy, done } = require('./check');
 
 const cfg = {
   name: 'Test Crossing', road: 'Test Rd',
@@ -186,7 +173,5 @@ console.log('\nB1 — live-position map\n');
   check('  ...and its live train positions', JSON.stringify([plLive.code, plLive.body.area, plLive.body.trains.map(t => [t.headcode, t.fromBerth, t.berth])]), JSON.stringify([200, 'LA', [['1N43', '0010', '0008']]]));
   check('no API error logged', errs.join(' | '), '');
 
-  console.log();
-  if (fail > 0) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
-  else { console.log(`All ${pass} tests passed.`); }
+  done();
 })().catch(err => { console.error('Test runner error:', err); process.exit(1); });

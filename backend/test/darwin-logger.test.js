@@ -5,11 +5,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), zlib = req
 const L = require('../src/darwin-logger');
 const { catFile } = require('../tools/darwin-cat');
 
-let pass = 0, fail = 0;
-function check(name, got, want) {
-  const ok = JSON.stringify(got) === JSON.stringify(want);
-  if (ok) { pass++; console.log(`  PASS  ${name}`); } else { fail++; console.log(`  FAIL  ${name}\n        got  ${JSON.stringify(got)}\n        want ${JSON.stringify(want)}`); }
-}
+const { check, done, failed } = require('./check');
 console.log('\ndarwin-logger\n');
 
 // A message as the JSON topic sends it: a delivery envelope with the Push Port JSON in `bytes`.
@@ -88,19 +84,18 @@ check('files are named by UTC hour (no repeat when the clocks go back)', [L.hour
     let log = ''; child.stdout.on('data', c => log += c); child.stderr.on('data', c => log += c);
     const get = p => new Promise((res, rej) => http.get({ socketPath: sock, path: p }, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => res(JSON.parse(b))); }).on('error', rej));
     await new Promise(r => setTimeout(r, 5500));
-    const h = await get('/health'), b = await get('/board?tpl=FORD&since=0');
+    const h = await get('/health'), made = fs.readFileSync(path.join(run, 'consumers.log'), 'utf8').trim().split('\n').length;   // read together: it may reconnect again
+    const b = await get('/board?tpl=FORD&since=0');
     const exit = await new Promise(r => child.on('exit', r));
     check('logger run: the table rebuilt from the 40 messages on disk before the feed started', /table rebuilt from 1 files, 40 messages/.test(log), true);
-    const made = fs.readFileSync(path.join(run, 'consumers.log'), 'utf8').trim().split('\n').length;
     check('  ...the feed silent after 20 messages: reconnected within the process (a new consumer each time), the table kept', [h.logger.reconnects >= 1, made === h.logger.reconnects + 1], [true, true]);
     check('  ...every feed message written and read into the table: 1N16 left Ford at 09:30 (its last message)', [h.logger.lines, (b.stations.FORD || []).find(r => r.rid === '202612047188585').at], [fx.length - 40, '09:30']);
     check('  ...the one PushPortSequence number skipped is counted', [h.logger.seqBreaks, h.logger.seqGaps], [1, 1]);
     const written = fs.readdirSync(out).flatMap(f => zlib.brotliDecompressSync(fs.readFileSync(path.join(out, f))).toString().trim().split('\n')).map(l => JSON.parse(l)).filter(j => Date.parse(j.rx) >= now0);
     check('  ...each line it wrote carries its sequence number ("s")', [written.length, written.every(j => /^\d+$/.test(j.s))], [fx.length - 40, true]);
     check('  ...stops cleanly at --secs', exit, 0);
-    if (fail) console.log(log);
+    if (failed()) console.log(log);
   }
 
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  done();
 })();

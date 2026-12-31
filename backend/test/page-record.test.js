@@ -1,11 +1,7 @@
 'use strict';
 // tools/page-record.js: the server's page record (cat "page", live-crossings ticket 03) back into the Mac recorder's files.
 const { convert } = require('../tools/page-record');
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 console.log('\npage-record\n');
 const L = o => JSON.stringify(o);
 const lines = [
@@ -24,6 +20,4 @@ check('stream lines by UTC day, in the Mac recorder\'s shape', r.stream, {
 check('state lines: { rx, state, nextClose, nextOpen }', r.state, {
   '2026-12-17': [L({ rx: '2026-12-17T23:59:59.500Z', state: 'OPEN', nextClose: '2026-12-18T00:05:00.000Z', nextOpen: null })] });
 check('other crossings, other kinds of line and broken lines are left out', Object.values(r.stream).flat().length, 2);
-console.log();
-if (fail) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
-console.log(`All ${pass} tests passed.`);
+done();

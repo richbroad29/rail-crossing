@@ -29,12 +29,7 @@ const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
 const def = require('./portslade-classic')();
 const routes = JSON.parse(fs.readFileSync(path.join(cfgDir, 'portslade.routes.json'), 'utf8'));
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const at = s => RealDate.parse(`2026-11-18T${s}Z`);
 const iso = ms => new RealDate(ms).toISOString();
 
@@ -272,5 +267,4 @@ console.log('\nG. engines.js');
   check('/health lists the shadow\'s feed state', Object.keys(eng.feedHealth().portslade), ['shadow']);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

@@ -7,12 +7,7 @@ const { buildPlaceNames, tidyName } = require('../src/place-names');
 const stations = require('../config/station-names.json').names;
 const cfg = require('../config/place-names.json');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const rows = [
   { TIPLOC: 'VICTRIA', '3ALPHA': 'VIC', STANOX: '87201', NLC: 542600, NLCDESC: 'VICTORIA LONDON' },
   { TIPLOC: 'VICTRIC', '3ALPHA': ' ', STANOX: '87201', NLC: 542603, NLCDESC: 'VICTORIA (C) (TPS INDIC. ONLY)' },
@@ -66,5 +61,4 @@ console.log('tidyName');
 check('small words lower inside a name', tidyName('ISLE OF GRAIN'), 'Isle of Grain');
 check('hyphens and apostrophes', tidyName("STRATFORD-UPON-AVON KING'S"), "Stratford-upon-Avon King's");
 check('& kept', tidyName('PORTSMOUTH & SOUTHSEA'), 'Portsmouth & Southsea');
-console.log(fail ? `\n${fail} FAILED, ${pass} passed` : `\nAll ${pass} checks passed.`);
-process.exit(fail ? 1 : 0);
+done();

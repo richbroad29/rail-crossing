@@ -14,11 +14,7 @@ const quiet = fn => { const w = console.warn, l = console.log; console.warn = co
 require('../src/logger').logHeld = function () {};
 const { BerthFirstEngine } = quiet(() => require('../src/berth-first/engine'));
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 console.log('\nforecast-group\n');
 
 const cfg = path.join(__dirname, '..', 'config', 'crossings'), fx = path.join(__dirname, 'fixtures', 'berth-first');
@@ -95,5 +91,4 @@ console.log('C. The engine\'s forecast rows say the group, and the route and typ
   check('getApiState(): every row', all.forecast.length, e.forecast.length);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);
+done();

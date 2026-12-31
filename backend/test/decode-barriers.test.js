@@ -2,7 +2,7 @@
 // tools/decode-barriers.js: past barrier logs from raw signalling-state logs. Run: node test/decode-barriers.test.js
 const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
 const { decode } = require('../tools/decode-barriers');
-let bad = 0; const check = (n, a, e) => { const x = JSON.stringify(a), y = JSON.stringify(e); if (x === y) console.log('  PASS ', n); else { bad++; console.log(`  FAIL  ${n}\n    got ${x}\n    expected ${y}`); } };
+const { check, done } = require('./check');
 const config = { areas: { ZZ: { name: 'Z', logRaw: 'all', crossings: { AA: { name: 'A', type: 'T', bits: { raised: { byte: '09', bit: 0 }, lowered: { byte: '09', bit: 7 } } } } }, YY: { name: 'Y', logRaw: 'all', crossings: {} } } };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dec-')), raw = path.join(dir, 'raw'); fs.mkdirSync(raw);
 const m = (t, data, area = 'ZZ', msgType = 'SF') => JSON.stringify({ ts: t, feedTime: t, area, msgType, address: '09', data });
@@ -20,5 +20,5 @@ put('2026-01-04', [m('2026-01-04T08:00:00Z', '80'), m('2026-01-04T08:01:00Z', '0
   check('after a missing day the state is forgotten: no lowering invented', read(out, '2026-01-04').map(e => e.phase), ['RAISE_START', 'OPEN']);
   let e1 = null; try { await decode({ from: '2026-01-02', to: '2026-01-02', inDir: raw, outDir: out, config }); } catch (e) { e1 = /exists/.test(e.message); } check('refuses to replace a file', e1, true);
   let e2 = null; try { await decode({ from: '2026-01-02', to: '2026-01-02', inDir: raw, outDir: raw, config }); } catch (e) { e2 = /must not be/.test(e.message); } check('refuses to write beside the raw logs', e2, true);
-  fs.rmSync(dir, { recursive: true, force: true }); console.log(bad ? `${bad} FAILED` : 'all passed'); process.exit(bad ? 1 : 0);
+  fs.rmSync(dir, { recursive: true, force: true }); done();
 })();

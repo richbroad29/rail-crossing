@@ -15,12 +15,7 @@ const { BerthTracker, kindOf } = require('../src/berth-first/tracker');
 const { compileRoutes } = require('../src/berth-first/routes');
 const { framesFromLines } = require('../tools/lib/replay-feed');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 
 const FIX = path.join(__dirname, 'fixtures', 'berth-first');
 const routesOf = id => JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'crossings', `${id}.routes.json`), 'utf8'));
@@ -197,5 +192,4 @@ console.log('\n-- 5W01 28 Nov: described into TB 0273 ahead; steps in 02:39:00, 
 }
 
 fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });   // macOS: rm -r can race its own deletes (ENOTEMPTY, 24 Nov)
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

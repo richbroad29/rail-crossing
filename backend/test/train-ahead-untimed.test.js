@@ -11,12 +11,7 @@ require('../src/logger').logHeld = function () {};
 const ENGINES = { classic: quiet(() => require('../src/crossing-state')), 'berth-first': quiet(() => require('../src/berth-first/timing')) };
 const DEF = require('./portslade-classic')();   // Portslade as this was found on; since its switch it waits by after-up.js instead of this floor
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const NOW = Date.parse('2026-11-23T12:05:00Z'), secs = d => (d.getTime() - NOW) / 1000;
 const chain = DEF.td.east.approachChain, last = chain[chain.length - 1], prev = chain[chain.length - 2];
 const raw = { headcode: '5N80', uid: 'G28138', direction: 'east', trainType: 'ecs', estimatedCrossingMins: 17 * 60 };   // booked 17:00: another run
@@ -45,5 +40,4 @@ for (const name of Object.keys(ENGINES)) {
   const c = quiet(() => { const e = new ENGINES[name]('portslade', { ...DEF, transits: {} }); e._freshClearStep = t => (t === raw ? { ts: NOW + 50e3 } : null); return secs(e._openPred(raw, new Date(NOW))); });
   check('C. a raw entry that has cleared: its barrier-up is the clear step plus the open lag', c >= 50 && c < 120, true);
 }
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

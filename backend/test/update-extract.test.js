@@ -26,16 +26,7 @@ const { newestUpdateDay } = require('../src/cif-fetcher');
 
 const crossingsConfig = require('../src/crossing-definitions').loadCrossings();
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else {
-    console.log(`  FAIL  ${label}`);
-    console.log(`          got:      ${actual}`);
-    console.log(`          expected: ${expected}`);
-    fail++;
-  }
-}
+const { check, done } = require('./check');
 
 const TODAY = londonDateStamp();
 const ALWAYS = { schedule_start_date: '2020-01-01', schedule_end_date: '2035-12-31', schedule_days_runs: '1111111' };
@@ -196,7 +187,5 @@ function uids(trains) {
   check('Sun 29 Mar 00:30 GMT, before clocks go forward -> sat', newestUpdateDay(new Date('2026-03-29T00:30:00Z')), 'sat');
   check('Mon 30 Mar 00:30 BST -> sun', newestUpdateDay(new Date('2026-03-29T23:30:00Z')), 'sun');
 
-  console.log();
-  if (fail > 0) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
-  else { console.log(`All ${pass} tests passed.`); }
+  done();
 })().catch(err => { console.error('Test runner error:', err); process.exit(1); });

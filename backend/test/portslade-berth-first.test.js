@@ -18,11 +18,7 @@ const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
 const read = f => JSON.parse(fs.readFileSync(path.join(cfgDir, f), 'utf8'));
 const def = read('portslade.json'), routes = read('portslade.routes.json');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const at = s => RealDate.parse(`2026-12-02T${s}Z`), hms = d => (d ? new RealDate(d).toISOString().slice(11, 19) : null);
 
 console.log('1. The definition');
@@ -229,6 +225,4 @@ console.log('9. Tomorrow\'s run of a number is not today\'s (1H13, 13 Nov 2026, 
   check('the page has 1H13 at most once', Math.max(...listed), 1);
   check('today\'s is on it from the start until it has crossed', [listed[0], listed[listed.length - 1]], [1, 0]);
 }
-console.log();
-if (fail) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
-console.log(`All ${pass} checks passed.`);
+done();

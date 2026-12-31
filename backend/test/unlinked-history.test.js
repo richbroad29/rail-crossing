@@ -39,12 +39,7 @@ delete def.liveBarrier;
 const routes = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.routes.json'), 'utf8'));
 const history = fs.readFileSync(path.join(FIX, 'runs-3S93-1C52-history.jsonl'), 'utf8').split('\n').filter(Boolean).slice(1).map(JSON.parse);
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'unlinked-history-'));
 td._setLogFilesForTest({ td: a => path.join(tmp, `td-${a}.jsonl`), cclass: a => path.join(tmp, `cc-${a}.jsonl`),
   survey: () => path.join(tmp, 'survey.jsonl'), tdAll: () => path.join(tmp, 'td-all.jsonl') });
@@ -182,5 +177,4 @@ console.log('\nE. The run log: written a day a file, read back by crossing; not 
   check('the run rebuilt at the restart is not written again', [written.length, e.runsNotWritten], [0, 1]);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

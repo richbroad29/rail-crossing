@@ -2,9 +2,7 @@
 // tools/logic-data.js: closures from a decoded barrier log ("up" bit off .. "up" bit on), train types, current settings.
 const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
 const { closuresFromBarrier, closuresFromFile, barrierRise, typeOf, stationOf, currentLogic } = require('../tools/logic-data');
-let pass = 0, fail = 0;
-const check = (label, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want);
-  if (g === w) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${g}\n          expected: ${w}`); fail++; } };
+const { check, done } = require('./check');
 
 // A barrier log: one full closure, a phase from another crossing in between, then a closure cut off by the day's end.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'logic-data-'));
@@ -84,5 +82,4 @@ check('score: misses, early share, full 90 s warning, cover', score([{ x: new Ma
   check('...nothing booked before the crossing: all null', timetablePoints({ xMs: S, locs: [at(60, 'FORD', true)] }, S),
     { lastCall: null, lastCallSecs: null, before: null, beforeSecs: null, after: 'FORD', afterSecs: 60 }); }
 
-console.log();
-if (fail) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); } else console.log(`All ${pass} tests passed.`);
+done();

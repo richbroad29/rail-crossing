@@ -1,28 +1,11 @@
 'use strict';
 
-// Run under BOTH timezone environments to prove Intl-based logic is TZ-independent:
-//   TZ=UTC node backend/test/time-utils.test.js
-//   TZ=Europe/London node backend/test/time-utils.test.js
-//
-// All assertions must pass under each. The suite exits 1 on any failure.
+// The answers must not depend on the computer's own timezone: `npm test` runs every file on Newfoundland time, 3.5 hours
+// off UTC and a different date from London's for part of each night, so a slip into local time shows.
 
 const { parseLondonWallClock, londonMinsToDate, londonDateStamp, serviceDayStamp } = require('../src/time-utils');
 
-let pass = 0, fail = 0;
-
-function check(label, actual, expected) {
-  const a = actual instanceof Date ? actual.toISOString() : String(actual);
-  const e = expected instanceof Date ? expected.toISOString() : String(expected);
-  if (a === e) {
-    console.log(`  PASS  ${label}`);
-    pass++;
-  } else {
-    console.log(`  FAIL  ${label}`);
-    console.log(`          got:      ${a}`);
-    console.log(`          expected: ${e}`);
-    fail++;
-  }
-}
+const { check, done } = require('./check');
 
 function londonWallClock(d) {
   const p = Object.fromEntries(
@@ -116,7 +99,6 @@ console.log('\nlondonMinsToDate\n');
   if (d === null) {
     // Spring forward gap on today's date — only possible at 2026-03-29T01:xx
     console.log('  SKIP  londonMinsToDate(547): today is spring-forward day, null expected');
-    pass++;
   } else {
     check('londonMinsToDate(547) formats back to 09:07:00 in London', londonWallClock(d), '09:07:00');
   }
@@ -217,10 +199,4 @@ console.log('\nlondonMinsToDate(mins, baseStamp)\n');
 }
 
 // ---- Summary ----
-console.log();
-if (fail > 0) {
-  console.error(`${fail} FAILED, ${pass} passed`);
-  process.exit(1);
-} else {
-  console.log(`All ${pass} tests passed.`);
-}
+done();

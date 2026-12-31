@@ -1,6 +1,9 @@
 'use strict';
 
-// Fix 1 — late-running train re-attachment in CrossingState._mergeTrains.
+// The closure timing of the live engine (src/berth-first/timing.js), case by case. Written for the classic engine it was
+// copied from and pointed at the live one on 31 Dec 2026.
+//
+// First: late-running train re-attachment in CrossingState._mergeTrains.
 //
 // A CIF freight whose *scheduled* crossing time has passed must NOT show a
 // stale/expired prediction (or vanish). When TD has sighted the headcode, its
@@ -10,15 +13,7 @@
 // _scheduleTimeToDate is stubbed per-test so the assertions are deterministic
 // and independent of the wall clock / timezone.
 
-const CrossingState = require('../src/crossing-state');
-
-// The suite must not write held-episode lines into the SERVICE's real log. `logger.log`
-// appends to data/logs/<today>.jsonl, and since 740d4fc that file is a measurement source:
-// running `npm test` on the VPS was putting ~700 episodes a run into it, dated off this
-// file's fixed 2023 epoch, with durations of about three years. held-report.js now drops
-// them on sight, but the right place to stop it is here. Blocks that need to SEE the calls
-// swap in their own recorder and restore this no-op afterwards.
-require('../src/logger').logHeld = function () {};
+const CrossingState = require('../src/berth-first/timing');
 
 // The live transit table WITHOUT its step-2 queued section (2026-10-26). The tests of the queued
 // HOLD rule — #20, step 0's C20 case, queueMaxAhead, queueExemptClasses, the 'closed' episode —
@@ -33,20 +28,7 @@ const TABLE_NO_QUEUED = (() => {
 })();
 const holdOnly = cfg => ({ ...cfg, transits: TABLE_NO_QUEUED });
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else {
-    console.log(`  FAIL  ${label}`);
-    console.log(`          got:      ${actual}`);
-    console.log(`          expected: ${expected}`);
-    fail++;
-  }
-}
-function checkTruthy(label, actual) {
-  if (actual) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label} (got: ${actual})`); fail++; }
-}
+const { check, checkTruthy, done } = require('./check');
 
 // Every config here has Portslade's two direction slots, east and west, with east sorted by the
 // approach-stop class rule — the shape the engine had hard-coded before the slots were named by
@@ -2392,28 +2374,14 @@ console.log('  -- step 0: closePendingReason / closePendingSince --');
   }
 }
 
-// ---- the held-episode log: the record that survives without a recorder ------------------
+// ---- the held episode: what the engine remembers while a train is held -------------------
 //
-// closePendingReason / closePendingSince are SERVED, not stored — they ride the payload for
-// the length of the hold and are gone afterwards. So the question "how often does Train held
-// happen, for how long, and under which rule" could only be answered from a window someone
-// had thought to record. Two lines per episode in the daily log answer it for ordinary days.
-//
-// The properties that matter are TRANSITIONS not ticks (a hold recomputes at 1 Hz and the
-// logger appends synchronously), the reason set ACCUMULATED across the episode, and the two
-// different ways an episode can end.
-console.log('  -- step 0: the held-episode log --');
+// One episode per hold, kept in memory (closeHeldSince): every rule that held the train is added to it, and it goes when
+// the train is released, leaves the list or crosses. (The classic engine also logged each episode; this one doesn't.)
+console.log('  -- step 0: the held episode --');
 {
-  const logger = require('../src/logger');
   const SHIPPED = require('./portslade-classic')();
   const T = BASE;
-  const realLogHeld = logger.logHeld;
-  const lines = [];
-  // Indexing is via `row` so that reverting the source to falsify these tests FAILS them
-  // rather than throwing on the first missing line and abandoning every assertion below it.
-  const row = (arr, i) => arr[i] || {};
-  logger.logHeld = (crossing, phase, data) => { lines.push({ crossing, phase, ...data }); };
-
   const eastLocal = (hc, bestMs) => ({
     ...mkT({ dir: 'east', headcode: hc, bestTimeMs: bestMs }),
     callsAtStation: true, callsAtApproach: true
@@ -2426,163 +2394,66 @@ console.log('  -- step 0: the held-episode log --');
     return { st, t };
   };
 
-  try {
-    // --- 1. one start line, and it does NOT repeat while the hold continues -------------
-    {
-      lines.length = 0;
-      const { st, t } = held('1N01');
-      st._computeClosures([t], new Date(T + 180000));      // hold opens here: 'unstruck'
-      const opened = lines.filter(l => l.phase === 'start');
-      check('log: a hold writes one start line', opened.length, 1);
-      check('log: …naming the rule that opened it', row(opened, 0).reason, 'unstruck');
-      check('log: …the train', row(opened, 0).headcode + '/' + row(opened, 0).direction + '/' + row(opened, 0).trainClass,
-        '1N01/east/stoppingLocal');
-      check('log: …and when the episode began', row(opened, 0).since, iso(T + 180000));
+  // --- 1. one episode while the hold lasts, though the rule holding it changes ------------
+  {
+    const { st, t } = held('1N01');
+    st._computeClosures([t], new Date(T + 180000));      // hold opens here: 'unstruck'
+    check('held: the episode is open in memory', st.closeHeldSince.has('1N01'), true);
+    // Past the live TTL the bound comes from the #14 final guard instead: still one episode.
+    for (const s of [185, 240, 300, 360]) st._computeClosures([t], new Date(T + s * 1000));
+    check('held: every rule that held it is kept', (st.closeHeldSince.get('1N01') || {}).reasons, 'unstruck+upstream');
+  }
 
-      // Four more passes, including one where the RULE changes (past the live TTL the bound
-      // comes from the #14 final guard instead). Still one episode, still one line: this is
-      // the assertion that keeps a 1 Hz hold from writing 1 Hz to disk.
-      st._computeClosures([t], new Date(T + 185000));
-      st._computeClosures([t], new Date(T + 240000));
-      st._computeClosures([t], new Date(T + 300000));
-      st._computeClosures([t], new Date(T + 360000));
-      check('log: a continuing hold writes nothing further', lines.length, 1);
-      check('log: …not even when the rule holding it changes',
-        (st.closeHeldSince.get('1N01') || {}).reasons, 'unstruck+upstream');
-    }
+  // --- 2. the train leaves the list -------------------------------------------------------
+  //
+  // _computeClosures returns early on an empty list, so without the explicit close-out the episode would survive it and
+  // be INHERITED by the next hold on the same headcode.
+  {
+    const { st, t } = held('1N03');
+    st._computeClosures([t], new Date(T + 180000));
+    st._computeClosures([], new Date(T + 200000));        // train no longer on the list
+    check('held: a train leaving the list leaves no episode open', st.closeHeldSince.size, 0);
+  }
 
-    // --- 2. released: the train moves, and the episode closes with what held it ----------
-    {
-      lines.length = 0;
-      const { st, t } = held('1N02');
-      st._computeClosures([t], new Date(T + 180000));
-      st._computeClosures([t], new Date(T + 300000));      // rule moves to 'upstream'
-      setStrike(st, '1N02', T + 400000, 'east', '0006');
-      st.recordTdBerth({ headcode: '1N02', to: '0006', from: '0008', ts: iso(T + 400000), event: 'CA' });
-      st._computeClosures([t], new Date(T + 400000));      // anchor struck ⇒ released
-      const ended = lines.filter(l => l.phase === 'end');
-      check('log: the release writes one end line', ended.length, 1);
-      check('log: …how it ended', row(ended, 0).how, 'released');
-      check('log: …how long it lasted', row(ended, 0).durationSecs, 220);
-      check('log: …and EVERY rule that held it, not just the last',
-        row(ended, 0).reasons, 'unstruck+upstream');
-      check('log: …keyed to the same episode the payload carried', row(ended, 0).since, iso(T + 180000));
+  // --- 3. the train's own close arrives while it is still held ----------------------------
+  //
+  // A queued train stays `held` through its protecting strike. Once it has CROSSED, closePending must go false: rendered
+  // over this very case, the row read "Train held" again, with the banner back at CROSSING CLEAR, for about 55 s after
+  // the train had gone, roughly 9 times a day (2026-10-26). The closure itself is not affected.
+  {
+    const st = new CrossingState('portslade', holdOnly(SHIPPED));
+    const F = { ...mkT({ dir: 'east', headcode: '1N07', bestTimeMs: T + 200000 }),
+                callsAtStation: true, callsAtApproach: false };     // stopping: 0008 + 55s
+    const step = (hc, from, to, ts) => {
+      st.recordTdSighting(hc, new Date(ts));
+      st.recordTdBerth({ headcode: hc, to, from, ts: iso(ts), event: 'CA' });
+      st.recordTdClearStep({ headcode: hc, to, from, ts: iso(ts) });
+      st.recordTdCloseStrike({ headcode: hc, to, from, ts: iso(ts) });
+    };
+    // Fed in time order as the clock runs, as the live feed does. Recording them all up front
+    // would make the protecting strike "fresh" from the first pass (a strike stamped in the
+    // future reads as recent), which is not a situation the engine ever meets.
+    const events = [
+      ['1L07', '0008', '0006', T - 5000],             // leader 1 ahead at our anchor strike
+      ['1N07', '0010', '0008', T],
+      ['1L07', '0006', '0004', T + 30000],
+      ['1L07', '0004', '0002', T + 60000],
+      ['1N07', '0008', '0006', T + 130000],
+      ['1N07', '0006', '0004', T + 170000],           // protecting strike: barriers down
+      ['1N07', '0004', '0002', T + 200000]            // crossed
+    ];
+    let last = [], reasons;
+    for (let s = 0; s <= 400; s += 5) {
+      while (events.length && events[0][3] <= T + s * 1000) step(...events.shift());
+      last = st._computeClosures([F], new Date(T + s * 1000));
+      if (s === 5) reasons = (st.closeHeldSince.get('1N07') || {}).reasons;
     }
-
-    // --- 3. gone: the hold outlived our knowledge of the train ---------------------------
-    //
-    // _mergeTrains drops a sighted train 3 min past its projected crossing, so a held train
-    // can leave the list rather than be released. Separating the two matters for the
-    // durations: mixing them would put the drop grace's own 3 minutes into the tail and read
-    // it as how long trains actually stand.
-    {
-      lines.length = 0;
-      const { st, t } = held('1N03');
-      st._computeClosures([t], new Date(T + 180000));
-      st._computeClosures([], new Date(T + 200000));        // train no longer on the list
-      const ended = lines.filter(l => l.phase === 'end');
-      check('log: a train leaving the list also ends the episode', ended.length, 1);
-      check('log: …and is recorded as a different ending', row(ended, 0).how, 'gone');
-      check('log: …with no episode left open', st.closeHeldSince.size, 0);
-    }
-
-    // --- 4. the leak that hole would have caused ------------------------------------------
-    //
-    // _computeClosures returns early on an empty list, so without the explicit close-out the
-    // episode above survives it — unlogged, and then INHERITED by the next hold on the same
-    // headcode, which in the data reads as one implausibly long hold instead of two.
-    {
-      lines.length = 0;
-      const { st, t } = held('1N04');
-      st._computeClosures([t], new Date(T + 180000));
-      st._computeClosures([], new Date(T + 200000));
-      st._computeClosures([t], new Date(T + 240000));       // same headcode holds again
-      const opened = lines.filter(l => l.phase === 'start');
-      check('log: a later hold on the same train is a NEW episode', opened.length, 2);
-      check('log: …starting when it actually started', row(opened, 1).since, iso(T + 240000));
-      check('log: …and not inheriting the old reasons', row(opened, 1).reason, 'unstruck');
-    }
-
-    // --- 5. an episode still up when the process stops has no end line --------------------
-    {
-      lines.length = 0;
-      const { st, t } = held('1N05');
-      st._computeClosures([t], new Date(T + 180000));
-      check('log: a hold still up is one start and no end',
-        lines.map(l => l.phase).join(','), 'start');
-      check('log: …and is still open in memory', st.closeHeldSince.has('1N05'), true);
-    }
-
-    // --- 6. a crossing with nothing held writes nothing ------------------------------------
-    {
-      lines.length = 0;
-      const st = new CrossingState('portslade', SHIPPED);
-      st._computeClosures([eastLocal('1N06', T + 600000)], new Date(T));
-      check('log: an ordinary closure writes no held lines', lines.length, 0);
-    }
-
-    // --- 7. closed: the train's own close arrives while it is still held -----------------
-    //
-    // A queued train stays `held` through its protecting strike, and the episode ends there,
-    // as `closed`. 10-19 Oct that was 22% of all logged held time.
-    //
-    // This block used to assert that `closePending` ALSO stayed true past the train's own
-    // crossing, on the stated grounds that "none of that is on a screen — its card reads
-    // Closed". That grounds was wrong, and the correction is the point of the 2026-10-26
-    // change below. Rendered through the deployed closure-card over this very fixture: the
-    // period's end is the clear step + the east open lag, so once it passes, `isCurrent` is
-    // false and the row falls through to the `closePending` branch and reads **"Train held"**
-    // again — with the banner back at CROSSING CLEAR — until `relevant()` drops the period at
-    // end + 60s. About 55 seconds per episode of advertising a held closure for a train that
-    // has already gone, roughly 9 times a day.
-    //
-    // So `closePending` must go false once the train has crossed. The closure itself is NOT
-    // affected: BARRIERS DOWN still fires at the protecting strike (measured — all 99 of the
-    // `how:"gone"` trains over 10-19 Oct struck it before crossing), which is why this is a
-    // stale row rather than a missed closure.
-    {
-      lines.length = 0;
-      const st = new CrossingState('portslade', holdOnly(SHIPPED));
-      const F = { ...mkT({ dir: 'east', headcode: '1N07', bestTimeMs: T + 200000 }),
-                  callsAtStation: true, callsAtApproach: false };     // stopping: 0008 + 55s
-      const step = (hc, from, to, ts) => {
-        st.recordTdSighting(hc, new Date(ts));
-        st.recordTdBerth({ headcode: hc, to, from, ts: iso(ts), event: 'CA' });
-        st.recordTdClearStep({ headcode: hc, to, from, ts: iso(ts) });
-        st.recordTdCloseStrike({ headcode: hc, to, from, ts: iso(ts) });
-      };
-      // Fed in time order as the clock runs, as the live feed does. Recording them all up front
-      // would make the protecting strike "fresh" from the first pass (a strike stamped in the
-      // future reads as recent), which is not a situation the engine ever meets.
-      const events = [
-        ['1L07', '0008', '0006', T - 5000],             // leader 1 ahead at our anchor strike
-        ['1N07', '0010', '0008', T],
-        ['1L07', '0006', '0004', T + 30000],
-        ['1L07', '0004', '0002', T + 60000],
-        ['1N07', '0008', '0006', T + 130000],
-        ['1N07', '0006', '0004', T + 170000],           // protecting strike: barriers down
-        ['1N07', '0004', '0002', T + 200000]            // crossed
-      ];
-      let last = [];
-      for (let s = 0; s <= 400; s += 5) {
-        while (events.length && events[0][3] <= T + s * 1000) step(...events.shift());
-        last = st._computeClosures([F], new Date(T + s * 1000));
-      }
-      const ended = lines.filter(l => l.phase === 'end');
-      check('closed: the queued hold opened at the start', row(lines.filter(l => l.phase === 'start'), 0).reason, 'queued');
-      check('closed: it ends once, at the protecting strike', ended.length, 1);
-      check('closed: …recorded as its own ending', row(ended, 0).how, 'closed');
-      check('closed: …lasting until the close, not until the train left the list', row(ended, 0).durationSecs, 170);
-      check('closed: nothing is held in memory after the train has crossed', st.closeHeldSince.size, 0);
-      check('closed: closePending is FALSE once the train has crossed (2026-10-26)',
-        !!(last[0] || {}).closePending, false);
-      // The closure itself is untouched — it still gates on the protecting strike and still
-      // ends on the clear step + open lag. Only the "still to come" claim is withdrawn.
-      check('closed: …and the period still ends on the clear step + east open lag',
-        (last[0] || {}).end, iso(T + 200000 + 40000));
-    }
-  } finally {
-    logger.logHeld = realLogHeld;
+    check('closed: it was held as queued', reasons, 'queued');
+    check('closed: nothing is held in memory after the train has crossed', st.closeHeldSince.size, 0);
+    check('closed: closePending is FALSE once the train has crossed (2026-10-26)',
+      !!(last[0] || {}).closePending, false);
+    check('closed: …and the period still ends on the clear step + east open lag',
+      (last[0] || {}).end, iso(T + 200000 + 40000));
   }
 }
 
@@ -3137,8 +3008,6 @@ console.log('  -- #13 recompute on berth steps (coalesced) --');
       if (st._holdTimer) clearTimeout(st._holdTimer);
     }
 
-    console.log();
-    if (fail > 0) { console.error(`${fail} FAILED, ${pass} passed`); process.exit(1); }
-    else { console.log(`All ${pass} tests passed.`); }
+    done();
   })();
 }

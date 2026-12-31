@@ -10,25 +10,18 @@
 // cancel reached the crossings as a sighting and blanked the train's position wherever it was,
 // and every interpose was dropped. These tests pin the labelling at the listener, and what this
 // engine does with each kind. Uses the real Portslade config so the berths are the live ones.
+//
+// And only from the crossing's own describer area: berth codes repeat across areas (0006 is Portslade's eastbound approach
+// berth in LA, and a berth in most other areas), so a train stepping into another area's 0006 must leave no trace here.
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const td = require('../src/td-listener');
-const CrossingState = require('../src/crossing-state');
-require('../src/logger').logHeld = function () {};
+const CrossingState = require('../src/berth-first/timing');
 const crossings = require('../src/crossing-definitions').loadCrossings();
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  if (actual === expected) { console.log(`  PASS  ${label}`); pass++; }
-  else {
-    console.log(`  FAIL  ${label}`);
-    console.log(`          got:      ${actual}`);
-    console.log(`          expected: ${expected}`);
-    fail++;
-  }
-}
+const { check, done } = require('./check');
 
 const cfg = crossings.portslade;
 const day = '2026-10-23';
@@ -148,5 +141,31 @@ const ev = (event, headcode, from, to, hms) => ({ headcode, ts: at(hms).toISOStr
   check('no kind: placed like a step', s.liveTrains.get('1H23').berth, '0008');
 }
 
-console.log(`\n${pass} passed, ${fail} failed\n`);
-process.exit(fail ? 1 : 0);
+// ---- 3. only the crossing's own area ---------------------------------------------------------
+console.log('  -- events from another describer area --');
+{
+  const own = (area, c = cfg) => ({ s: new CrossingState('portslade', c), strike: { ...ev('CA', '1H23', '0008', '0006', '10:00:00'), area }, clear: { ...ev('CA', '1H23', '0004', '0002', '10:02:00'), area } });
+  // What the events leave behind: first sighting, live position, close strike, clear step.
+  const footprint = s => [s.tdSeenToday.size, s.liveTrains.size, s.closeStrikeSeen.size, s.clearStepSeen.size].join(',');
+  const fed = ({ s, strike, clear }) => [s.recordTdEvent(strike), s.recordTdEvent(clear), footprint(s)];
+
+  check('Portslade is configured for area LA', cfg.td.area, 'LA');
+  check('a strike and a clear step from LA: taken', fed(own('LA')), [true, true, '1,1,1,1']);
+  check('the same two from BM: refused, nothing left behind', fed(own('BM')), [false, false, '0,0,0,0']);
+  check('with no area: never assumed to be ours', fed(own(undefined)), [false, false, '0,0,0,0']);
+  const none = { ...cfg, td: { ...cfg.td, area: undefined } };
+  check('a crossing with no area configured takes nothing, rather than everything',
+    [new CrossingState('nowhere', none).ownsTdArea('LA'), ...fed(own('LA', none))], [false, false, false, '0,0,0,0']);
+  // Control: the recorders called directly, as index.js once did, take a BM strike on 0006 as Portslade's.
+  const { s, strike, clear } = own('BM');
+  s.recordTdSighting(strike.headcode, strike.ts); s.recordTdBerth(strike); s.recordTdClearStep(strike); s.recordTdCloseStrike(strike);
+  s.recordTdClearStep(clear);
+  check('control: unfiltered recorders take a BM 0006 strike + clear step', footprint(s), '1,1,1,1');
+
+  // Two crossings in different areas fed one stream: each keeps only its own train, though both use berth 0006.
+  const la = new CrossingState('portslade', cfg), bm = new CrossingState('elsewhere', { ...cfg, td: { ...cfg.td, area: 'BM' } });
+  for (const e of [strike, { ...strike, headcode: '2N77' }].map((e, i) => ({ ...e, area: ['LA', 'BM'][i] }))) for (const st of [la, bm]) st.recordTdEvent(e);
+  check('two crossings, one stream: each sees only its own train', [[...la.liveTrains.keys()], [...bm.liveTrains.keys()]], [['1H23'], ['2N77']]);
+}
+
+done();

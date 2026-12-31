@@ -6,12 +6,7 @@ const { sidesOf, passes, placeRows } = require('../tools/place-names-list');
 const { buildPlaceNames } = require('../src/place-names');
 const stations = require('../config/station-names.json').names;
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 console.log('a train belongs to a crossing when its route has a timing point on each side');
 const yap = sidesOf(require('../config/crossings/yapton.json'));
 const pld = sidesOf(require('../config/crossings/portslade.json'));
@@ -44,5 +39,4 @@ check('never reviewed: to review, with the station of its location family as a h
 check('Rich\'s name', row('BRHM122'), ['approved', 'Barnham', 'Barnham']);
 check('kept as it reads: not reviewed again', row('MERHFHH'), ['kept', 'Merehead Quarry', '']);
 check('a code CORPUS lacks: to review, shown as its code', row('NOSUCH'), ['unknown', 'NOSUCH', '']);
-console.log(fail ? `\n${fail} FAILED, ${pass} passed` : `\nAll ${pass} checks passed.`);
-process.exit(fail ? 1 : 0);
+done();

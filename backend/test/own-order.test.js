@@ -11,11 +11,7 @@ const { OwnOrder } = require('../src/berth-first/own-order');
 const { linkEntries, entryKey } = require('../src/berth-first/link');
 const def = JSON.parse(JSON.stringify(require('../config/crossings/yapton.json')));
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const DAY = '2026-11-24', at = hm => { const [h, m] = hm.split(':').map(Number); return RealDate.parse(`${DAY}T00:00:00Z`) + (h * 60 + m) * 60e3; };
 const hm = ms => (ms == null ? null : new RealDate(ms).toISOString().slice(11, 16));
 const leg = (hc, uid, dir, t, day = DAY) => ({ headcode: hc, uid, direction: dir, estimatedCrossingMins: (at(t) - at('00:00')) / 60e3, serviceDate: day, trainType: 'ecs' });
@@ -127,5 +123,4 @@ function world(list) {
   const { loadCrossings } = require('../src/crossing-definitions'), live = loadCrossings();
   check('only Yapton has it (Rich, 28 Dec 2026)', Object.keys(live).filter(id => (live[id].engineFixes || []).includes('inOrder')), ['yapton']);
 }
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

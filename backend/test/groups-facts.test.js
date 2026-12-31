@@ -8,12 +8,7 @@
 // usage: node test/groups-facts.test.js
 const F = require('../src/groups/facts');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 
 console.log('A. Keys and types');
 check('no value is "none"; a number is cut at the bins', [F.keyFor(null, [10]), F.keyFor(5, [10, 20]), F.keyFor(10, [10, 20]), F.keyFor(25, [10, 20]), F.keyFor('3', null)], ['none', 'b0', 'b1', 'b2', '3']);
@@ -86,5 +81,4 @@ check('problems: positional berth, group twice, unknown fact, bins out of order'
 const one = F.compileSplit({ fact: 'service', atBerth: 'BM:BH76', groups: ['X', 'Y'], assign: { '1N': 'X', '1S': 'Y', '2H': 'Y' } }, { X: 3, Y: 4 });
 check('the older one-fact form compiles to the same shape', one.groups.map(g => [g.id, [...g.conds[0].keys], g.trains]), [['X', ['1N'], 3], ['Y', ['1S', '2H'], 4]]);
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

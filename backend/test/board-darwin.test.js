@@ -13,9 +13,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), zlib = req
 const T = require('../src/groups/timings');
 const { darwinActuals } = require('../tools/logic-data');
 
-let pass = 0, fail = 0;
-const check = (label, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want);
-  if (g === w) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${g}\n          expected: ${w}`); fail++; } };
+const { check, done } = require('./check');
 console.log('\nboard-darwin\n');
 
 (async () => {
@@ -73,6 +71,5 @@ console.log('\nboard-darwin\n');
   const noFit = T.boardStep(D, T.populations(D, { dirIdx: 0, typeIdx: 0, mode: 'close', inGroup: inG('A') }), { target: 2, add: 50, platforms: T.platformMap(D, 0) });
   check('  ...and on the whole file the signalling step reads the later closures too (24 trains: what --fit-until prevents)', at(noFit, 0).n, 24);
 
-  console.log(`\n${pass} passed, ${fail} failed`);
-  if (fail) process.exit(1);
+  done();
 })().catch(e => { console.error(e); process.exit(1); });

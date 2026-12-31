@@ -4,12 +4,7 @@ const net = require('net'), http = require('http');
 const { createApi } = require('../src/api');
 const { PushHub } = require('../src/push');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}  (${a})`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const realError = console.error; console.error = () => {};
 let crashed = null; process.on('uncaughtException', e => { crashed = e.message; });
 
@@ -39,7 +34,7 @@ const run = async () => {
   await new Promise(r => setTimeout(r, 1050)); broken = true; crashed = null;
   check('a fault in the crossing: 500, still running', [(await send('/crossing/portslade?limit=6')).status, crashed], [500, null]);
   broken = false; check('...and it answers again', (await send('/crossing/portslade?limit=6')).status, 200);
-  console.error = realError; console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+  console.error = realError; done();
 };
 const go = () => run().catch(e => { console.error = realError; console.error('FAIL  the test itself stopped:', e); process.exit(1); });
 server.listening ? go() : server.once('listening', go);

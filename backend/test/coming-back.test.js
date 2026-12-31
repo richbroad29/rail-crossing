@@ -25,11 +25,7 @@ const def = JSON.parse(read('newhaven-town-def-2026-12-24.json')), routes = requ
 const TT = JSON.parse(read('coming-back-one-listing-timetable.json')).days;
 const BOTH = ['aheadGone', 'bookedMade', 'comingBack', 'oneListing'], WITHOUT = f => BOTH.filter(x => x !== f);
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; } else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'coming-back-'));
 td._setLogFilesForTest({ td: a => path.join(tmp, `td-${a}.jsonl`), cclass: a => path.join(tmp, `cc-${a}.jsonl`), survey: () => path.join(tmp, 'survey.jsonl'), tdAll: () => path.join(tmp, 'td-all.jsonl') });
 td._setCrossingAreasForTest(routes.areas);
@@ -135,5 +131,4 @@ console.log('\nOff everywhere else');
   check('both names are accepted', definitionProblems({ ...live.polegate, engineFixes: ['comingBack', 'oneListing'] }).filter(p => /engineFixes/.test(p)), []);
 }
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

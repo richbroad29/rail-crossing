@@ -17,12 +17,7 @@ const { learn, loadSpec, trackPass, aimReport } = require('../tools/learn-routes
 const { catalogue } = require('../tools/lib/td-sources');
 const { countSameSteps, chooseSameBerths } = require('../tools/lib/route-tracker');
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 
 const FIX = path.join(__dirname, 'fixtures', 'berth-first', 'labelled-handover-H987-2026-11-20.jsonl.gz');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-routes-real-'));
@@ -87,6 +82,5 @@ fs.copyFileSync(path.join(__dirname, '..', 'config', 'crossings', 'yapton.seed.j
   check('unjoined, the flag names the hand-over into BM:H987 from the Horsham side, for every train', at987 && [['ZH', 'TB'].includes(at987.seenIn.slice(0, 2)), at987.trains, at987.ofStartingThere], [true, 23, 23]);
 
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  done();
 })().catch(e => { console.error(e.stack || e.message); process.exit(1); });

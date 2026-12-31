@@ -12,12 +12,7 @@ const cfgDir = path.join(__dirname, '..', 'config', 'crossings');
 const draft = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.draft.json'), 'utf8'));
 const routes = JSON.parse(fs.readFileSync(path.join(cfgDir, 'yapton.routes.json'), 'utf8'));
 
-let pass = 0, fail = 0;
-function check(label, actual, expected) {
-  const a = JSON.stringify(actual), e = JSON.stringify(expected);
-  if (a === e) { console.log(`  PASS  ${label}`); pass++; }
-  else { console.log(`  FAIL  ${label}\n          got:      ${a}\n          expected: ${e}`); fail++; }
-}
+const { check, done } = require('./check');
 
 // The logic: up stopping closes at its BH76 strike + 100 s and is up 20 s after its clear step into AR12; down "none"
 // closes at BH71 + 40 s and is up 10 s after its step into BH75.
@@ -122,5 +117,4 @@ check('...no barrier in the feed: no holdForNextSecs', 'holdForNextSecs' in CS.h
 check('...rewriting a file keeps what it replaces as _previous', CS.holdsFile(out, { opposite: 0, beforeUp: 0, overdue: 114 }, 'test', true, { holdForNextSecs: { beforeUp: 60, overdue: 90 }, mergeOppositeMaxGapSecs: 20, sameDirectionShare: 'overlap', _provenance: 'old' })._previous,
   { holdForNextSecs: { beforeUp: 60, overdue: 90 }, mergeOppositeMaxGapSecs: 20, sameDirectionShare: 'overlap', _provenance: 'old' });
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();
