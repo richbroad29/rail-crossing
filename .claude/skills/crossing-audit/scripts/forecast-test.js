@@ -9,6 +9,8 @@
 //      (Rich, 11 Dec), B2 the real case that decided it.
 //   C. closure-card.js: a forecast train's row; listed among the closures by time, one per row; the observer's cards and
 //      a crossing with no forecast trains unchanged.
+//   E. a train standing still on its way in (live-crossings ticket 20, 30 Dec): "Delayed" or its time, never "Not yet seen"; where
+//      rows with no time go in the list. Portslade, 30 Dec 2026, 20:13:30 and 20:30:13 (Rich's two screenshots).
 //   D. stream.js: the forecast trains from a snapshot and a change; a minimum moved on with the clock.
 // Real case throughout: 1N16, Fri 4 Dec (booked Ford 09:21; Darwin 09:31 at 09:05; real barrier down 09:30:54).
 
@@ -30,7 +32,7 @@ function check(label, actual, expected) {
 }
 const at = s => new Date(`2026-12-04T${s}Z`);   // GMT: London = UTC
 const ms = s => at(s).getTime();
-const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const text = html => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 // As the backend sends them (push.js FORECAST_FIELDS)
 const row = (close, extra) => ({ direction: 'west', origin: 'London Victoria', destination: 'Bognor Regis', trainType: 'passenger',
   expectedClose: at(close).toISOString(), state: 'forecast', ...extra });
@@ -54,7 +56,7 @@ console.log('A. The rows as the page uses them');
   check('...the same array when none is a minimum', P.slideForecast(f, 6000) === f, true);
   check('the next after 09:31: 1C13 (1N16\'s time has passed)', P.forecastNext(f, ms('09:31:00'), ms('09:31:00'), null).f.at.toISOString().slice(11, 19), '09:48:10');
   check('...none before a closure at 09:40', P.forecastNext(f, ms('09:31:00'), ms('09:31:00'), ms('09:40:00')), null);
-  check('overdue rows: any', [P.forecastOverdue(f), P.forecastOverdue(m)], [false, true]);
+  check('overdue rows: the first, and how it is shown', [P.forecastOverdue(f, ms('09:31:00')), P.forecastOverdue(m, ms('09:31:00')).look], [null, 'notYetSeen']);
 }
 
 console.log('B. When a forecast train is the next close');
@@ -124,6 +126,47 @@ console.log('D. The stream');
   const old = S.create();
   S.apply(old, 'snapshot', { t: T, age: 0, closures: [], count: 0, positions: [], unavailable: null }, T);
   check('a server that sends none (Portslade): none', [S.data(old).berthFirst.forecast, S.data(old).berthFirst.forecastCount], [[], 0]);
+}
+
+console.log('E. Standing still (30 Dec, Portslade)');
+{
+  const d = s => Date.parse(`2026-12-30T${s}Z`), D = s => new Date(d(s));
+  const fr = (hc, from, close, extra) => ({ headcode: hc, direction: 'east', origin: from, destination: 'Brighton', trainType: 'passenger', expectedClose: D(close).toISOString(), state: 'notYetSeen', standing: true, ...extra });
+  const cl = (s, e, ts) => ({ start: D(s).toISOString(), predictedStart: D(s).toISOString(), end: D(e).toISOString(), closeConfirmed: true,
+    trains: ts.map(([headcode, direction, origin, destination]) => ({ headcode, direction, origin, destination, trainType: 'passenger', source: 'ldbsv', bestTime: D(e).toISOString() })) });
+  const names = html => (html.match(/<div class="cr-row[\s\S]*?(?=<div class="cr-row|$)/g) || []).map(text);
+  const list = (cs, rows, s, n) => names(C.listHtml(P.buildClosures(cs, {}), D(s), n || 6, d(s), { layout: 'rows', forecast: P.parseForecast(rows) }));
+  // 20:13:30. 1S27 has stood in 0010 since 20:05; its time says 20:14:18; from there the barrier is 154 s away at the soonest.
+  const S27 = fr('1S27', 'Portsmouth & Southsea', '20:14:18', { runSecs: 154, behind: ['1N55', '2E61'] });
+  const look = (r, s) => P.forecastLook(P.parseForecast([r])[0], d(s));
+  check('20:13:30, 1S27 can make 20:16:04 at the soonest, 106 s after its time: Delayed', look(S27, '20:13:30'), 'delayed');
+  check('...its row: no time, "Delayed"', text(C.forecastRowHtml(P.parseForecast([S27])[0], D('20:13:30'))), '— Portsmouth & Southsea → Brighton Delayed Time not known yet');
+  check('...a time 90 s away that it would miss by 50 s: it keeps it', look({ ...S27, expectedClose: D('20:15:05').toISOString(), runSecs: 140 }, '20:13:35'), 'forecast');
+  check('...59 s late keeps it, 60 s late is Delayed', [look({ ...S27, expectedClose: D('20:15:05').toISOString() }, '20:13:30'), look({ ...S27, expectedClose: D('20:15:04').toISOString() }, '20:13:30')], ['forecast', 'delayed']);
+  check('...more than 90 s from its time and not overdue: "around", standing or not', look({ ...S27, state: 'forecast', expectedClose: D('20:15:01').toISOString(), runSecs: 600 }, '20:13:30'), 'forecast');
+  check('...a train the signalling has not seen: Not yet seen, whatever its runSecs', look({ ...S27, standing: undefined }, '20:13:30'), 'notYetSeen');
+  check('...an older server (no runSecs): as before', look({ ...S27, runSecs: undefined }, '20:13:30'), 'notYetSeen');
+  // 20:30:13. 1S27 has moved and is a closure with 1H54; 2E61 stands in 0012 and 1N55 in 0016, both behind it; 2T59 is behind them.
+  const now = '20:30:13', shared = cl('20:32:25', '20:36:55', [['1S27', 'east', 'Portsmouth & Southsea', 'Brighton'], ['1H54', 'west', 'London Victoria', 'Littlehampton']]);
+  const T59 = cl('20:39:10', '20:41:40', [['2T59', 'east', 'West Worthing', 'Brighton']]);
+  const E61 = fr('2E61', 'Littlehampton', '20:30:12', { closeMin: true, runSecs: 301, ahead: ['1S27'], behind: ['1N55', '2T59'] });
+  const N55 = fr('1N55', 'Southampton Central', '20:31:00', { closeMin: true, runSecs: 411, ahead: ['1S27', '2E61'], behind: ['2T59'] });
+  const first = l => l.map(x => x.replace(/ (Expected|Closed|Time|In ).*/, ''));
+  check('20:30:13: the 20:32 first, then the two behind it, Delayed, then the one behind them', first(list([shared, T59], [E61, N55], now)),
+    ['20:32 Portsmouth & Southsea → Brighton London Victoria → Littlehampton', '— Littlehampton → Brighton Delayed', '— Southampton Central → Brighton Delayed', '20:39 West Worthing → Brighton']);
+  check('...the first 3 are the first 3 of that order', first(list([shared, T59], [E61, N55], now, 3)).length, 3);
+  check('...a time ahead of it on its line that is later than it could come: still after it', first(list([cl('20:37:00', '20:39:00', [['1S27', 'east', 'Portsmouth & Southsea', 'Brighton']])], [E61], now))[0].slice(0, 5), '20:37');
+  check('...a time behind it on its line that is sooner than it could come: before it', first(list([cl('20:33:00', '20:35:00', [['2T59', 'east', 'West Worthing', 'Brighton']])], [E61], now)).map(x => x.slice(0, 5)), ['— Lit', '20:33']);
+  check('...a train of that number going the other way is not on its line', first(list([cl('20:36:00', '20:38:00', [['1S27', 'west', 'Brighton', 'Portsmouth']])], [E61], now))[0].slice(0, 5), '— Lit');
+  check('not seen: no sooner than runSecs from now', first(list([shared], [fr('1N55', 'Southampton Central', '20:31:00', { standing: undefined, runSecs: 301 })], now)).map(x => x.slice(0, 5)), ['20:32', '— Sou']);
+  check('not seen, an older server: at its time, as before', first(list([shared], [fr('1N55', 'Southampton Central', '20:31:00', { standing: undefined })], now)).map(x => x.slice(0, 5)), ['— Sou', '20:32']);
+  check('rows with a time stay at it', first(list([shared], [{ ...E61, state: 'forecast', expectedClose: D('20:33:00').toISOString(), runSecs: 160 }], now)).map(x => x.slice(0, 5)), ['20:32', '20:33']);
+  check('the closure happening now stays first', first(list([cl('20:29:00', '20:31:00', [['1N62', 'west', 'Brighton', 'Chichester']]), shared], [{ ...E61, ahead: [], runSecs: 0 }], now))[0].slice(0, 3), 'Now');
+  // The top of the page: a Delayed train never takes the place of a time; with nothing else ahead it is named as delayed.
+  const der = (cs, s) => P.derive(P.buildClosures(cs, {}), D(s), 2000);
+  check('a Delayed train never takes the place of a time', P.forecastFirst(der([shared], now), P.parseForecast([E61, N55]), d(now)), null);
+  check('...with nothing else ahead', P.forecastFirst(der([], now), P.parseForecast([N55]), d(now)).look, 'delayed');
+  check('...once its time has passed', [P.forecastFirst(der([], now), P.parseForecast([E61]), d(now)), P.forecastOverdue(P.parseForecast([E61]), d(now)).look], [null, 'delayed']);
 }
 
 console.log(`\nAll ${pass + fail} checks: ${pass} passed, ${fail} failed.`);

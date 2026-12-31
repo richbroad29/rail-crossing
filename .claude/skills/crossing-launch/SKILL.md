@@ -13,7 +13,9 @@ description: The process for adding a new level crossing to railcrossing.uk — 
 > are gone: a new crossing is predicted by the berth-first engine. **2026-12-22 (Rich): Stages 5 and 6 are set with the
 > `crossing-improve` skill**, not by Rich in the logic tool; he agrees one proposal. **2026-12-23 (Rich): gate 13**, the page lists the first trains of the
 > morning all night: Portslade and Yapton both said "no more closures" for hours with trains due from about 5 am, and no other gate could
-> see it. Add a dated line here whenever a stage changes, and say why.
+> see it. **2026-12-28 (Rich): gate 14**, trains cancelled on the day are off the page: they stayed listed at all three live crossings, and
+> no gate looked. Nothing to set at a new crossing. **2026-12-30 (Rich): gate 15**, a train standing still on its way in is never "Not yet seen":
+> 100 of 125 such rows at Portslade were trains the signalling had seen. Nothing to set either. Add a dated line here whenever a stage changes, and say why.
 
 **The goal (Rich, 4 Dec 2026, updated 22 Dec):** launching a crossing needs from Rich only his "agreed" to one proposal
 (its groups, triggers, leads, lags and which trains share a closure) and the go words. Everything else is a command, or a
@@ -268,6 +270,20 @@ whenever a group, trigger or lag changes. Where that file says stop, stop and ta
 | 11 | Coverage | 25-minute aim met on every route, or explained | `learn-routes.js` (Stage 3) |
 | 12 | Closing soon lead | The full 90 s warning share, shown beside Yapton's | `replay-check.js` (shown, no bar) |
 | 13 | Overnight list | Something listed at every look, every 10 min from midnight to 06:00 UTC: 0 blank, on a weekday, a Saturday and a Sunday | `overnight-check.js` (step 4) |
+| 14 | Cancelled trains off the page | On every test day, no train still listed more than 5 s after it is cancelled, unless the signalling has it; a day replayed without its cancellations is a FAIL | `replay-check.js` |
+| 15 | Trains standing still | No row reads "Not yet seen" for a train the signalling has standing on its way in; "Delayed" (no time) is right, the barrier 1 min or more after the time shown, 80% of the time or more, once there are 5 min of it; less -> STOP, to Rich | `replay-check.js` |
+
+Gate 14 has no setting: every berth-first crossing gets the rule from the shared code (`src/cancellations.js`). The report names any
+cancelled train that ran all the same; that its closure was caught is gates 5 and 8. **A FAIL that says "no cancellations in the logs"** is
+about the inputs, not the crossing: a day needs its own file and the two before it in `<logs>/cancellations/`. `pack-sync.sh` fetches those the
+server has written since ticket 16 went live. For earlier days they are made from the server's TRUST log with
+`tools/replay/cancellations-cut.js` (19 Nov-29 Dec 2026 are made and in the pack, `~/rc-data/pack/cancellations/`; 10 Dec has no log, so 10, 11 and 12 Dec can't pass: use other days). Any other FAIL comes to Rich with the
+train, the time it was cancelled and how long it stayed.
+
+Gate 15 has no setting: how soon a standing train could come is the typical rest of its way from its berth (the routes file) less its group's
+lead. At the live crossings "Delayed" was right 92% of the time at Portslade and 100% at Yapton and Polegate (18-30 Dec 2026). A STOP means
+those typical times don't fit this crossing: look at the berths named in the day's `standing` rows before touching the 1 minute, which is every
+crossing's (`DELAYED_MS`, `shared/predict.js`). A FAIL on "Not yet seen" is usually `--page` pointing at page code older than this gate.
 
 Gates 2 and 3 replaced two spread bars copied from Portslade (close sd < 45 s, open sd < 20 s), which Yapton passed
 trimmed and failed raw (Rich, 11 Dec). The reference is an MCB-CCTV crossing: an automatic crossing should close
@@ -327,9 +343,8 @@ the gates before it are the replay check (Stage 8), the capacity check (step 2) 
    - Verify: every feed connected once (`Network Rail: <feed> connecting` in the journal, ~10 s apart), a normal first
      5-minute berth count, `/health` ok, `https://api.railcrossing.uk/crossing/<id>/stream` gives a snapshot at once
      and a heartbeat within ~10 s, and **the page record is on**: the journal's `Page record:` line names the crossing
-     and `/health` `push.<id>.record` counts grow. Every crossing is recorded once (live-crossings ticket 03, live 19 Dec
-     2026): a berth-first one, and a classic one without a shadow, by the page record (`src/push.js` PageRecorder); a
-     classic crossing with a berth-first shadow (Portslade) by its `closures` lines instead, so that line leaves it out.
+     and `/health` `push.<id>.record` counts grow. Every crossing is recorded there (`src/push.js` PageRecorder;
+     live-crossings ticket 03, live 19 Dec 2026), Portslade too since its move to berth-first on 22 Dec.
 5. **Page** (only on Rich's "push"): on `main`, `git fetch`, `node scripts/build-crossings.js`, then `--check`;
    `sh scripts/bump-assets.sh` if `shared/` changed; look at it at 390 px; then **the page check, which must print
    PASS before the push**: `node .claude/skills/crossing-launch/page-check/page-check.mjs <id> [<id>...]` (after the
@@ -338,6 +353,8 @@ the gates before it are the replay check (Stage 8), the capacity check (step 2) 
    content" marker, names on every button and link, alt text, title/description/canonical, nothing from another
    site in the head, styles in the page and scripts deferred, the local map picture in its three widths and no
    bigger than its place (PageSpeed's own sum), and the text not moving when the font arrives on Android or Windows;
+   **the page every live crossing has (Rich, 29 Dec 2026): the big status box with the folding sign, one countdown, the
+   closures list, three folds, two buttons, at one height for every message on every phone width;**
    then Google's own test (Lighthouse 13.8, installed once in `~/rc-data/lab/lh`: the install line is at the top of
    page-check.mjs) as a phone and a computer. A FAIL names its fix; the lessons behind each check are in
    `PAGESPEED.md`. After the push, PageSpeed itself (Stage 10, "Then what PageSpeed sees").
@@ -356,23 +373,24 @@ the gates before it are the replay check (Stage 8), the capacity check (step 2) 
      The feedback Sheet's address and the confidence windows need nothing: `tools/write-definition.js` writes the
      shared ones from `config/page-defaults.json` (one Sheet for every crossing, each report marked with its crossing;
      the page's own default windows) unless the seed sets its own. Main's build refuses a crossing without them.
-  3. **Its figures** (13-14 Dec 2026). The page's About block is its questions (where, nearest station, how long it
-     stays down, closures a day, time closed a day, busiest time and hour, type, why so long, when it next closes),
-     written by the build from the crossing's own facts: the figure questions and the source-and-dates line under
-     them appear only when the crossing has figures, and never another crossing's (Rich: no borrowed comparisons).
+  3. **Its figures** (13-14 Dec 2026). The page's "About" fold says where the crossing is and its type, how
+     much it goes down (closures a day, time closed a day, how long each lasts, busiest time and hour), and why, or
+     how its barriers work, written by the build from the crossing's own facts (`aboutLive()`): the "How much does …
+     go down?" part and the footer's credit appear only when the crossing has figures, and never another crossing's
+     (Rich: no borrowed comparisons). The credit is written only for a source whose licence asks for it.
      Measure with `backend/scripts/crossing-figures.js --from <date> --to <date>` (whole UK days) from the best
      record of its closures:
      - a **real barrier record** if there is one: a Network Rail EIR barrier log, `--barrier-csv <file>` (check its
        letter says Open Government Licence: the page carries that credit);
      - else **the app's own record** once the crossing has been live for 4 weeks (Stage 11, day 30), on the server,
        `--crossing <id>` (days the record is broken, e.g. a feed outage in `~/rc-data/pack/KNOWN-FAULTS.json`, go in
-       `--no-data <d,d>`). With no record yet it launches without figures: the build leaves those questions out (no
+       `--no-data <d,d>`). With no record yet it launches without figures: the build leaves that part out (no
        hidden trial to measure first, Rich 14 Dec 2026).
      A kind of record the script can't read yet (S-Class barrier signals, as at Yapton) needs a reader in the
      script and its words in `FIGURE_SOURCES` (`scripts/build-crossings.js`) first: the build stops on a source it
      can't name. Check the days it prints as "line closed" were engineering closures, not a broken record. Paste
      the printed block into `scripts/data/crossing-figures.json` on `main` under its crossing number (not the
-     definition), and read the questions on the built page.
+     definition), and read the About fold on the built page.
      A coming-soon crossing that gets a barrier record (an EIR reply) can have its figures added the same way
      before it launches.
   4. Its local map picture: `node scripts/render-local-maps.mjs <id>` on the Mac (look at `<id>/local-map.webp`). It
@@ -392,7 +410,7 @@ the gates before it are the replay check (Stage 8), the capacity check (step 2) 
 - **Do** (Stage 9's steps 1-4, in that order): set `listed: true` in the seed, rewrite the definition, the release check,
   "push and deploy" the server, rebuild on `main`, `--check`, commit, "push". Verify the **running** page with `.claude/skills/crossing-audit/scripts/stale-check.js`.
 - **Then what crawlers see:** `curl -s -A OAI-SearchBot https://railcrossing.uk/<id>/` shows the title, the `<h1>`, the
-  description and the About block's questions without running code; `node scripts/indexnow.mjs /<id>/ /`.
+  description and the words of its three folds without running code; `node scripts/indexnow.mjs /<id>/ /`.
 - **Then what PageSpeed sees** (after the push; `PAGESPEED.md` check 2): Rich runs pagespeed.web.dev on
   `https://railcrossing.uk/<id>/`, phone and computer, and sends the links. Accessibility, Best practices, SEO and
   Agentic browsing all 100; layout shift under 0.1. Insights: the only ones expected to stay marked down are "use
@@ -411,9 +429,8 @@ the gates before it are the replay check (Stage 8), the capacity check (step 2) 
   app log's `cat:"page"` lines (state on change, a snapshot every 15 min, every change the page was sent). On the
   server, `node tools/page-record.js --crossing <id> --out <dir> data/logs/<date>.jsonl*` writes the same two files the
   Mac recorder did at Yapton's launch (`stream-<date>.jsonl`, `state-<date>.jsonl`), which the audit scripts read; copy
-  only that small output to the Mac. Every crossing is recorded once: a berth-first one, and a classic one without a
-  shadow, by these `page` lines (the journal's `Page record:` line names them); a classic crossing with a berth-first
-  shadow (Portslade) by its `closures` lines instead, which `page-record.js` does not read.
+  only that small output to the Mac. Every crossing is recorded by these `page` lines (the journal's `Page record:`
+  line names them); Portslade's start on 22 Dec 2026, before that its `closures` lines.
 - **No refit until the improvement strategy** (Rich, 15 Dec 2026: "once we have a critical mass of crossings, we will
   work out our strategy for continuous improvement"). No scheduled rebuild of the tool's data or the definition before
   then; a fault an audit finds goes to Rich as a ticket, measured on every live crossing (generic, not per crossing).

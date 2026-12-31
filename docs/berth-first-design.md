@@ -98,7 +98,7 @@ Each train in the app is in one of these states:
 | **Not yet seen** | Deadline passed, status check under way or unanswered | Listed: "Not yet seen" | No |
 | **Delayed** | Status says it is still coming | Listed: "Delayed", no time | No |
 | **Approaching** | On the berths, on a route to the crossing, moving normally | Live countdown | Yes |
-| **Stalled** | On the berths, overdue in its berth, before the berth that brings the barrier down | Listed: "Delayed" | No — re-enters Approaching the moment it moves |
+| **Stalled** | On the berths, overdue in its berth, before the berth that brings the barrier down | Listed: "Delayed" | No — re-enters Approaching the moment it moves. As built (30 Dec 2026, live-crossings ticket 20): "Delayed" once, setting off now, it would lower the barrier 1 min or more after the time shown; until then it keeps that time, "around 10:27" |
 | **Closing / closed** | Has struck the berth that brings the barrier down | BARRIERS DOWN, or "Train held" if it stops after that berth | Yes |
 | **Gone** | Clear step seen, or removed (cancelled, rerouted, left the approach backwards) | Not shown | — |
 

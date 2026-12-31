@@ -49,7 +49,7 @@ A crossing is always named the same way, so one crossing's taps add up across th
 | `home-link: <where>` | A link back to the homepage from a crossing page: `portslade menu`, `portslade page footer`, `portslade header` (the logo and name in the sea-blue header, since the 2026-11 rebrand; also `<slug> header` on coming-soon pages and `<county> county header` on county lists) |
 | `county-link: <where>` | A link to a county's list of crossings: `homepage` (Crossings by county), `<crossing> page footer` |
 | `county-tap: <county> -> <crossing>` | A crossing tapped in a county list (`/crossings/<county>/`); names are page addresses |
-| `nearby-page-tap: <from> -> <to>` | A crossing tapped in a coming-soon page's Nearby crossings; names are page addresses |
+| `nearby-page-tap: <from> -> <to>` | A crossing tapped in a crossing page's Nearby crossings, live or coming soon; names are page addresses |
 | `station-tap: <crossing> -> <CRS>` | A station tapped in a crossing page's Nearby stations. Until 2026-12-17 it opened the live train map at that station; since then the homepage map centred on the crossing (`/?crossing=<number>#map`) |
 | `menu-open: portslade page` | The burger menu opened |
 | `show-more: portslade page` | Show More pressed under the upcoming closures |

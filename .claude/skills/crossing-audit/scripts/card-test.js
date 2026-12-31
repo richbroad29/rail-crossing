@@ -1,4 +1,4 @@
-// The closure card's header, checked against the event cards it is supposed to agree with.
+// The closure card's header, checked against the countdown above it that it is supposed to agree with.
 //
 //   node .claude/skills/crossing-audit/scripts/card-test.js
 //
@@ -7,7 +7,7 @@
 // that only breaks over time or in a state nobody screenshots.
 //
 // WHAT IT PROTECTS. The active closure's pill ("Closed 1m 16s") is the same countdown as the
-// Next Open card above it. They are not merely similar: derive() sets that card from
+// Next Open card above it in the observer, and as "Opening in" in the public page's status box. They are not merely similar: derive() sets that card from
 // `current.end` and `current.holdingOpen`, and cardHtml is handed the same period, so the two
 // are the same number by construction. Nothing enforces that but this file. If someone later
 // gives the pill its own arithmetic — a rounding, a floor, a different formatter — the app
@@ -58,7 +58,7 @@ function periods(endOffsetSecs, holdingOpen, extra) {
 }
 
 const pillOf = html => { const m = /closure-pill-active">Closed ([^<]*)</.exec(html); return m && m[1]; };
-// Exactly what fillEventCard() in shared/crossing.js prints, from the same derive() output.
+// Exactly what the observer's Next Open card prints, from the same derive() output.
 const boxOf = (pr, t) => P.fmtEta(pr.nextOpenTime.getTime() - t, pr.openHeld);
 
 console.log('\nActive-closure pill mirrors the Next Open card\n');
@@ -174,8 +174,13 @@ console.log('\nRow layout: an upcoming closure\n');
   check('the time it closes on the left', /cr-when">(\d\d:\d\d)</.test(row), true);
   check('how long underneath, with the card\'s own formatter', /cr-under">Closed for ([^<]*)</.exec(row)[1],
         P.fmtLength(upcoming[0].end - (upcoming[0].predictedStart || upcoming[0].start), upcoming[0].predictedStart - T0));
-  check('how soon in the pill, fmtWhen capitalised', /cr-pill">([^<]*)</.exec(row)[1],
-        (s => s.charAt(0).toUpperCase() + s.slice(1))(P.fmtWhen(upcoming[0].predictedStart - T0, upcoming[0].window.halfWidthSecs >= 60)));
+  check('how soon in the pill, fmtWhen capitalised, always whole minutes', /cr-pill">([^<]*)</.exec(row)[1],
+        (s => s.charAt(0).toUpperCase() + s.slice(1))(P.fmtWhen(upcoming[0].predictedStart - T0, true)));
+  // ...however sure the time is: the signalling's narrowest windows gave "In 2m 57s", the status box's own figure again.
+  [['protecting', 177, 'In 3 mins'], ['protecting', 80, 'In 1 min'], ['imminent', 100, 'In 2 mins'], ['imminent', 30, 'In under a minute']].forEach(([berth, s, want]) => {
+    const p = { ...upcoming[0], start: new Date(T0 + s * 1000), predictedStart: new Date(T0 + s * 1000), window: { imminent: berth === 'imminent', halfWidthSecs: berth === 'imminent' ? 0 : 30 } };
+    check('pill, ' + berth + ', ' + s + ' s', /cr-pill">([^<]*)</.exec(C.rowHtml(p, new Date(T0)))[1], want);
+  });
   check('no direction arrow before the origin', /cr-train">A → B</.test(row), true);
   check('listHtml picks rows only when asked', /cr-row/.test(C.listHtml(upcoming, new Date(T0), 3, T0)), false);
   check('...and rows when asked', /cr-row/.test(C.listHtml(upcoming, new Date(T0), 3, T0, { layout: 'rows' })), true);
@@ -187,7 +192,9 @@ console.log('\nAn hour or more: hours and minutes, no seconds (Rich, 26 Dec 2026
   [[59 * M + 59 * S, '59m 59s'], [H, '1h 0m'], [H + 29 * S, '1h 0m'], [H + 30 * S, '1h 1m'], [2 * H - 20 * S, '2h 0m'],
    [824 * M + 28 * S, '13h 44m'], [827 * M + 39 * S, '13h 48m'], [1402 * M, '23h 22m']]
     .forEach(([ms, want]) => check('countdown, ' + ms / S + ' s', P.fmtCountdown(ms), want));
-  [[59 * M, 'in 59 min'], [59 * M + 40 * S, 'in 60 min'], [H, 'in 1h 0m'], [824 * M + 28 * S, 'in 13h 44m'], [927 * M, 'in 15h 27m']]
+  // "1 min", "2 mins" (Rich, 30 Dec 2026)
+  [[59 * S, 'in under a minute'], [M, 'in 1 min'], [89 * S, 'in 1 min'], [90 * S, 'in 2 mins'], [2 * M, 'in 2 mins'], [11 * M, 'in 11 mins'],
+   [59 * M, 'in 59 mins'], [59 * M + 40 * S, 'in 60 mins'], [H, 'in 1h 0m'], [824 * M + 28 * S, 'in 13h 44m'], [927 * M, 'in 15h 27m']]
     .forEach(([ms, want]) => check('rounded pill, ' + ms / S + ' s', P.fmtWhen(ms, true), want));
   // "Closed for" / "Open for" on the public pages: [length, how far off its event is, wanted]. Nearer than an hour, the
   // same words as before (fmtDownFor); an hour or more, to the nearest minute.

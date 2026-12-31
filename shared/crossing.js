@@ -5,10 +5,6 @@ var CFG = null;
 var trains = [];
 var closurePeriods = [];
 var vpsClosures = []; // raw backend-computed closures from the last fetch (authoritative timing)
-var nextCloseTime = null;
-var nextOpenTime = null;
-// "Down For" card: how long the barrier is expected to be down for the closure the
-// other two cards refer to — the CURRENT one while closed, otherwise the next one.
 var lastError = '';
 var trainHistory = [];
 var crossingId = '';
@@ -122,7 +118,7 @@ var fmtTime = PREDICT.fmtTime, fmtShort = PREDICT.fmtShort, fmtCountdown = PREDI
 //    denying. That is the "Open for 4m 30s" on Rich's 2026-08-31 screenshot: the real next
 //    close was 29s BEFORE the reopen, and the answer printed was the 273s gap to the closure
 //    after that. A close at or before `time` means there is no open period; the gap is <= 0
-//    and buildEventCard already renders that as no sub-line, which is the honest answer.
+//    and statusLines gives it no third line, which is the honest answer.
 // 2. Count the period that ends at `time`. Its own close is necessarily before its own end,
 //    so with (1) fixed it would always win and the gap would always be negative. `exclude` is
 //    the period derive() took `nextOpenTime` from — current while down, upcoming while clear.
@@ -144,138 +140,122 @@ function gapToNextCloseAfter(time, exclude, periods) {
 }
 // A forecast train (design §6) that brings the barrier down after `time` and before the closure gapToNextCloseAfter
 // found (gapMs from `time`, or null: none): then the open period runs until around ITS time, which has no countdown,
-// so the card says "Open until around 10:26" instead of "Lasts …".
+// so the status box says "Open until around 10:26" instead of "Open for …".
 function forecastBeforeGap(time, gapMs, fcs) {
   return PREDICT.forecastNext(fcs, Date.now(), time, gapMs == null ? null : time + gapMs, true);
 }
-// ---- the two-slot event timeline ------------------------------------------------------
-// Must match the .55s transition on .cards-track in crossing.css.
-var CARD_SHIFT_MS = 550;
-var cardLeftKind = null;   // 'open' | 'close' — what is in the left slot right now
-var cardShiftEnd = 0;      // while now < this, an animation owns the DOM; don't touch it
-var cardShiftId = 0;       // the slide a waiting animation frame belongs to; the snap-back moves it on
-
-// One card = one upcoming event: when it happens, over how long the state it starts lasts.
-// `t` (now): an event an hour or more away has its length in whole minutes (PREDICT.fmtLength).
-// "Lasts 2m 40s" (28 Dec 2026), not "Closed for 2m 40s": under the heading "Barriers closed" that read as how long they had
-// been closed already. The rows keep "Closed for": each stands beside its own clock time.
-function buildEventCard(kind, pr, closedForMs, openForMs, t) {
-  // The next close is a forecast train (design §6): no open time is known after it, and the close is a clock time
-  // "around" it, or "Not yet seen".
-  if (pr.fc && kind === 'open' && pr.status !== 'CLOSED') return { kind: 'open', at: null };
-  if (pr.fc && kind === 'close') return { kind: 'close', forecast: pr.fc.look, at: pr.fc.f.at };
-  if (kind === 'open') {
-    // The real barrier (PREDICT.derive): still down past its open estimate -> "Overdue"; down with no train
-    // expected -> no open time at all ("Unknown").
-    return { kind: 'open', at: pr.nextOpenTime, held: pr.openHeld, awaiting: pr.openAwaiting, unknown: pr.openUnknown,
-             sub: pr.openHeld ? ''
-                              : pr.openUntilFc ? 'Open until around ' + PREDICT.fmtShort(pr.openUntilFc.f.at)
-                              : (openForMs > 0 ? 'Lasts ' + fmtLength(openForMs, pr.nextOpenTime - t) : '') };
+// ---- the status box: three lines and the sign (Rich, 28-29 Dec 2026) ----------------------------------
+// The state; when it changes; how long what comes next lasts ("Barriers open" / "Closing in 5m 14s" / "Closed for 1m 40s").
+// It is the page's one countdown: the two boxes under the header (Next Open, Next Close) said the same things again.
+//
+// `pr` is PREDICT.derive's answer, `shown` and `fcs` the periods and forecast trains it was given, `t` now. Returns
+// { when: [words, figure, after], then: [words, figure], long }: the figure is drawn bold; long = smaller type. A line never repeats the heading's
+// words (live-crossings tickets 06 + 11, Rich agreed 20 Dec 2026).
+function statusLines(pr, shown, fcs, t) {
+  var cur = pr.current, up = pr.upcoming;
+  if (cur) {
+    // Down with no train expected: no open time at all. Held open: the train has not cleared the crossing, so we don't know
+    // (register #14); its row gives the minimum. Down past its open estimate: any moment.
+    if (pr.openUnknown) return { when: ['No train expected \u2014 opening time unknown'], long: true };
+    if (pr.openHeld) return { when: ['Opening once the train is clear'] };
+    var end = cur.end.getTime(), left = end - t;
+    if (pr.openAwaiting || left <= 0) return { when: ['Opening any moment'] };
+    // How long it will be open. A forecast train that comes before the next closure has no countdown: "until around" its time.
+    var gap = gapToNextCloseAfter(end, cur, shown), fc = forecastBeforeGap(end, gap, fcs);
+    return { when: ['Opening in', fmtCountdown(left)],
+             then: fc ? ['Open until around', fmtShort(fc.f.at)] : gap > 0 ? ['Open for', fmtLength(gap, left)] : null };
   }
-  // The real barrier: the close estimate has passed and it is not down yet -> "Overdue".
-  return { kind: 'close', at: pr.nextCloseTime, held: pr.closeHeld, behind: pr.closeBehind, awaiting: pr.closeAwaiting,
-           sub: pr.closeHeld ? ''
-                             : (closedForMs > 0 ? 'Lasts ' + fmtLength(closedForMs, pr.nextCloseTime - t) : '') };
+  // The next close is a forecast train's (design §6): a clock time that does not tick; or one the signalling should have
+  // shown by now, or one standing still that can't make its time, which have no time. How long it will be down is not known until
+  // the train is moving on the signalling.
+  var first = PREDICT.forecastFirst(pr, fcs, t) || (!up && PREDICT.forecastOverdue(fcs, t));
+  if (first) return { when: first.look === 'forecast' ? ['Closing around', fmtShort(first.f.at)] : first.look === 'delayed' ? ['Next train delayed'] : ['Next train not yet seen'] };
+  if (!up) return { when: ['No more closures expected today'] };
+  var close = pr.nextCloseTime.getTime();
+  if (pr.closeHeld) {
+    // Held: why, from the server's reason (sent only while held) — a train ahead within two sections ("queued") or not yet
+    // at the point that lowers the barrier. Never the berth: "0006" means nothing at the roadside. Its time is a minimum,
+    // "or more", and stands still between messages (PREDICT.heldRef), except behind the train ahead (closeBehind): that is a
+    // moment, that train's barrier-up, so it counts down to it. Once even the minimum has passed, the reason alone.
+    var why = /queued/.test(up.closePendingReason || '') ? 'Waiting for the train ahead' : 'Train slower than expected';
+    var least = close - (pr.closeBehind ? t : pr.heldRef);
+    return least > 0 ? { when: ['Closing in', fmtCountdown(least), 'or more'], then: [why], long: true } : { when: [why] };
+  }
+  // Its time has passed and the barriers are not down yet: when it was expected, and when it reopens. No "Closed for": the
+  // reopen holds when the barrier comes down late (Yapton's record: down a median 34 s late, up 10 s late), so that figure
+  // would overstate it.
+  if (close <= t) return { when: ['Expected at', fmtShort(pr.nextCloseTime)],
+                           then: up.end.getTime() > t ? ['Open again in', fmtCountdown(up.end.getTime() - t)] : null };
+  return { when: ['Closing in', fmtCountdown(close - t)], then: ['Closed for', fmtLength(up.end.getTime() - close, close - t)] };
+}
+// One line of the box. A clock time is set in normal figures, not the countdown's tabular ones, whose colon is digit-wide ("10 : 26").
+function setLine(id, line) {
+  var html = !line ? '' : fbEsc(line[0]) + (line[1] ? ' <b class="status-fig' + (/:/.test(line[1]) ? ' status-clock' : '') + '">' + fbEsc(line[1]) + '</b>' : '') +
+    (line[2] ? ' <span class="status-more">' + fbEsc(line[2]) + '</span>' : '');
+  var el = $(id);
+  if (el._html !== html) { el.innerHTML = html; el._html = html; }
 }
 
-// A held value (a minimum) is its figure in grey with "or more" on the line under it, never a countdown: "More than 2m 2s"
-// wrapped to two lines or overflowed the 165 px box at 390 px (tickets 06 + 11, 20 Dec 2026). Once a time has passed
-// without the barrier moving, the box says "Overdue"; under an overdue close there is no "Lasts", because the
-// reopen time holds when the barrier comes down late (Yapton's record: down a median 34 s late, up 10 s late), so that
-// figure would overstate the closure and contradict Next open.
-//
-// A live countdown is measured from `t` and a held one from `heldT` (PREDICT.heldRef): the
-// first targets a moment and must tick towards it, the second is a lower bound stamped when
-// the payload was built and must NOT tick, or it is not a bound. Except a close held behind the train ahead (`behind`):
-// its minimum is a moment, that train's barrier-up, so it ticks towards it, still "or more".
-function fillEventCard(slot, ev, t, heldT) {
-  $('c' + slot + 'label').textContent = ev ? (ev.kind === 'open' ? 'Next Open' : 'Next Close') : '';
-  var v = $('c' + slot + 'value');
-  setClock(v, !!(ev && ev.forecast === 'forecast'));
-  setWord(v, !!(ev && (ev.forecast === 'notYetSeen' || ev.unknown || (ev.awaiting && ev.at))));
-  if (ev && ev.forecast) {
-    // A forecast train: its barrier-down time as a clock time, not ticking; "Not yet seen" in the grey of a held
-    // train (it is not about to happen: it cannot reach the crossing until the signalling has it).
-    var seen = ev.forecast === 'forecast';
-    v.textContent = seen ? PREDICT.fmtShort(ev.at) : 'Not yet seen';
-    setValueTone(v, seen ? 'cv-close' : 'cv-held');
-    $('c' + slot + 'sub').textContent = seen ? 'Expected around then' : '';
-    return;
-  }
-  if (ev && ev.unknown) { v.textContent = 'Unknown'; setValueTone(v, 'cv-idle'); $('c' + slot + 'sub').textContent = 'no train expected'; return; }
-  if (ev && ev.awaiting && ev.at) {
-    // Overdue: the time has passed and the real barrier has not moved. Under a close, no "Lasts": the reopen time holds
-    // when the barrier is late (Yapton record 17-19 Dec), so the closure will be shorter than that figure.
-    v.textContent = 'Overdue';
-    setValueTone(v, ev.kind === 'open' ? 'cv-open' : 'cv-close'); $('c' + slot + 'sub').textContent = ev.kind === 'open' ? (ev.sub || '') : ''; return;
-  }
-  if (!ev || !ev.at) {
-    v.textContent = ev ? '--' : ''; setValueTone(v, 'cv-idle');
-    $('c' + slot + 'sub').textContent = ''; return;
-  }
-  var left = ev.at.getTime() - (ev.held && !ev.behind ? heldT : t);
-  setWord(v, left <= 0);
-  // A minimum shows its figure with "or more" under it ("More than 2m 2s" wraps or overflows the box at 390 px).
-  v.textContent = left <= 0 ? 'Overdue' : fmtCountdown(left);
-  setValueTone(v, ev.held ? 'cv-held' : (ev.kind === 'open' ? 'cv-open' : 'cv-close'));
-  $('c' + slot + 'sub').textContent = ev.held ? (left > 0 ? 'or more' : '') : (left <= 0 && ev.kind === 'close' ? '' : ev.sub);
+// ---- the sign (Rich, 29 Dec 2026: "Fold") ----
+// A road sign in the state's colour: a bar across while closed, an arrow ahead while open, "!" while closing soon. All three are
+// one white shape: a bar hinged at its middle whose halves fold into the arrow's point, with a stem that comes down out of
+// the fold, and, for the "!", the halves closed together over a dot.
+// [how high the hinge sits, how far each half has folded (degrees), where the stem ends, where the dot sits], in a 96-unit square.
+var SIGN = { CLOSED: [48, 0, 53, 48], CLOSING_SOON: [26, 90, 50, 70], OPEN: [26, 45, 80, 70] };
+var SIGN_MS = 450;            // the fold; its colour takes .3s beside it (crossing.css .sign-disc)
+var signState = null;         // the state drawn now; null = none (loading, no live data): a plain disc
+var signNow = null;           // the four numbers drawn now, so a change half-way turns round from where it is
+var signRun = 0;              // the change a waiting animation frame belongs to
+function drawSign(p) {
+  signNow = p;
+  var a = p[1] * Math.PI / 180, cos = Math.cos(a), sin = Math.sin(a), w = 5.5;      // 11 wide, 16 with the 5-unit stroke that rounds its corners
+  var past = w * Math.tan(Math.min(a, Math.PI / 4));                                 // how far each half runs past the hinge, so they meet in a clean point
+  function at(side, x, y) { return (48 + side * (x * cos - y * sin)).toFixed(2) + ' ' + (p[0] + x * sin + y * cos).toFixed(2); }
+  function half(side) { return 'M' + [at(side, -past, -w), at(side, 27.5, -w), at(side, 27.5, w), at(side, 0, w)].join('L') + 'Z'; }
+  var hinge = p[0].toFixed(2);
+  $('signShape').setAttribute('d', half(1) + half(-1) +
+    'M' + [at(1, -past, -w), at(-1, -past, -w), '48 ' + hinge].join('L') + 'Z' +
+    'M42.5 ' + hinge + 'H53.5V' + p[2].toFixed(2) + 'H42.5Z');
+  $('signDot').setAttribute('cy', p[3].toFixed(2));
 }
-
-// The slots are positional: slot 0 is whatever happens NEXT. While the barriers are closed
-// that is the open; while the crossing is clear it is the close. So the pair swaps order
-// exactly when an event happens, and the swap is animated as a push rather than a redraw —
-// the spent card slides out left, the other takes its place, and the following event comes
-// in from the right.
-//
-// The trigger is the left slot changing KIND, which is precisely "an event has happened":
-// BARRIERS OPEN -> CLOSING SOON leaves it alone (nothing has happened yet), CLOSING SOON ->
-// BARRIERS CLOSED flips it. Nothing here reads the status directly for that reason.
-function renderEventCards(pr, t, closedForMs, openForMs) {
-  var heldT = pr.heldRef;
-  var kinds = pr.status === 'CLOSED' ? ['open', 'close'] : ['close', 'open'];
-  var evs = [buildEventCard(kinds[0], pr, closedForMs, openForMs, t),
-             buildEventCard(kinds[1], pr, closedForMs, openForMs, t)];
-  var track = $('cardsTrack');
-  // Mid-animation: leave the DOM alone. The shifted strip is showing slots 1 and 2, which
-  // ARE the current pair, so arriving here late costs nothing but a second of countdown.
-  if (t < cardShiftEnd) return;
-  if (cardShiftEnd) {
-    cardShiftEnd = 0;
-    cardShiftId++;                          // that slide is over, whether or not its frame has run yet
-    track.style.transition = 'none';        // snap back without animating the return
-    track.classList.remove('shifted');
-    track.offsetHeight;                     // reflow, so the removal is not transitioned
-    track.style.transition = '';
-  }
-  // No animation without a real browser: the audit harnesses run this file against a stub
-  // DOM with no rAF and no working timers, and must still get the right text in the slots.
-  var canAnimate = typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function';
-  var shift = canAnimate && cardLeftKind !== null && cardLeftKind !== kinds[0];
-  cardLeftKind = kinds[0];
-  if (!shift) {
-    fillEventCard(0, evs[0], t, heldT); fillEventCard(1, evs[1], t, heldT);
-    fillEventCard(2, null, t, heldT);
+// Like the barrier, it moves only from a state already on the page: opening the page, and data coming back, put it where it
+// is. Out of sight (another tab or app in front) it is put there too: a browser holds animation frames back while the page
+// is hidden, and people come back to look at the state, not to watch it arrive.
+function setSign(st) {
+  if (st === signState) return;
+  var was = signState, run = ++signRun, moves = !!(SIGN[was] && SIGN[st]) && typeof window !== 'undefined' &&
+    typeof window.requestAnimationFrame === 'function' && !document.hidden;
+  var calm = moves && !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  signState = SIGN[st] ? st : null;
+  setMoves(moves, was !== 'CLOSING_SOON' && st !== 'CLOSING_SOON');
+  setBarrierTone(signState);
+  if (!signState) return;                                   // no state class = no symbol (crossing.css .sign-mark)
+  if (!moves || calm) {
+    drawSign(SIGN[st]);
+    if (calm && $('signMark').animate) $('signMark').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' });
     return;
   }
-  // Stage the arriving card off-screen, then push. Slot 1 already holds evs[0] — it is the
-  // same event, one position along — so the strip stays continuous through the move.
-  // The slide starts in the next animation frame, which is not always before the next redraw: a browser holds frames
-  // back while the page is hidden (another tab or app in front) but keeps its timers and the stream running, so the
-  // snap-back can come first. A frame that runs after its slide was snapped back must do nothing, or it slides the strip
-  // with nothing left to undo it: the second box's event in the first box and the empty third slot in the second until
-  // the barrier next changes (live-crossings ticket 05, Rich's Yapton screenshot of 16 Dec 18:57;
-  // .claude/skills/crossing-audit/scripts/event-cards-test.js).
-  fillEventCard(2, evs[1], t, heldT);
-  cardShiftEnd = t + CARD_SHIFT_MS;
-  var id = ++cardShiftId;
-  window.requestAnimationFrame(function () { if (id === cardShiftId) track.classList.add('shifted'); });
+  var from = signNow, to = SIGN[st], t0 = null;
+  window.requestAnimationFrame(function frame(ts) {
+    if (run !== signRun) return;                            // a later change has taken over
+    if (t0 === null) t0 = ts;
+    var x = Math.min(1, (ts - t0) / SIGN_MS), e = x < .5 ? 4 * x * x * x : 1 - Math.pow(2 - 2 * x, 3) / 2;
+    drawSign(from.map(function (v, i) { return v + (to[i] - v) * e; }));
+    if (x < 1) window.requestAnimationFrame(frame);
+  });
+}
+// The colours change gently only when the sign moves. Straight between red and green would pass through brown, so that change
+// goes by way of amber, as a traffic light does.
+function setMoves(moves, direct) {
+  setTone($('statusCard'), ['st-moves'], moves ? 'st-moves' : null);
+  setTone($('barrierWrap'), ['bw-moves', 'bw-direct'], moves ? 'bw-moves' : null);
+  if (moves && direct) $('barrierWrap').classList.add('bw-direct');
 }
 
 // Colours live in shared/theme.css. The code only says WHICH tone applies, as a class, so the
 // look of the site can change without touching this file. classList.add/remove only: the audit
 // harnesses run this file against a stub DOM that has no toggle.
 var STATUS_TONES = ['st-closed', 'st-closing', 'st-open', 'st-none'];
-var VALUE_TONES = ['cv-idle', 'cv-open', 'cv-close', 'cv-held'];
 var BARRIER_TONES = ['bw-closed', 'bw-closing', 'bw-open'];
 function setTone(el, all, tone) {
   all.forEach(function (c) { el.classList.remove(c); });
@@ -285,13 +265,7 @@ function setStatusTone(st) {
   setTone($('statusCard'), STATUS_TONES,
     st === 'CLOSED' ? 'st-closed' : st === 'CLOSING_SOON' ? 'st-closing' : st === 'OPEN' ? 'st-open' : 'st-none');
 }
-function setValueTone(el, tone) { setTone(el, VALUE_TONES, tone); }
-// A clock time in a countdown's place (a forecast train's "10:26"): normal figures, not the countdown's tabular ones,
-// whose colon is digit-wide ("10 : 26").
-function setClock(el, on) { if (on) el.classList.add('cv-clock'); else el.classList.remove('cv-clock'); }
-// A word in a countdown's place: set smaller so it stays on one line (crossing.css .cv-word).
-function setWord(el, on) { if (on) el.classList.add('cv-word'); else el.classList.remove('cv-word'); }
-// The barrier drawing: null puts it back to the page's own LOADING look (grey booms).
+// The sign: null puts it back to the page's own LOADING look (a plain disc).
 function setBarrierTone(st) {
   setTone($('barrierWrap'), BARRIER_TONES,
     st === 'CLOSED' ? 'bw-closed' : st === 'CLOSING_SOON' ? 'bw-closing' : st === 'OPEN' ? 'bw-open' : null);
@@ -559,33 +533,18 @@ function showMoreClosures() {
   refreshData();
 }
 
-// No data to describe (see liveData): say so in the status card, and put the rest back to the
-// page's own LOADING look — the posts and the road with no booms (a boom, up or down, would be a
-// claim about the barrier), no lights, no countdowns.
+// No data to describe (see liveData): say so in the status box, and put the sign back to the page's own LOADING look, a plain
+// disc: any symbol would be a claim about the barrier.
 // The design's words for an outage (§5.11, agreed with Rich 19 Nov; backend berth-first feed-health.js OUTAGE_MESSAGE).
 var OUTAGE_TEXT = 'Network Rail data is currently unavailable, so we can\u2019t predict closures. We\u2019re working to get this fixed.';
-var boomsPlaced = false;   // the drawing shows a real barrier state (updateStatus)
 function showNoLiveData() {
-  boomsPlaced = false; $('barrierWrap').classList.remove('bw-moves');   // placed, not swung: the barrier has not moved
+  setSign(null);
   setStatusTone('NONE');
+  setTone($('statusCard'), ['st-long'], null);
   $('statusTitle').textContent = 'NO LIVE DATA';
   // The backend cannot predict (outage): the same look, its message in the list below (renderClosures).
-  $('statusMsg').textContent = outage ? 'Network Rail data is unavailable' : 'Can\u2019t reach the train data. Retrying\u2026';
-  setBarrierTone(null);   // no state class = no booms (crossing.css .barrier-arm)
-  ['lightA', 'lightB'].forEach(function(id) { $(id).setAttribute('opacity', '0'); $(id).setAttribute('class', ''); });
-  for (var i = 0; i < 2; i++) {
-    $('c' + i + 'label').textContent = '';
-    $('c' + i + 'value').textContent = '--'; setValueTone($('c' + i + 'value'), 'cv-idle');
-    setClock($('c' + i + 'value'), false); setWord($('c' + i + 'value'), false);
-    $('c' + i + 'sub').textContent = '';
-  }
-  cardLeftKind = null;   // so the first good poll fills the cards in place, not with a slide
-  // A slide still under way ends here too: no redraw of the cards follows while there is no data to snap it back, and
-  // a strip left slid would show the emptied second slot and the staged third (ticket 05).
-  if (cardShiftEnd) {
-    cardShiftEnd = 0; cardShiftId++;
-    $('cardsTrack').classList.remove('shifted');
-  }
+  setLine('statusMsg', [outage ? 'Network Rail data is unavailable' : 'Can\u2019t reach the train data. Retrying\u2026']);
+  setLine('statusSub', null);
 }
 
 function updateStatus() {
@@ -600,83 +559,13 @@ function updateStatus() {
   // different state for the same moment. Everything below this line is presentation.
   var shown = shownPeriods();
   var pr = PREDICT.derive(shown, now, payloadAgeMs);
-  var status = pr.status, msg = '';
-  var currentClosure = pr.current, upcoming = pr.upcoming;
-  nextCloseTime = pr.nextCloseTime; nextOpenTime = pr.nextOpenTime;
-  // Forecast trains (design §6): the next close is a forecast train's when one comes before the next closure
-  // (PREDICT.forecastFirst: { f, look } or null).
-  var fcs = shownForecasts();
-  pr.fc = PREDICT.forecastFirst(pr, fcs, t);
-  if (currentClosure) {
-    var openMs = currentClosure.end.getTime() - t;
-    // One headline and one countdown line, the same shape in every state — the card used to
-    // carry a third line here (the reopen clock time) and nowhere else, which is what made
-    // it change height on every state change. The clock time is still on the Next Open card.
-    //
-    // A held open has no time to reopen at — the train hasn't cleared the crossing, so we
-    // genuinely don't know. Say that rather than counting down to a bound (register #14).
-    if (pr.openHeld) { msg = 'Opening once the train is clear'; }
-    else if (pr.openUnknown) { msg = 'No train expected — opening time unknown'; }
-    else if (pr.openAwaiting) { msg = 'Opening any moment'; }
-    else { msg = openMs <= 0 ? 'Opening soon' : 'Opening in ' + fmtCountdown(openMs); }
-  } else {
-    if (upcoming) {
-      var ms = nextCloseTime.getTime() - t;
-      // The heading names the state once; this line says why or when, never the heading's words again (live-crossings
-      // tickets 06 + 11, Rich agreed 20 Dec 2026). Held: why, from the server's reason (sent only while held) — a train
-      // ahead within two sections ("queued") or not yet at the point that lowers the barrier. Deliberately worded WITHOUT
-      // the berth: "0006" means nothing at the roadside. The minimum itself is in the Next close box ("59s / or more").
-      // Overdue (the close time has passed, the closure has not started): the time it was expected.
-      if (pr.closeHeld) { msg = /queued/.test(upcoming.closePendingReason || '') ? 'Waiting for the train ahead' : 'Train slower than expected'; }
-      else if (status === 'CLOSING_SOON') { msg = ms <= 0 ? 'Expected at ' + PREDICT.fmtShort(nextCloseTime) : 'Closing in ' + fmtCountdown(ms); }
-      else { msg = 'Next closure in ' + fmtCountdown(ms); }
-    } else { msg = 'No more closures expected today'; }
-    // A forecast train first (design §6): "Next closure around 10:26", a clock time that does not tick ("Open until around"
-    // before 28 Dec 2026, which under "Barriers open" would name the state twice); or, for one the
-    // signalling should have shown by now, "Next train not yet seen". With nothing ahead but overdue trains, the same.
-    if (pr.fc) msg = pr.fc.look === 'forecast' ? 'Next closure around ' + PREDICT.fmtShort(pr.fc.f.at) : 'Next train not yet seen';
-    else if (!upcoming && PREDICT.forecastOverdue(fcs)) msg = 'Next train not yet seen';
-  }
+  var status = pr.status, lines = statusLines(pr, shown, shownForecasts(), t);
+  setSign(status);
   setStatusTone(status);
+  setTone($('statusCard'), ['st-long'], lines.long ? 'st-long' : null);
   $('statusTitle').textContent = PREDICT.stateLabel(status);   // BARRIERS OPEN / CLOSING SOON / BARRIERS CLOSED
-  $('statusMsg').textContent = msg;
-  // Two booms, mirrored, so one angle drives both with the sign flipped. CLOSING_SOON sits
-  // at 55° — nearer "up" than "down" on purpose: the old 30° drew a boom most of the way
-  // down while the barrier was physically still up, which reads as "already closed".
-  //
-  // Angle only — the boom is the SAME length in every state and runs off the top of the
-  // frame when raised (see the note on the svg). Do not reintroduce a scale here: shrinking
-  // the boom as it rises keeps it in frame but draws a stubby half-boom, which reads as a
-  // broken barrier rather than a raised one.
-  // They swing (crossing.css .bw-moves) only from a state already on the page: the first drawing, on opening the page or
-  // after an outage, puts them where they are. Swinging there showed barriers rising that had been up all along.
-  if (boomsPlaced) $('barrierWrap').classList.add('bw-moves');
-  boomsPlaced = true;
-  var deg = status === 'CLOSED' ? 0 : status === 'CLOSING_SOON' ? 55 : 80;
-  $('barrierArmL').style.transform = 'rotate(-' + deg + 'deg)';
-  $('barrierArmR').style.transform = 'rotate(' + deg + 'deg)';
-  setBarrierTone(status);
-  // setAttribute('class'), NOT .className: on an SVG element className is a read-only
-  // SVGAnimatedString, so `el.className = 'blink-a'` silently does nothing — which is why
-  // the wig-wag lights appeared but never actually blinked.
-  var lit = status === 'CLOSED';
-  $('lightA').setAttribute('opacity', lit ? '1' : '0');
-  $('lightB').setAttribute('opacity', lit ? '1' : '0');
-  $('lightA').setAttribute('class', lit ? 'blink-a' : '');
-  $('lightB').setAttribute('class', lit ? 'blink-b' : '');
-  // Neither duration comes from pr.downForMs: that describes whichever closure is CURRENT,
-  // which is the wrong one for a card about the NEXT one. The next close's is the length of the
-  // upcoming closure; the next open's is the gap from the reopen to the close after it.
-  var closedForMs = upcoming ? upcoming.end.getTime() - (upcoming.predictedStart || upcoming.start).getTime() : null;
-  // Exclude the period nextOpenTime came from — current while the barriers are down,
-  // upcoming while the crossing is clear (see derive()). Without it a period's own close,
-  // which always precedes its own end, would be the answer every time.
-  var openForMs = nextOpenTime
-    ? gapToNextCloseAfter(nextOpenTime.getTime(), currentClosure || upcoming, shown) : null;
-  // ...unless a forecast train comes first: then the open period runs until around its time (no countdown).
-  pr.openUntilFc = nextOpenTime && !pr.openHeld && !(pr.fc && status !== 'CLOSED')
-    ? forecastBeforeGap(nextOpenTime.getTime(), openForMs, fcs) : null;
-  renderEventCards(pr, t, closedForMs, openForMs);
+  setLine('statusMsg', lines.when);
+  setLine('statusSub', lines.then);
   renderClosures(shown);
 
   var allForHistory = trainHistory.length > 0 ? trainHistory : trains;
