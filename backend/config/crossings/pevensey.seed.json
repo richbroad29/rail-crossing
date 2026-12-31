@@ -11,7 +11,8 @@
   "engineFixes": [
     "aheadGone",
     "bookedMade",
-    "earlyReturn"
+    "earlyReturn",
+    "lookAhead"
   ],
   "_comment_directions": "down = eastbound, Willingdon Junction -> Pevensey & Westham (towards Hastings): crosses, then calls. up = westbound, leaves Pevensey & Westham and crosses at once.",
   "directions": {
