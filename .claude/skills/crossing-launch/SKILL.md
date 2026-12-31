@@ -51,7 +51,7 @@ name only for a crossing whose own replays gain from it (Wallsend, Pevensey did;
 
 ## The command
 
-On the Mac, in `backend/` of the launch branch (`npm ci` once), after `tools/pack/pack-sync.sh` has brought the newest days:
+On the Mac, in `backend/` of the launch branch (`npm ci` once), after `tools/pack/pack-sync.sh` has brought the newest days and `git -C ~/rc-launch pull --ff-only` the live page's code (the command stops if it is older):
 
 ```
 nohup caffeinate -ims node tools/launch.js <id> [<id>...] > ~/rc-data/launch/run.log 2>&1 &
@@ -80,6 +80,10 @@ into `~/rc-data/launch/jobs` while it runs (0: no new job). In order, each step 
 **Trains cancelled on the day are off the page** (Rich, 28 Dec 2026; gate 14 of the old process, now two of the marks). No setting: every crossing has it from the shared code (`src/cancellations.js`). A
 train still listed over 5 s after it is cancelled stops the launch, unless the signalling has it. The days need `cancellations/` in the log copy: `pack-sync.sh` brings what the server has written, and
 `tools/replay/cancellations-cut.js` makes older days from its TRUST log. The records start on 19 Nov 2026 at 21:52. A file that covers part of its day counts as missing, so these days can't be used: 19-21 Nov and 9-13 Dec.
+
+**A train standing still on its way in is never "Not yet seen"** (Rich, 30 Dec 2026; gate 15 of the old process, now three of the marks). No setting either: it reads "Delayed", which must be right (the barrier 1 minute
+or more after the time shown) at least 80% of the time it is shown, once there are 5 minutes of it. The live crossings: 92% at Portslade, 100% at Yapton and Polegate. Under 80% means the typical times from the berths don't fit this
+crossing: look at the berths where its trains stood, never at the 1 minute, which is every crossing's (`DELAYED_MS`, `shared/predict.js`).
 
 ### When it stops
 
