@@ -17,6 +17,7 @@ class FakeDate extends RealDate { constructor(...a) { if (a.length === 0) super(
 global.Date = FakeDate;
 const quiet = fn => { const w = console.warn, l = console.log; console.warn = console.log = () => {}; try { return fn(); } finally { console.warn = w; console.log = l; } };
 const td = require('../src/td-listener');
+const { Cancellations } = require('../src/cancellations');
 const { BerthFirstEngine } = quiet(() => require('../src/berth-first/engine'));
 const { framesFromLines } = require('../tools/lib/replay-feed');
 const FIX = path.join(__dirname, 'fixtures', 'berth-first'), read = f => fs.readFileSync(path.join(FIX, f), 'utf8');
@@ -37,13 +38,15 @@ td.on('berth', ev => { if (current) quiet(() => current.recordTdEvent(ev)); });
 const hms = t => new RealDate(t).toISOString().slice(11, 19);
 
 // One day from `from` to `to`, the page read every 5 s. `file`: the messages, or null (nothing on the berths).
-function replay({ day, file, entries, from, to, fixes }, look) {
+function replay({ day, file, entries, from, to, fixes, cancelled = [] }, look) {
   const at = s => RealDate.parse(`${day}T${s}Z`), lines = file ? read(file).split('\n').filter(Boolean).slice(1).map(l => JSON.parse(l)) : [];
   const frames = framesFromLines(lines);
   NOW = at(from) - 60e3;
   const e = quiet(() => new BerthFirstEngine('newhaven-town', { ...JSON.parse(JSON.stringify(def)), engineFixes: fixes }, routes));
   quiet(() => e.restoreFromLog([]));
   quiet(() => e.updateScheduleTrains(JSON.parse(JSON.stringify(entries))));
+  if (cancelled.length) { e.cancellations = new Cancellations();   // whole journeys, cancelled before the first look
+    for (const uid of cancelled) { e.cancellations.apply({ t: 'named', id: `ID${uid}`, uid, day, dep: 0 }, NOW); e.cancellations.apply({ t: 'cancelled', id: `ID${uid}`, at: 0 }, NOW); } }
   current = e;
   let i = 0, last = NOW - 30e3;
   for (let t = at(from); t <= at(to); t += 1000) {
@@ -53,8 +56,8 @@ function replay({ day, file, entries, from, to, fixes }, look) {
     if (t % 5000) continue;
     quiet(() => e._recompute());
     const api = quiet(() => e.getApiState(20));
-    look(t, [...(api.upcomingClosures || []).flatMap(c => c.trains.map(x => ({ hc: x.headcode, dir: x.direction, row: 'closure' }))),
-      ...((api.berthFirst && api.berthFirst.forecast) || []).map(f => ({ hc: f.headcode, dir: f.direction, row: 'around' }))]);
+    look(t, [...(api.upcomingClosures || []).flatMap(c => c.trains.map(x => ({ hc: x.headcode, dir: x.direction, uid: x.uid, row: 'closure' }))),
+      ...((api.berthFirst && api.berthFirst.forecast) || []).map(f => ({ hc: f.headcode, dir: f.direction, uid: f.uid, row: 'around' }))]);
   }
   current = null;
 }
@@ -103,6 +106,16 @@ console.log('oneListing: Wednesday\'s 6O93 (two entries) and 6M26 (four)');
   };
   check('each is on the list once, all the time', count(BOTH), [{ '6O93': 1, '6M26': 1 }, { '6O93': 1, '6M26': 1 }]);
   check('without the fix: 6O93 twice, 6M26 four times', count(WITHOUT('oneListing'))[0], { '6O93': 2, '6M26': 4 });
+  // One of the copies cancelled on the day (src/cancellations.js): the other is on the list, whichever it is. A cancelled copy
+  // must not count as the better one of the two, or the train that runs is hidden.
+  const uids = h => [...new Set(TT['2026-11-25'].filter(e => e.headcode === h).map(e => e.uid))].sort();
+  const listed = (h, cancelled) => { const seen = new Set(); let least = 9;
+    replay({ day: '2026-11-25', file: null, entries: TT['2026-11-25'], from: '09:30:00', to: '09:40:00', fixes: BOTH, cancelled }, (t, rows) => { const x = rows.filter(q => q.hc === h); least = Math.min(least, x.length); x.forEach(q => seen.add(q.uid)); });
+    return [least, seen.size, [...seen].some(u => cancelled.includes(u))]; };
+  for (const h of ['6O93', '6M26']) {
+    check(`${h}: any one copy cancelled, another is listed, once, all the time`, uids(h).map(u => listed(h, [u])), uids(h).map(() => [1, 1, false]));
+    check(`${h}: every copy cancelled, none is`, listed(h, uids(h)), [0, 0, false]);
+  }
   // The real run of 24 Nov (crosses 11:27:52) with Wednesday's two entries.
   const after = fixes => {
     let most = 0, later = 0;

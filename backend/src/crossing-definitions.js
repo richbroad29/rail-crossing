@@ -170,7 +170,8 @@ const ENGINE_FIXES = {
   bookedMade: 'a train that has made every crossing it is booked for one way is only possible when seen on that approach again (engine.js _bookedAllMade; Wallsend, Pevensey)',
   earlyReturn: 'a train on its way back is matched to its booked return up to 8 h early once the way out is crossed (engine.js _returnLegs, link.js; Wallsend, Pevensey)',
   comingBack: 'a train that has crossed one way and stands where a route back starts is coming back once it has a new number, or is booked back under its own (engine.js _knownBack; Newhaven Town)',
-  oneListing: 'a train the timetable holds several times over, minutes apart, is listed once (engine.js _spareCopy; Newhaven Town)'
+  oneListing: 'a train the timetable holds several times over, minutes apart, is listed once (engine.js _spareCopy; Newhaven Town)',
+  lookAhead: 'trains are worked out only as far ahead as the rows a page is sent, the whole day only when somebody asks for more (look-ahead.js; the same page, less work)'
 };
 function engineFixesProblems(def) {
   const f = def && def.engineFixes;

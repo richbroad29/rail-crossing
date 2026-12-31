@@ -314,6 +314,8 @@ class CrossingState {
 
     // Computed state
     this.closurePeriods = [];
+    this.ahead = null;             // how far ahead trains are worked out (look-ahead.js, set by engine.js); null: the whole day
+    this._bookedAt = new WeakMap(); // timetable entry -> the moment it is booked to cross (_scheduleTimeToDate)
     this.state = 'OPEN';
     this.lastStateChange = new Date();
 
@@ -1182,9 +1184,16 @@ class CrossingState {
       }
     }
 
+    // LOOK-AHEAD (look-ahead.js; null: the whole day, as ever): a train booked further ahead than the page's rows need is left
+    // out, unless something seen today may be about it. A later pass that needs it takes it in.
+    const ahead = this.ahead, runOf = e => (e.uid ? `${e.uid}|${e.serviceDate || ''}` : null);
+    const made = ahead && crossedAt.size ? new Set([...crossedAt.keys()].map(runOf)) : null;
+    if (ahead) ahead.pass();
     for (const t of this.scheduleTrains) {
       const estTime = this._scheduleTimeToDate(t.estimatedCrossingMins, t);
       if (!estTime) continue;
+      if (ahead && estTime.getTime() > ahead.to && !this.tdSeenToday.has(t.headcode) && !this.liveTrains.has(t.headcode)
+        && !(this.bf && (this.bf.entry(t, now) || this.bf.inView(t.headcode))) && !(made && made.has(runOf(t))) && ahead.beyond(t, estTime.getTime())) continue;
       // BERTH-FIRST (3): a timetable entry the berths show approaching (or just crossed).
       const bfx = this.bf ? this.bf.entry(t, now) : null;
 
@@ -1421,7 +1430,13 @@ class CrossingState {
   // off the forecast and its berths can no longer link it (Yapton 18 Nov 00:12, 2S97: timed only from BH72,
   // the barrier down 82 s with the page clear). An entry without a date keeps the original behaviour.
   _scheduleTimeToDate(mins, entry) {
-    return londonMinsToDate(mins, entry && entry.serviceDate);
+    if (!entry || !entry.serviceDate) return londonMinsToDate(mins, null);
+    // An entry's own date and minutes always give the same moment, and every pass asks it of the whole timetable.
+    const had = this._bookedAt.get(entry);
+    if (had && had.mins === mins && had.day === entry.serviceDate) return had.ms === null ? null : new Date(had.ms);
+    const at = londonMinsToDate(mins, entry.serviceDate);
+    this._bookedAt.set(entry, { mins, day: entry.serviceDate, ms: at ? at.getTime() : null });
+    return at;
   }
 
   // Nominal "entered TD area LA → crossing" transit for a direction, in ms.
@@ -3087,8 +3102,11 @@ class CrossingState {
   // Recompute everything
   _recompute() {
     const now = new Date();
-    const merged = this._mergeTrains(now);
-    this.closurePeriods = this._computeClosures(merged, now);
+    if (this.ahead) this.ahead.begin(now.getTime());
+    do {
+      const merged = this._mergeTrains(now);
+      this.closurePeriods = this._computeClosures(merged, now);
+    } while (this.ahead && !this.ahead.enough(now.getTime()));
     // The instant the closures were worked out: a time that moves on with the clock (a minimum, a held bound) is
     // "now + X" as of this moment (push.js compares those by X).
     this.computedAt = now.getTime();

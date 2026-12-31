@@ -289,8 +289,30 @@ function report({ id, days, arms, down, up, pg, fw, groups, reference, gates }) 
   return L.join('\n') + '\n';
 }
 
+// The trains cancelled before they were due here and not reinstated, from the replays' records (replay-day.js `cancelled`).
+const LISTED_SECS = 5;   // the page may take a moment to lose it
+function cancelledTrains(arm, days) {
+  const without = [], trains = [];
+  for (const d of days) {
+    const f = dayFile(arm.dir, d); if (!fs.existsSync(f)) continue;
+    const c = readJ(f).cancelled;
+    if (!c || c.days < 3 || !c.messages) { without.push(d); continue; }
+    for (const t of c.trains) if (!t.reinstated && t.cancelled < (t.crossed || t.booked)) trains.push({ day: d, ...t });
+  }
+  const at = ms => new Date(ms).toISOString().slice(11, 16), name = t => `${t.day} ${t.headcode} due ${at(t.booked)}`;
+  return { without, trains, listed: trains.filter(t => t.listedSecs > LISTED_SECS).map(t => `${name(t)}, ${t.listedSecs} s`), ran: trains.filter(t => t.crossed).map(name) };
+}
+
+// Trains standing still on their way in, over the days: replay-day.js's `standing`, added up; the days without it.
+function standingTrains(arm, days) {
+  const sum = {}, without = [];
+  for (const d of days) { const f = dayFile(arm.dir, d), x = fs.existsSync(f) ? readJ(f).standing : null; if (!x) { without.push(d); continue; } for (const [k, v] of Object.entries(x)) sum[k] = (sum[k] || 0) + v; }
+  return { ...sum, without };
+}
+const DELAYED_MIN_SECS = 300, DELAYED_RIGHT = 80;   // at least 5 min of "Delayed" to judge; the live crossings, 18-30 Dec 2026: 92% (Portslade), 100%, 100%
+
 // The launch checks the replay decides (crossing-launch ship gates), one arm against the reference crossing's launch figures.
-function launchChecks({ arm, down, up, pg, fw, reference }) {
+function launchChecks({ arm, days, down, up, pg, fw, reference }) {
   const G = [], p = pg[arm.name].per;
   // (A closure listed before the previous one ends is the server's list order, which the page handles since 7dd96cb:
   // shown in section 5, not a bar.)
@@ -298,6 +320,19 @@ function launchChecks({ arm, down, up, pg, fw, reference }) {
     result: `missed ${p.missed.toFixed(2)}/day, page != server ${p.mismatch.toFixed(2)} s/day`, verdict: p.missed === 0 && p.mismatch === 0 ? 'PASS' : 'FAIL' });
   G.push({ name: '8. Every closure caught (timetabled or not)', bar: '0 closures never shown DOWN', result: `${pg[arm.name].missedEps.length}`, verdict: pg[arm.name].missedEps.length ? 'FAIL' : 'PASS' });
   G.push({ name: '7. False warnings measured and shown', bar: 'counted, shown in section 2', result: `${fw[arm.name].soonTrains} trains, ${fw[arm.name].soonSecs} s`, verdict: 'PASS' });
+  // Trains cancelled on the day (live-crossings ticket 16): off the page once cancelled, unless the berths have them. That one
+  // that ran all the same was still caught is checks 5 and 8, over every train that crossed.
+  if (days) {
+    const c = cancelledTrains(arm, days), n = c.trains.length;
+    G.push({ name: '14. Cancelled trains off the page', bar: 'every day replayed with its cancellations; none listed once cancelled',
+      result: c.without.length ? `no cancellations in the logs for ${c.without.join(', ')}` : `${n} cancelled before due, ${c.listed.length} still listed${c.listed.length ? ` (${c.listed.join('; ')})` : ''}, ${c.ran.length} ran all the same${c.ran.length ? ` (${c.ran.join('; ')})` : ''}`,
+      verdict: c.without.length || c.listed.length ? 'FAIL' : 'PASS' });
+    // Trains the signalling has standing still (live-crossings ticket 20): never "Not yet seen", and "Delayed" only when they are.
+    const s = standingTrains(arm, days), share = s.delayedScored ? 100 * s.delayedRight / s.delayedScored : null, few = !(s.delayedScored >= DELAYED_MIN_SECS), m = x => (x / 60).toFixed(1);
+    G.push({ name: '15. Trains standing still', bar: `none reads "Not yet seen"; "Delayed" right ${DELAYED_RIGHT}% of the time or more`,
+      result: s.without.length ? `not recorded for ${s.without.join(', ')} (replayed by an older replay-day.js)` : `"Not yet seen" ${s.notSeen} s; "Delayed" ${m(s.delayed)} min${share === null ? '' : `, the barrier 1 min or more late for ${pct(share)} of it`}${few ? ' (too little to judge)' : ''}; kept their time ${m(s.kept)} min${s.keptScored ? `, within 2 min for ${pct(100 * s.keptRight / s.keptScored)}` : ''}`,
+      verdict: s.without.length || s.notSeen ? 'FAIL' : !few && share < DELAYED_RIGHT ? 'STOP: bring it to Rich' : 'PASS' });
+  }
   if (reference) {
     const floor = down.floorPts;
     const cmp = (lab, mine, ref) => { const worse = mine.map((v, i) => v - ref[i] > floor); return { name: lab, bar: `no worse than ${reference.crossing} at launch by more than 1 closure a day (${floor.toFixed(2)} points)`,
@@ -316,7 +351,7 @@ function score(o) {
   const pg = Object.fromEntries(arms.map(a => [a.name, page(a, o.days)]));
   const fw = Object.fromEntries(arms.map(a => [a.name, falseWarnings(a, o.days, { logs: o.logs, routes: o.routes, area: o.def.td.area })]));
   const groups = o.D ? Object.fromEntries(arms.map(a => [a.name, groupCheck(a, o.days, { def: o.def, routes: o.routes, D: o.D, CX: o.CX })])) : null;
-  const gates = o.vs ? null : launchChecks({ arm: arms[0], down, up, pg, fw, reference: o.reference });
+  const gates = o.vs ? null : launchChecks({ arm: arms[0], days: o.days, down, up, pg, fw, reference: o.reference });
   return { arms, down, up, pg, fw, groups, gates, text: report({ id: o.id, days: o.days, arms, down, up, pg, fw, groups, reference: o.reference, gates }) };
 }
 
@@ -336,4 +371,4 @@ if (require.main === module) {
   if (res.gates && res.gates.some(g => g.verdict !== 'PASS')) process.exitCode = 1;
 }
 
-module.exports = { score, barrierDown, barrierUp, page, falseWarnings, groupCheck, launchChecks };
+module.exports = { score, barrierDown, barrierUp, page, falseWarnings, groupCheck, launchChecks, cancelledTrains };

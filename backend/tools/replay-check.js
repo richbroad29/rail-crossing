@@ -120,6 +120,9 @@ async function main() {
       execFileSync(process.execPath, [path.join(__dirname, 'replay', 'darwin-cut.js'), path.join(opt.logs, 'darwin'), from, to, darwin, ...defs], { stdio: 'inherit' }); }
     if (!require('zlib').gunzipSync(fs.readFileSync(darwin)).length) { darwin = null; log('NOTE: no Darwin messages on these days: board steps unused, forecast trains from the timetable only'); }
   } else if (hasBoards) log('NOTE: no darwin/ in the logs: board steps unused, forecast trains from the timetable only');
+  // The trains cancelled on the day: a replay of D reads D-2 to D. Launch check 14 can't pass a day replayed without them.
+  const noCx = days.filter(d => [-2, -1, 0].some(k => !['.gz', ''].some(z => fs.existsSync(path.join(opt.logs, 'cancellations', `cancellations-${dayShift(d, k)}.jsonl${z}`)))));
+  if (noCx.length) log(`NOTE: no cancellations/ in the logs for ${noCx.join(' ')} (each needs its day and the two before): launch check 14 will FAIL. Make them from the server's TRUST log with tools/replay/cancellations-cut.js`);
   if (!opt.hist) log('NOTE: no --hist: trains with no timetable entry are timed without their own past runs (seed them with tools/seed-runs.js)');
 
   // 3. replays

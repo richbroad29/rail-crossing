@@ -5,6 +5,7 @@ const { DarwinBoard } = require('./darwin-board');
 const { loadConfig: loadDarwinConfig, socketPathOf: darwinSocketOf } = require('./darwin-logger');
 const { parseScheduleFile, applyUpdateExtract } = require('./schedule-parser');
 const { VstpStore, readVstpLogs } = require('./vstp');
+const cancelled = require('./cancellations');
 const { berthFirstTimetables } = require('./timetable-publish');
 const runLog = require('./run-log');
 const { CrossingEngines } = require('./engines');
@@ -81,12 +82,30 @@ function publishSchedules(cif) {
     console.log(`VSTP: ${vstp.size} schedule(s) in force, ${bf.vstpEntries} crossing entr${bf.vstpEntries === 1 ? 'y' : 'ies'} from them` +
       (bf.withdrawn ? `; withdrew ${bf.withdrawn}` : ''));
   }
+  if (READS_VSTP) {
+    try {
+      const n = cancelled.follow(cancellations, bf.byCrossing, feedLogger.logDir('cancellations')), c = cancellations.counts;
+      if (n != null) console.log(`Cancellations: ${c.cancelled} in force, ${c.named} trains named, of ${cancellations.booked.size} booked; from ${n} kept message(s)`);
+    } catch (e) { console.error(`Cancellations: reading the kept messages failed (${e.message}) — from the feed only`); }
+  }
   for (const id of Object.keys(cif)) engines.schedule(id, cif[id], bf.byCrossing[id]);
 }
 
 function onVstp(msg) {
   if (!vstp.add(msg) || !cifByCrossing || vstpTimer) return;
   vstpTimer = setTimeout(() => { vstpTimer = null; if (cifByCrossing) publishSchedules(cifByCrossing); }, VSTP_SETTLE_MS);
+}
+
+// Trains cancelled on the day (src/cancellations.js), from the movement feed: every crossing's berth-first engine reads the
+// one store, and those the train is booked over work their list out again at once. It remembers the trains booked at our
+// crossings (publishSchedules); every message is kept in the day's file, for a train a later timetable brings in.
+const cancellations = new cancelled.Cancellations(new Set());
+function onTrust(msg, rxMs) {
+  const rec = cancelled.trustRecord(msg);
+  if (!rec) return;
+  const change = cancellations.apply(rec, rxMs);
+  if (change && change.uid) engines.cancellationChanged(change);
+  cancelled.keep(feedLogger.logDir('cancellations'), rec, rxMs);
 }
 
 // Build auth config — RDM takes priority
@@ -375,6 +394,9 @@ async function main() {
     } catch (e) { console.error(`VSTP: restart read failed (${e.message}) — from the feed only`); }
   }
 
+  // The trains cancelled on the day. Those already said when the app last stopped are read back with the timetable, below.
+  if (READS_VSTP) engines.useCancellations(cancellations);
+
   // Load CORPUS before schedule so CIF parsing can resolve TIPLOC names.
   // Awaiting keeps the order correct; ~770KB gzipped → typically sub-second.
   await loadCorpus();
@@ -419,13 +441,14 @@ async function main() {
   // A shadow too (a berth-first engine seeds its copied timing the same way), with a shadow's fault guard.
   engines.forShadows('sighting seed', sh => seedSightingsFromLog([sh]));
   // Unlinked trains' past runs (ticket 26 part 4): each berth-first engine reads its crossing's run records of the last
-  // 120 days, and writes each run it ends to the day's run log (src/run-log.js).
+  // KEEP_DAYS (retention.js), and writes each run it ends to the day's run log (src/run-log.js).
   if (Object.values(crossingsConfig).some(usesBerthFirst)) {
     try {
-      const byCrossing = runLog.readRecent(feedLogger.logDir('runs'));
-      for (const [id, role, eng] of engines.all()) {
-        if (typeof eng.loadRunHistory !== 'function') continue;
-        const n = eng.loadRunHistory(byCrossing.get(id) || []);
+      const reads = engines.all().filter(([, , eng]) => typeof eng.loadRunHistory === 'function'), of = new Map();
+      for (const [id, , eng] of reads) of.set(id, [...(of.get(id) || []), eng.startRunHistory()]);
+      runLog.eachRecent(feedLogger.logDir('runs'), r => { for (const add of of.get(r.crossing) || []) add(r); });
+      for (const [id, role, eng] of reads) {
+        const n = eng.endRunHistory();
         eng.runLog = rec => runLog.append(feedLogger.logDir('runs'), rec);
         console.log(`[${id}] ${role} berth-first: ${n} run record(s) of the last ${runLog.KEEP_DAYS} days read for unlinked trains`);
       }
@@ -460,9 +483,9 @@ async function main() {
   }
   tdRotation.start();
   sclassRotation.start(); // bound + rotate the new S-Class logs alongside the TD logs
-  // VSTP + TRUST, logged for berth-first replay (docs/berth-first-design.md §7). VSTP is also read by berth-first
-  // engines (ticket 26 part 2); TRUST is log only.
-  feedLogger.start({ on: READS_VSTP ? { vstp: onVstp } : {} });
+  // VSTP + TRUST, logged for berth-first replay (docs/berth-first-design.md §7), and read by berth-first engines: VSTP for
+  // short-notice timetables (ticket 26 part 2), TRUST for trains cancelled on the day (src/cancellations.js).
+  feedLogger.start({ on: READS_VSTP ? { vstp: onVstp, trust: onTrust } : {} });
 
   // Initial LDB poll
   await pollAll();

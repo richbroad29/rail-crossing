@@ -13,6 +13,7 @@ const { berthFirstTimetables } = require('../src/timetable-publish');
 const { VstpStore } = require('../src/vstp');
 const { parseLondonWallClock, shiftDateStamp } = require('../src/time-utils');
 const td = require('../src/td-listener');
+const { Cancellations } = require('../src/cancellations');
 const { BerthFirstEngine } = require('../src/berth-first/engine');
 const { framesFromLines } = require('../tools/lib/replay-feed');
 const FIX = path.join(__dirname, 'fixtures', 'berth-first'), has = f => fs.existsSync(path.join(FIX, f));
@@ -31,7 +32,8 @@ let current = null; td.on('berth', ev => { if (current) current.recordTdEvent(ev
 const hm = t => new RealDate(t).toISOString().slice(8, 16).replace('T', ' ');
 
 // { crossed: [[dir, 'DD HH:MM']], spells: [{ dir, from, to, timed ms until it crossed, came }], expected(dir, at) }
-async function run(hc, days, fixes) {
+// `each(engine, t)`: called at every look, before the list is worked out.
+async function run(hc, days, fixes, each = () => {}) {
   const un = mute();
   try {
     const T0 = d => parseLondonWallClock(`${d}T00:00:00`).getTime();
@@ -56,7 +58,7 @@ async function run(hc, days, fixes) {
       while (n < notices.length && notices[n].ms <= t) { if (vstp.add(notices[n++].msg)) publish(); }
       if (loads.length && loads[0].ms <= t) { const l = loads.shift(); base = parsed[l.d]; vstp.prune(l.d); publish(); }
       while (i < frames.length && frames[i].ms <= t) { NOW = frames[i].ms; td._processMessageForTest(frames[i++].body); }
-      NOW = t; e._recompute();
+      NOW = t; each(e, t); e._recompute();
       const page = e.getApiState(20), on = {};
       for (const c of page.upcomingClosures || []) for (const x of c.trains) if (x.headcode === hc) on[x.direction] = (on[x.direction] || 0) + 1;
       for (const d of ['up', 'down']) {
@@ -103,6 +105,21 @@ if (require.main === module) (async () => {
   // 1S70: a different train with the same number the next morning.
   [a, b] = await two('1S70', ['2026-11-21', '2026-11-22']);
   check("1S70: the next morning's train is another one, listed exactly as before", [b.crossed, JSON.stringify(a.spells) === JSON.stringify(b.spells)], [[['down', '21 22:59'], ['down', '22 08:17']], true]);
+  // The rest of a run cancelled on the day, and it runs all the same (src/cancellations.js; live-crossings ticket 16): its next
+  // crossing is still one it may make, so each countdown is there as if it had not been cancelled; only the rows for it go.
+  for (const [hc, day, n] of [['3S93', '2026-12-01', 1], ['2Q53', '2026-11-26', 2]]) {
+    const as = await run(hc, [day], ['inOrder']); let legs = null;
+    const c = await run(hc, [day], ['inOrder'], (e, t) => {
+      e.cancellations = e.cancellations || new Cancellations();
+      if (legs || t < ms(as.crossed[n - 1][1]) + 60e3) return;      // after its n-th crossing, from just past its n-th on the list
+      legs = e.scheduleTrains.filter(x => x.headcode === hc && x.serviceDate === day).sort((x, y) => x.estimatedCrossingMins - y.estimatedCrossingMins);
+      e.cancellations.apply({ t: 'named', id: 'X', uid: legs[0].uid, day, dep: 0 }, t);
+      e.cancellations.apply({ t: 'cancelled', id: 'X', at: legs[n - 1].estimatedCrossingMins - legs[n - 1].originMins + 1 }, t);
+      legs = legs.map(x => e.cancellations.covers(x));
+    });
+    check(`${hc}, the rest of its journey cancelled after crossing ${n}: only what comes after is`, legs, legs.map((x, i) => i >= n));
+    check('...every countdown as if it had not been, and fewer rows expected', [JSON.stringify(c.spells) === JSON.stringify(as.spells), c.rows.length < as.rows.length], [true, true]);
+  }
   // What each run says about OTHER trains (unlinked.js, type share) is the same with the fix as without: 2Y43, 28 Nov.
   for (const [hc, [x, y]] of Object.entries(evidence)) check(`${hc}: its runs are the same evidence for other trains, with the fix or without (${x.length})`, y, x);
   console.log(`\n${pass} passed, ${fail} failed`);

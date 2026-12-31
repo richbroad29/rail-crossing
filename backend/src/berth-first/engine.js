@@ -34,7 +34,7 @@
 
 const { BerthTracker, isHeadcode } = require('./tracker');
 const { compileRoutes } = require('./routes');
-const { linkEntries, entryKey } = require('./link');
+const { linkEntries, entryKey, LATE_MS, EARLY_MS } = require('./link');
 const ClosureTiming = require('./timing');
 const { trainTypeOf } = require('../train-type');
 const { parseLondonWallClock, londonDateStamp } = require('../time-utils');
@@ -47,6 +47,7 @@ const { TrainGroups, project, minsToMs } = require('./groups');
 const { goesElsewhere, RunHistory } = require('./unlinked');
 const { forecastTimes } = require('./forecast');
 const { OwnOrder } = require('./own-order');
+const { LookAhead } = require('./look-ahead');
 
 const CROSSED_KEEP_MS = 10 * 60e3;     // a train is kept this long after its clear step (barrier-up lags are < 1 min)
 const STALL_DEFAULT_SECS = 300;        // a berth with too few trains for a measured stall threshold
@@ -59,6 +60,7 @@ const sameTrain = (a, b) => {
   return Number.isFinite(booked) ? booked <= SAME_BOOKED_MS : Math.abs(ms(a.bestTime) - ms(b.bestTime)) < SAME_TRAIN_MS;
 };
 const DEADLINE_BUFFER_MS = 2 * 60e3;   // allowance past the latest a forecast train should have appeared
+const PLACED_MS = 3 * 60e3;            // a forecast row this near its barrier-down time says where its train is (_markStanding); the page needs it from 90 s
 const BEST_TIME_FLOOR_MS = 30e3;       // as the classic timing: never a crossing time in the past
 const RUN_IDLE_MS = 30 * 60e3;         // a train out of view this long (or gone from the tracker) has ended its run (run records)
 const RUN_STATES = new Set(['approaching', 'possible', 'stalled', 'off', 'crossed']);
@@ -154,6 +156,8 @@ class BerthFirstEngine {
     this.runs = new Map();            // `${id}|${dir}` -> the run record being built
     this.runLog = null;
     this.decided = new Map();         // `${id}|${dir}|${berth}|${label}` -> steps 2-3 decision
+    // The trains Network Rail has cancelled today (src/cancellations.js), given to every engine by engines.js; null: none known.
+    this.cancellations = null;
     this.links = new Map();           // entry record → { id, expectedMs }
     this.linkedKeys = new Map();      // tracked train id → Set of the entries (link.js entryKey) it has been linked to
     this.forecast = [];               // the timing's trains the berths have not seen, as last selected
@@ -168,6 +172,7 @@ class BerthFirstEngine {
     const engine = this;
     this.timing.bf = {
       entry: rec => engine.links.get(rec) || null,
+      inView: headcode => !!headcode && engine.view.some(v => v.headcode === headcode || (v.headcodes && v.headcodes.includes(headcode))),
       select: (merged, now) => engine._select(merged, now),
       lost: id => !engine.tracker.has(id),
       group: id => engine.groupOfId.get(id) || null,
@@ -184,6 +189,7 @@ class BerthFirstEngine {
       // elsewhere (the timing's own rules, unchanged).
       forecastCross: (entry, nowMs) => { const f = engine._forecastTimes(entry, entry && entry.direction, nowMs); return f ? f.rawCrossMs : null; }
     };
+    if (this.fixes.has('lookAhead')) this.timing.ahead = new LookAhead(this);
     // Every recompute of the timing, however it was triggered (a poll, its own TD events, the hold tick),
     // first brings the links up to date with the tracker.
     const recompute = this.timing._recompute.bind(this.timing);
@@ -841,7 +847,10 @@ class BerthFirstEngine {
   }
 
   // The run records of earlier days (index.js: the run log's last KEEP_DAYS, at startup).
-  loadRunHistory(records) { this.history = new RunHistory().addAll(records); this.decided.clear(); return this.history.records; }
+  loadRunHistory(records) { const add = this.startRunHistory(); for (const r of records || []) add(r); return this.endRunHistory(); }
+  // The same a record at a time: what to hand each to, then what to call at the end (how many were read).
+  startRunHistory() { const h = this.history = new RunHistory(); return r => h.add(r); }
+  endRunHistory() { this.history.pack(); this.decided.clear(); return this.history.records; }
 
   // A tracker merge: the dropped train's open runs are the kept one's.
   _mergeRuns(keepId, dropId) {
@@ -937,9 +946,9 @@ class BerthFirstEngine {
       }
     }
     // The trains the berths don't have under way: forecast rows, or listed with a countdown of their own (_countsDown).
-    const due = [];
+    const due = [], rows = [];
     this.forecast = [];
-    const waiting = merged.filter(m => m.bfId == null), board = waiting.filter(m => m.source === 'ldbsv');
+    const waiting = merged.filter(m => m.bfId == null && !this._cancelledToday(m)), board = waiting.filter(m => m.source === 'ldbsv');
     const made = this.fixes.has('oneListing') ? this.timing._crossedAtByEntry(now) : null;
     for (const m of waiting) {
       if (this.order && m.entry && this.order.rule(m.entry, m.direction, now) === null) continue;   // a crossing its run has made or gone past
@@ -947,8 +956,9 @@ class BerthFirstEngine {
       // the timetable's copy of a train the board has, or the board's copy of one under way (as above, not linked)
       if ((m.source === 'ldbsv' ? kept : kept.concat(board)).some(o => (o.source === 'ldbsv') !== (m.source === 'ldbsv') && sameTrain(o, m))) continue;
       const f = this._forecastRow(m, now);
-      if (f && this._countsDown(m, f, kept, now)) due.push(m); else if (f) this.forecast.push(f);
+      if (f && this._countsDown(m, f, kept, now)) due.push(m); else if (f) { this.forecast.push(f); rows.push([m, f]); }
     }
+    this._markStanding(rows, kept, due, now.getTime());
     return due.length ? kept.concat(due) : kept;
   }
 
@@ -969,6 +979,23 @@ class BerthFirstEngine {
       const its = rank(o), i = its.findIndex((v, k) => v !== mine[k]);
       return i >= 0 && its[i] < mine[i];
     });
+  }
+
+  // Has Network Rail cancelled this train, on the part of its journey that includes the crossing (src/cancellations.js)?
+  // Asked only of a train the berths don't have (above): one they have is running, and is shown whatever this would say.
+  // It is left out of the list and nothing else: its timetable entry stays, so that it is linked and timed as ever if the
+  // berths do see it. A board row carries no timetable date, so it is asked through its own timetable entry.
+  _cancelledToday(m) {
+    if (!this.cancellations || !m.uid) return false;
+    return this.cancellations.covers(m.entry || this.timing._boardTwin(m, m.direction));
+  }
+
+  // A run of train `uid` was cancelled or reinstated: if it is booked here, the list is worked out again now (a crossing where
+  // nothing is moving is otherwise left until something does: timing.js _scheduleHoldTick). Returns its timetable entries.
+  cancellationChanged(uid) {
+    const booked = this.scheduleTrains.filter(t => t.uid === uid);
+    if (booked.length) this.timing._markDirty();
+    return booked;
   }
 
   // The stations the timing's class rule reads (below) that this path shows the train running through.
@@ -1065,6 +1092,73 @@ class BerthFirstEngine {
     };
   }
 
+  // Where the forecast rows' trains are (live-crossings ticket 20, Rich agreed 30 Dec 2026). Within 90 s of its time, or past it, the
+  // page calls such a row "Not yet seen"; but a train STANDING on its way in (stalled, so not timed) is one of these rows too, and
+  // the berths have seen it: 1S27, 2E61 and 1N55 at Portslade, 30 Dec 20:08-20:32, on the berths since 19:39, 19:42 and 19:55.
+  //   standing  the berths have this train, standing still
+  // and on a row whose time is near or past:
+  //   runSecs   the soonest the barrier could come down for it, in seconds from now: standing, if it set off now (the typical
+  //             rest of its way from its berth); not seen, if it appeared now (_appearLeadMs)
+  //   ahead, behind   a standing train's: the listed trains in front of it and behind it on its own line, by number
+  // The page (shared/predict.js) says "Delayed" when a standing train can't make the time shown, and puts a row with no time where
+  // its train can come. None of these moves with the clock, so they are sent only when something changes (push.js).
+  _markStanding(rows, kept, due, nowMs) {
+    const still = this._stillByNumber(), stood = rows.map(([m, f]) => this._standingTrain(m, Date.parse(f.expectedCrossing), still));
+    const listed = new Map(kept.filter(k => k.bfId != null).map(k => [k.bfId, k.headcode]));   // tracked train id -> its number on the page
+    rows.forEach(([m], i) => { if (stood[i]) listed.set(stood[i].id, m.headcode); });
+    for (const m of due) { const v = this._standingTrain(m, +new Date(m.bestTime), still); if (v) listed.set(v.id, m.headcode); }   // counted down where it stands (_countsDown)
+    rows.forEach(([m, f], i) => {
+      const v = stood[i], close = Date.parse(f.expectedClose);
+      if (v) f.standing = true;
+      if (!(close - nowMs <= PLACED_MS) && !(f.state === 'notYetSeen' && Number.isFinite(close))) return;
+      const rest = v ? this.routes.secsToClear(v.dir, v.berth, Infinity) : null, lead = this._leadMs(m, f, nowMs);
+      f.runSecs = Math.max(0, Math.round(((rest === null ? this._appearLeadMs(m.direction) : rest * 1000) - lead) / 1000));
+      if (!v) return;
+      const ahead = [], behind = [];
+      for (const w of this.view) {
+        if (w.dir !== v.dir || w.berth === v.berth || !listed.has(w.id)) continue;
+        if (this.routes.passes(v.dir, v.berth, w.berth)) ahead.push(listed.get(w.id));
+        else if (this.routes.passes(v.dir, w.berth, v.berth)) behind.push(listed.get(w.id));
+      }
+      if (ahead.length) f.ahead = ahead.sort();
+      if (behind.length) f.behind = behind.sort();
+    });
+  }
+
+  // How long before its crossing the barrier comes down for a forecast row's train: its group's lead (a board row's group is its
+  // timetable entry's), else the row's own two times. Not those first: past its time a board row's barrier-down time moves on
+  // with the clock and its crossing does not (2E61, 30 Dec 20:30: 3 min "before" it).
+  _leadMs(m, f, nowMs) {
+    const entry = m.entry || (m.source === 'ldbsv' ? this.timing._boardTwin(m, m.direction) : null);
+    const g = entry && this._forecastTimes(entry, m.direction, nowMs), lead = g && g.group.close.leadSecs;
+    return Number.isFinite(lead) ? lead * 1000 : Math.max(0, Date.parse(f.expectedCrossing) - Date.parse(f.expectedClose));
+  }
+
+  // The trains standing on the berths, by each number they have carried and their way.
+  _stillByNumber() {
+    const out = new Map();
+    for (const v of this.view) if (v.state === 'stalled') for (const h of v.headcodes || [v.headcode]) { const k = `${h}|${v.dir}`; if (h) out.set(k, [...(out.get(k) || []), v]); }
+    return out;
+  }
+
+  // The train standing on the berths that row `m` is, or null: the same way, by its number, and either the entry it was linked to
+  // while it moved, or, never linked (it has stood since it appeared), one whose time fits as a moving train's would (link.js).
+  _standingTrain(m, crossMs, still = this._stillByNumber()) {
+    let best = null, off = Infinity;
+    for (const v of still.get(`${m.headcode}|${m.direction}`) || []) {
+      const had = this.linkedKeys.get(v.id);
+      if (had && had.size) {
+        const cif = m.entry || (m.source === 'ldbsv' ? this.timing._boardTwin(m, m.direction) : null);
+        if (had.has(entryKey(m, 'ldb')) || (cif && had.has(entryKey(cif, 'cif')))) return v;
+        continue;
+      }
+      const late = v.expectedMs - crossMs;
+      if (v.expectedMs === null || late > LATE_MS || late < -EARLY_MS || Math.abs(late) >= off) continue;
+      best = v; off = Math.abs(late);
+    }
+    return best;
+  }
+
   // A forecast train's group and times (ticket 25, parts 3-4), on a crossing with groups; null elsewhere, or where its
   // groups don't cover it. Its group's clock facts are read for its booked crossing, then once more for its board time
   // if that falls in another hour. Worked out once per entry, moment and board (the timing asks too, to keep it listed).
@@ -1112,6 +1206,7 @@ class BerthFirstEngine {
   }
 
   getApiState(limit) {
+    if (this.timing.ahead) this.timing.ahead.asked(limit, Date.now());
     const api = this.timing.getApiState(limit);
     api.engine = 'berth-first';
     if (this.timing.computedAt != null) api.computedAt = this.timing.computedAt;

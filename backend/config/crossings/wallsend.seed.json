@@ -11,7 +11,8 @@
   "engineFixes": [
     "aheadGone",
     "bookedMade",
-    "earlyReturn"
+    "earlyReturn",
+    "lookAhead"
   ],
   "_comment_directions": "down = eastbound, leaves Pevensey & Westham about 1.3 km before the crossing. up = westbound, crosses, then calls at Pevensey & Westham.",
   "directions": {

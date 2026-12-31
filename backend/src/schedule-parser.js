@@ -585,6 +585,8 @@ function buildLegEntry(fields, locations, schedCfg, leg) {
     nonRail: !!fields.nonRail,
     estimatedCrossingTime: minsToTimeStr(estMins),
     estimatedCrossingMins: estMins,
+    // Its booked start, on the same clock: how far into its journey the crossing is (src/cancellations.js).
+    originMins: cifTimeToMins(locations[0].departure || locations[0].pass || locations[0].arrival),
     nearFromTiploc: leg.from.tiploc,
     nearFromTime: minsToTimeStr(leg.from.time),
     nearToTiploc: leg.to.tiploc,

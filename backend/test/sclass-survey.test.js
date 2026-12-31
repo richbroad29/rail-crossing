@@ -28,6 +28,9 @@ const body = (...w) => JSON.stringify(w);
   const survey = path.join(tmp, 'survey.jsonl');
   td._setLogFilesForTest({ survey: () => survey, td: a => path.join(tmp, 'td', a + '.jsonl'), cclass: a => path.join(tmp, 'cc', a + '.jsonl'), tdAll: () => path.join(tmp, 'td-all.jsonl') });
 
+  // Both national logs are gathered and written once a second (src/log-gather.js): written out here, not waited for.
+  const written = async () => { require('../src/log-gather').flushNow(); await wait(50); };
+
   // ---- the window ------------------------------------------------------------------------
   const now = Date.parse('2026-11-12T12:00:00Z');
   const { SURVEY_MAX_DAYS } = td._constantsForSurveyTest;
@@ -49,7 +52,7 @@ const body = (...w) => JSON.stringify(w);
   // Off: an unconfigured area writes nothing.
   td._setSurveyUntilForTest(null);
   td._processMessageForTest(body(sf('ZZ', '10', '40')));
-  await wait(50);
+  await written();
   check('survey off: unconfigured area writes nothing', readLines(survey).length, 0);
 
   // On: unconfigured areas are banked, the configured area (BM) is not duplicated into it.
@@ -61,10 +64,10 @@ const body = (...w) => JSON.stringify(w);
     sf('../x', '01', '01'),
     { SF_MSG: { area_id: 'ZZ', msg_type: 'SF', address: '11' } }
   ));
-  await wait(50);
+  await written();
   const got = readLines(survey);
   check('survey on: two unconfigured messages banked', got.length, 2);
-  // Writes are async appends, so compare as a set, not by position.
+  // Compared as a set, not by position.
   const lines = got.map(e => `${e.area} ${e.msgType} ${e.address}=${e.data}`).sort();
   check('  ZZ SF 10=40 banked', lines.includes('ZZ SF 10=40'), true);
   check('  SG refresh kept whole', lines.includes('Q9 SG 00=0A0B0C0D'), true);
@@ -75,13 +78,13 @@ const body = (...w) => JSON.stringify(w);
   // Expired: nothing more is written, with no restart.
   td._setSurveyUntilForTest(Date.now() - 1);
   td._processMessageForTest(body(sf('ZZ', '12', '80')));
-  await wait(50);
+  await written();
   check('after the window closes, nothing more is written', readLines(survey).length, 2);
 
   // C-Class for an unconfigured area is still ignored, survey or not.
   td._setSurveyUntilForTest(Date.now() + 60000);
   td._processMessageForTest(body({ CA_MSG: { area_id: 'ZZ', msg_type: 'CA', from: '0001', to: '0002', descr: '1A01', time: String(Date.now()) } }));
-  await wait(50);
+  await written();
   check('C-Class of an unconfigured area is in no crossing or collection log', fs.existsSync(path.join(tmp, 'td', 'ZZ.jsonl')) || fs.existsSync(path.join(tmp, 'cc', 'ZZ.jsonl')), false);
   check('  ...only in the national log (berth-first Phase 0)', readLines(path.join(tmp, 'td-all.jsonl')).map(e => e.area_id + ':' + e.descr).join(','), 'ZZ:1A01');
   td._setSurveyUntilForTest(null);
@@ -89,7 +92,7 @@ const body = (...w) => JSON.stringify(w);
   // ---- rotation --------------------------------------------------------------------------
   check('rotation recognises survey files', rotation._parseDateFromName('survey-2026-11-12.jsonl.gz') instanceof Date, true);
   const { KEEP_DAYS } = require('../src/retention');
-  check('one retention policy: 120 days', KEEP_DAYS, 120);
+  check('one retention policy: 45 days', KEEP_DAYS, 45);
   check('survey files pruned after KEEP_DAYS', rotation._pruneAfterDays('survey-2026-11-12.jsonl'), KEEP_DAYS);
   check('other S-Class files pruned after KEEP_DAYS too', rotation._pruneAfterDays('sclass-2026-11-12.jsonl'), KEEP_DAYS);
   check('S-Class files gzipped from the day after (age > 0)', rotation._gzipAfterDays, 0);

@@ -8,14 +8,15 @@
  * given; the national berth log (td-all) for the crossing's routes' areas, each message at its receive time, through the
  * listener; the real barrier's events from the decoded barrier log at their receive time (definition liveBarrier); the
  * day timetables as the server loads them (the previous day's until the 04:00 London refresh + 2 min, then the day's),
- * with the short-notice timetables (VSTP) laid over them and re-published 15 s after each burst; the engine's run history
+ * with the short-notice timetables (VSTP) laid over them and re-published 15 s after each burst; the trains cancelled on
+ * the day, each message at its receive time (src/cancellations.js; optional input); the engine's run history
  * up to the warm-up; Darwin's board as the logger and the app's client give it (optional input); the server's push
  * stream (src/push.js) writing to one page whose side is the frontend's stream.js, and the page's predict.js deriving
  * what it shows every second. Warm-up from 21:00 London the evening before; scored from London midnight.
  *
  * Scored, every second, against the real barrier (down = the "up" bit going off, up = the barrier starting to rise):
  * the next close the page shows (incl. forecast trains) and the barrier-up time, by how far ahead (bands); the page
- * DOWN / not DOWN against the barrier; trains missed; the Closing soon lead; page = server every second (ship.mismatch).
+ * DOWN / not DOWN against the barrier; trains missed; how trains standing still are shown (check 15); the Closing soon lead; page = server every second (ship.mismatch).
  * Writes <out>.json (the day's record), <out>.d3.json (every scored second of the barrier-down measure),
  * <out>.glast.json (each tracked train's latest barrier-down group), <out>.gclear.json (each crossing train's groups
  * when it crossed: [headcode, dir, sec, type, barrier-down group, barrier-up group]) and <out>.gdown.json (at each real
@@ -23,13 +24,15 @@
  * tools/replay/score.js.
  *
  * usage: node tools/replay/replay-day.js <crossing> <YYYY-MM-DD> <out.json>
- *          --logs DIR    the logs (the server's data/logs layout, or the Mac's copy ~/rc-data/pack): td-all/, sclass/, vstp/
+ *          --logs DIR    the logs (the server's data/logs layout, or the Mac's copy ~/rc-data/pack): td-all/, sclass/, vstp/,
+ *                        and cancellations/ (days before the server kept it: tools/replay/cancellations-cut.js)
  *          --tt DIR      day timetables cif-<day>.json.gz (tools/replay/day-timetables.js)
  *          --page DIR    the page's code: predict.js, closure-card.js, stream.js (a checkout of main's shared/)
  *          [--def FILE] [--routes FILE]   default config/crossings/<id>.json (else .draft.json) and <id>.routes.json
  *          [--hist DIR]  run records (tools/seed-runs.js output): the engine's history at the warm-up
  *          [--darwin FILE]  Darwin messages for the crossing's board stations (tools/replay/darwin-cut.js)
  *          [--stop HH:MM:SS]  end early (UTC, the replay day): a day whose logs stop short
+ *          [--no-cancellations]  without the trains cancelled on the day (what the page was before 28 Dec 2026)
  *          [--page-dump HH:MM:SS,...]  also write the page's data at those moments (<out>.page-HHMMSS.json)
  *          [--closures-dump FILE]  also write the page's closures at every change (page-dump.js; schedule-score.js reads it)
  * Run with ~1.5 GB free; at most 3 at once on an 8 GB Mac (tools/replay-check.js keeps to that).
@@ -161,14 +164,40 @@ for (const d of [dayShift(day, -3), dayShift(day, -2), prevDay, day]) {
 }
 vstpFeed.sort((a, b) => a.ms - b.ms);
 while (vi < vstpFeed.length && vstpFeed[vi].ms <= warm) vstpStore.add(vstpFeed[vi++].msg);
+// The trains cancelled on the day, as the server hears of them; the ones booked here are followed (cx.trains) for the
+// record's `cancelled`: how long each was still on the page once it was cancelled and the berths did not have it.
+const cx = { feed: [], i: 0, store: null, trains: new Map(), days: 0 };
+if (!opt['no-cancellations']) {
+  for (const d of [dayShift(day, -2), prevDay, day]) {
+    const f = path.join(opt.logs, 'cancellations', `cancellations-${d}.jsonl`), lines = gz(`${f}.gz`) || plain(f);
+    if (lines) { cx.days++; for (const l of lines) { try { cx.feed.push(JSON.parse(l)); } catch (e) { /* half line */ } } }
+  }
+  cx.feed.sort((a, b) => a.rx - b.rx);
+  const { Cancellations } = require(B('src/cancellations'));
+  cx.store = new Cancellations(new Set()); eng.cancellations = cx.store;
+}
+const hearCancellations = t => {
+  while (cx.i < cx.feed.length && cx.feed[cx.i].rx <= t) {
+    const { rx, ...rec } = cx.feed[cx.i++], ch = cx.store.apply(rec, rx);
+    if (ch && ch.uid) for (const e of silence(() => eng.cancellationChanged(ch.uid))) {
+      if (e.serviceDate !== ch.day) continue;
+      const k = `${ch.uid}|${ch.day}|${e.legIndex || 0}`, off = cx.store.covers(e);
+      if (off && !cx.trains.has(k)) cx.trains.set(k, { headcode: e.headcode, uid: ch.uid, direction: e.direction, booked: londonMidnightOf(ch.day) + e.estimatedCrossingMins * 60e3, cancelled: rx, reinstated: null, listedSecs: 0 });
+      else if (!off && cx.trains.has(k)) cx.trains.get(k).reinstated = rx;
+      else if (off) cx.trains.get(k).reinstated = null;
+    }
+  }
+};
 let base = schedPrev || sched;
 const publishTT = b => { if (b) base = b; const bf = silence(() => berthFirstTimetables(base, vstpStore.list(), { [id]: def })); const x = bf.byCrossing[id] || { trains: [], days: null };
+  if (cx.store) silence(() => require(B('src/cancellations')).follow(cx.store, { [id]: x }, path.join(opt.logs, 'cancellations'), NOW));
   silence(() => eng.updateScheduleTrains(x.trains, x.days)); tt.publishes++; tt.vstpEntries = bf.vstpEntries; if (bf.error) tt.error = bf.error; };
 NOW = warm; publishTT();
+hearCancellations(warm);
 let schedSwitched = !schedPrev;
 if (HIST_DIR) {
   const runLog = require(B('src/run-log'));
-  const recs = (runLog.readRecent(HIST_DIR, warm, 120).get(id) || []).filter(r => Math.max(0, r.crossedAt || 0, ...(r.berths || []).map(b => b[1])) + 30 * 60e3 < warm);
+  const recs = (runLog.readRecent(HIST_DIR, warm).get(id) || []).filter(r => Math.max(0, r.crossedAt || 0, ...(r.berths || []).map(b => b[1])) + 30 * 60e3 < warm);
   silence(() => eng.loadRunHistory(recs));
   tt.history = { records: recs.length, visits: eng.history.visits };
 }
@@ -196,7 +225,7 @@ L.on('heartbeat', hb => { emitted.heartbeat = (emitted.heartbeat || 0) + 1; if (
 
 const BANDS = [[-Infinity, 0, 'now'], [0, 60, '0-1m'], [60, 120, '1-2m'], [120, 300, '2-5m'], [300, 480, '5-8m'], [480, 600, '8-10m'], [600, 1200, '10-20m'], [1200, 3600, '20-60m']];
 const band = s => { for (const [a, b, n] of BANDS) if (s >= a && s < b) return n; return null; };
-const r = { nextCloseCby: {}, fcRows: {}, nextClose: {}, nextCloseC: {}, nextOpen: {}, pageClosed1: [], pageNotOpen1: [], c1: null, n1: null, tl: [], unavail: [], uCur: null, invTicks: 0 };
+const r = { nextCloseCby: {}, fcRows: {}, nextClose: {}, nextCloseC: {}, nextOpen: {}, pageClosed1: [], pageNotOpen1: [], c1: null, n1: null, tl: [], unavail: [], uCur: null, invTicks: 0, stood: [] };
 // Rich's order of importance per band (grouping rule 14; e = shown - real, s):
 //   close: m1 = barrier down more than 30 s BEFORE the time shown (e > 30), m3 = more than 60 s after it (e < -60);
 //   open:  m1 = still down more than 10 s after the time shown (e < -10), m3 = up more than 10 s before it (e > 10).
@@ -260,6 +289,7 @@ for (let t = warm; t <= end; t += TICK) {
     if (stream.clients.size) { silence(() => eng._recompute()); shipCheck(f.ms); }
     NOW = t; }
   while (vi < vstpFeed.length && vstpFeed[vi].ms <= t) { const v = vstpFeed[vi++]; tt.vstpMsgs++; if (vstpStore.add(v.msg) && republishAt == null) republishAt = v.ms + 15e3; }
+  hearCancellations(t);
   if (!schedSwitched && t >= SCHED_SWITCH) { schedSwitched = true; vstpStore.prune(day); publishTT(sched); }
   if (republishAt != null && t >= republishAt) { republishAt = null; publishTT(); }
   if (dw) {
@@ -279,6 +309,15 @@ for (let t = warm; t <= end; t += TICK) {
         JSON.stringify({ at: new RealDate(t).toISOString(), api: api6, view: PV(api6), stream: STREAM.data(pst) }, null, 1)); } }
   { const why = shipSame(t); if (why) { ship.mismatch++; if (ship.mismatchEx.length < 20) ship.mismatchEx.push(new RealDate(t).toISOString().slice(11, 19) + ' ' + why); } }
   const st = silence(() => eng.getApiState(40));
+  if (cx.trains.size) {
+    const onPage = new Set([...st.upcomingClosures.flatMap(c => c.trains), ...((st.berthFirst && st.berthFirst.forecast) || [])].map(x => x.uid).filter(Boolean));
+    const linked = new Set([...eng.links.keys()].map(x => x.uid));   // the timetable entries of the trains the berths have
+    for (const c of cx.trains.values()) if (!c.reinstated && onPage.has(c.uid) && !linked.has(c.uid)) c.listedSecs += TICK / 1000;
+  }
+  // trains standing still on their way in, near or past their time: how the page shows each (launch check 15)
+  for (const x of (st.berthFirst && st.berthFirst.forecast) || []) { if (!x.standing || x.runSecs == null || !x.expectedClose) continue;
+    const [f] = PREDICT.parseForecast([x]), look = PREDICT.forecastLook(f, t);
+    if (x.state === 'notYetSeen' || f.at.getTime() - t <= PREDICT.NOT_SEEN_MS) r.stood.push([t, x.headcode, x.direction, look, f.at.getTime()]); }
   const u = st.unavailable ? st.unavailable.reason : null;
   if (u !== (r.uCur ? r.uCur[2] : null)) { if (r.uCur) { r.uCur[1] = t; r.unavail.push(r.uCur); } r.uCur = u ? [t, null, u] : null; }
   const P = pageP, SL = (x, age) => PREDICT.slideMinimums ? PREDICT.slideMinimums(x, age) : x;
@@ -375,7 +414,20 @@ for (const e of dayEps) { if (e.lower - 90e3 < W[0] + 0) continue; soon.n++;
   for (const X of [0, 30, 60, 90]) if (pn.some(([x, y]) => x <= e.lower - X * 1000 && y >= e.lower - ALLOW)) soon['s' + X]++;
   if (!pn.some(([x, y]) => x <= e.lower - 90e3 && y >= e.lower - ALLOW) && soonShort.length < 40) { const g = pn.find(([x, y]) => y >= e.lower - ALLOW && x <= e.lower + 30e3);
     soonShort.push(`${new RealDate(e.lower).toISOString().slice(11, 19)} ${e.trains.map(c => c.hc + c.dir[0]).join('+') || '-'} lead ${g ? Math.round((e.lower - g[0]) / 1000) : 'none'}s`); } }
-const out = { crossing: id, day, definition: defFile, tt26: tt, darwin: dw ? { file: DARWIN, lines: dw.lines.length, applied: dw.di, atWarm: dw.warmApplied, polls: dw.polls, deliveries: dw.deliveries, wants: dw.wants, board: dw.board.status(end) } : null,
+// The trains cancelled on the day that were booked here: when, whether they ran all the same, how long still on the page.
+const cancelledOut = !cx.store ? null : { days: cx.days, messages: cx.feed.length, trains: [...cx.trains.values()].filter(c => c.booked >= W[0] && c.booked < W[1]).map(c => {
+  const x = clears.filter(k => k.hc === c.headcode && k.dir === c.direction && k.ms - c.booked >= -40 * 60e3 && k.ms - c.booked <= 150 * 60e3).sort((a, b) => Math.abs(a.ms - c.booked) - Math.abs(b.ms - c.booked))[0];
+  return { ...c, crossed: x ? x.ms : null }; }) };
+// Standing trains: seconds shown each way, and against the real barrier for the train (its next crossing within 2 h): "Delayed"
+// right = down 1 min or more after the time shown; a time kept, right = down within 2 min of it.
+const standing = { delayed: 0, kept: 0, notSeen: 0, delayedScored: 0, delayedRight: 0, keptScored: 0, keptRight: 0 };
+for (const [t, hc, dir, look, at] of r.stood) {
+  const k = look === 'delayed' ? 'delayed' : look === 'forecast' ? 'kept' : 'notSeen'; standing[k] += TICK / 1000;
+  const c = k === 'notSeen' ? null : clears.filter(q => q.hc === hc && q.dir === dir && q.ms > t && q.ms < t + 7200e3).sort((a, b) => a.ms - b.ms)[0];
+  if (!c || !c.ep) continue;
+  const late = (c.ep.lower - at) / 1000; standing[k + 'Scored'] += TICK / 1000; if (k === 'delayed' ? late >= 60 : Math.abs(late) <= 120) standing[k + 'Right'] += TICK / 1000;
+}
+const out = { crossing: id, day, definition: defFile, standing, cancelled: cancelledOut, tt26: tt, darwin: dw ? { file: DARWIN, lines: dw.lines.length, applied: dw.di, atWarm: dw.warmApplied, polls: dw.polls, deliveries: dw.deliveries, wants: dw.wants, board: dw.board.status(end) } : null,
   nextCloseCby: r.nextCloseCby, fcRows: r.fcRows, ship: { ...ship, hours: (end - scoreFrom) / 3600e3, stream: stream.stats }, live: true,
   barrierDistrusts: eng.barrierDistrusts || [], from: W[0], to: W[1], srcs: [...srcs], schedPrev: !!schedPrev, truthDays: [...truthDays], emitted, episodes: dayEps.length, trains: dayClears.length,
   clearsOutsideBarrier: dayClears.filter(c => !c.ep).length, barrierDownMin: +(total(downSp) / 60e3).toFixed(1),

@@ -1,0 +1,294 @@
+[
+ {
+  "crossing": "polegate",
+  "uid": "G77195",
+  "headcode": "1U55",
+  "category": "XX",
+  "operator": "SN",
+  "trainType": "passenger",
+  "power": "EMU",
+  "direction": "up",
+  "callsAtStation": true,
+  "callsAtApproach": null,
+  "stp": "P",
+  "runsAsRequired": false,
+  "daysPattern": "1111100",
+  "nonRail": false,
+  "estimatedCrossingTime": "19:38",
+  "estimatedCrossingMins": 1177.95,
+  "originMins": 1132,
+  "nearFromTiploc": "POLGATE",
+  "nearFromTime": "19:37",
+  "nearToTiploc": "STHRHMJ",
+  "nearToTime": "19:47",
+  "origin": "OREE",
+  "destination": "BRGHTN",
+  "source": "schedule",
+  "tt": {
+   "stationMins": 1177,
+   "dwellSecs": 30,
+   "line": "WILDJN",
+   "platform": null,
+   "origin": "OREE",
+   "dest": "BRGHTN",
+   "calls": [
+    "CTNG",
+    "CODNBCH",
+    "HMPDNPK",
+    "EBOURNE",
+    "LEWES",
+    "FAMR"
+   ],
+   "crossMins": 1177.95,
+   "lastCall": {
+    "tiploc": "POLGATE",
+    "mins": 1177
+   },
+   "before": {
+    "tiploc": "POLGATE",
+    "mins": 1177
+   },
+   "after": {
+    "tiploc": "STHRHMJ",
+    "mins": 1186.5
+   }
+  },
+  "legIndex": 0,
+  "legCount": 1,
+  "serviceDate": "2026-11-24"
+ },
+ {
+  "crossing": "polegate",
+  "uid": "G77201",
+  "headcode": "1U62",
+  "category": "XX",
+  "operator": "SN",
+  "trainType": "passenger",
+  "power": "EMU",
+  "direction": "down",
+  "callsAtStation": true,
+  "callsAtApproach": null,
+  "stp": "P",
+  "runsAsRequired": false,
+  "daysPattern": "1111100",
+  "nonRail": false,
+  "estimatedCrossingTime": "19:54",
+  "estimatedCrossingMins": 1193.5,
+  "originMins": 1166,
+  "nearFromTiploc": "STHRHMJ",
+  "nearFromTime": "19:45",
+  "nearToTiploc": "POLGATE",
+  "nearToTime": "19:55",
+  "origin": "BRGHTN",
+  "destination": "OREE",
+  "source": "schedule",
+  "tt": {
+   "stationMins": 1194.5,
+   "dwellSecs": 60,
+   "line": "STHRHMJ",
+   "platform": null,
+   "origin": "BRGHTN",
+   "dest": "OREE",
+   "calls": [
+    "BRGHTN",
+    "FAMR",
+    "LEWES",
+    "HMPDNPK",
+    "EBOURNE",
+    "HMPDNPK"
+   ],
+   "crossMins": 1193.5,
+   "lastCall": {
+    "tiploc": "LEWES",
+    "mins": 1182
+   },
+   "before": {
+    "tiploc": "STHRHMJ",
+    "mins": 1184.5
+   },
+   "after": {
+    "tiploc": "POLGATE",
+    "mins": 1194.5
+   }
+  },
+  "legIndex": 0,
+  "legCount": 1,
+  "serviceDate": "2026-11-24"
+ },
+ {
+  "crossing": "yapton",
+  "uid": "P55957",
+  "headcode": "1C67",
+  "category": "XX",
+  "operator": "SN",
+  "trainType": "passenger",
+  "power": "EMU",
+  "direction": "up",
+  "callsAtStation": true,
+  "callsAtApproach": null,
+  "stp": "P",
+  "runsAsRequired": false,
+  "daysPattern": "0000010",
+  "nonRail": false,
+  "estimatedCrossingTime": "21:19",
+  "estimatedCrossingMins": 1279.25,
+  "originMins": 1229,
+  "nearFromTiploc": "BRHM",
+  "nearFromTime": "21:18",
+  "nearToTiploc": "FORD",
+  "nearToTime": "21:21",
+  "origin": "PHBR",
+  "destination": "HORSHAM",
+  "source": "schedule",
+  "tt": {
+   "stationMins": 1277.5,
+   "dwellSecs": 90,
+   "line": "CHCHSTR",
+   "platform": "3",
+   "origin": "PHBR",
+   "dest": "HORSHAM",
+   "calls": [
+    "EMSWTH",
+    "SBOURNE",
+    "NUTBORN",
+    "BOSHAM",
+    "FSHBORN",
+    "CHCHSTR",
+    "HORSHAM"
+   ],
+   "crossMins": 1279.25,
+   "lastCall": {
+    "tiploc": "BRHM",
+    "mins": 1277.5
+   },
+   "before": {
+    "tiploc": "BRHM",
+    "mins": 1277.5
+   },
+   "after": {
+    "tiploc": "FORD",
+    "mins": 1281
+   }
+  },
+  "legIndex": 0,
+  "legCount": 1,
+  "serviceDate": "2026-12-19"
+ },
+ {
+  "crossing": "polegate",
+  "uid": "P91782",
+  "headcode": "2U53",
+  "category": "OO",
+  "operator": "SN",
+  "trainType": "passenger",
+  "power": "EMU",
+  "direction": "up",
+  "callsAtStation": true,
+  "callsAtApproach": null,
+  "stp": "O",
+  "runsAsRequired": false,
+  "daysPattern": "0000001",
+  "nonRail": false,
+  "estimatedCrossingTime": "18:54",
+  "estimatedCrossingMins": 1134,
+  "originMins": 1125,
+  "nearFromTiploc": "POLGATE",
+  "nearFromTime": "18:54",
+  "nearToTiploc": "BERWICK",
+  "nearToTime": "18:59",
+  "origin": "EBOURNE",
+  "destination": "BRGHTN",
+  "source": "schedule",
+  "tt": {
+   "stationMins": 1133.5,
+   "dwellSecs": 30,
+   "line": "WILDJN",
+   "platform": null,
+   "origin": "EBOURNE",
+   "dest": "BRGHTN",
+   "calls": [
+    "EBOURNE",
+    "HMPDNPK",
+    "BERWICK",
+    "GLYNDE",
+    "LEWES",
+    "FAMR"
+   ],
+   "crossMins": 1134,
+   "lastCall": {
+    "tiploc": "POLGATE",
+    "mins": 1133.5
+   },
+   "before": {
+    "tiploc": "POLGATE",
+    "mins": 1133.5
+   },
+   "after": {
+    "tiploc": "BERWICK",
+    "mins": 1138.5
+   }
+  },
+  "legIndex": 0,
+  "legCount": 1,
+  "serviceDate": "2026-12-27"
+ },
+ {
+  "crossing": "polegate",
+  "uid": "G26302",
+  "headcode": "1F24",
+  "category": "XX",
+  "operator": "SN",
+  "trainType": "passenger",
+  "power": "EMU",
+  "direction": "down",
+  "callsAtStation": true,
+  "callsAtApproach": null,
+  "stp": "P",
+  "runsAsRequired": false,
+  "daysPattern": "0000010",
+  "nonRail": false,
+  "estimatedCrossingTime": "13:09",
+  "estimatedCrossingMins": 788.5,
+  "originMins": 714,
+  "nearFromTiploc": "STHRHMJ",
+  "nearFromTime": "13:00",
+  "nearToTiploc": "POLGATE",
+  "nearToTime": "13:10",
+  "origin": "VICTRIC",
+  "destination": "OREE",
+  "source": "schedule",
+  "tt": {
+   "stationMins": 789.5,
+   "dwellSecs": 60,
+   "line": "STHRHMJ",
+   "platform": null,
+   "origin": "VICTRIC",
+   "dest": "OREE",
+   "calls": [
+    "WVLSFLD",
+    "PLMPTON",
+    "LEWES",
+    "EBOURNE",
+    "HMPDNPK",
+    "PVNSYAW",
+    "NRMNSBY"
+   ],
+   "crossMins": 788.5,
+   "lastCall": {
+    "tiploc": "LEWES",
+    "mins": 777
+   },
+   "before": {
+    "tiploc": "STHRHMJ",
+    "mins": 779.5
+   },
+   "after": {
+    "tiploc": "POLGATE",
+    "mins": 789.5
+   }
+  },
+  "legIndex": 0,
+  "legCount": 1,
+  "serviceDate": "2026-11-21"
+ }
+]

@@ -12,6 +12,7 @@ const { TD_LOG_ROOT, tdLogDir, tdLogFile, isValidArea } = require('./td-paths');
 // When an attempt may be made, and how long to wait after each ending: one gate for our whole Network Rail login
 // (live-crossings ticket 01). This file decides only WHAT to do; the gate decides WHEN.
 const gate = require('./nrod-gate');
+const gather = require('./log-gather');
 const FEED = 'td';
 
 // Single shared emitter — index.js wires its 'berth' events into each crossing-state's
@@ -275,17 +276,13 @@ function writeEvent(evt) {
 // needs 25 minutes of approach per crossing, often across several areas, and "record first"
 // (crossing-launch skill) means a day not recorded cannot be recovered. Measured 2026-11-19:
 // 191 areas, ~276 MB/day raw at an evening rate; gzipped daily by feed-logger.rotate().
-// One append per STOMP frame, not per message (a frame carries ~30).
+// Gathered and written once a second (log-gather.js).
 const TD_ALL_TYPES = new Set(['CA_MSG', 'CB_MSG', 'CC_MSG', 'CT_MSG']);
 let tdAllFile = () => path.join(LOG_ROOT_DIR, 'td-all', `td-all-${londonDateStamp()}.jsonl`);
 let tdAllLogged = 0;
 function writeTdAll(lines) {
   if (!lines.length) return;
-  const file = tdAllFile();
-  ensureDir(path.dirname(file));
-  fs.appendFile(file, lines.join('\n') + '\n', err => {
-    if (err) console.error('TD national log write failed:', err.message);
-  });
+  gather.append(tdAllFile(), lines.join('\n'), 'TD national log');
   tdAllLogged += lines.length;
 }
 
@@ -346,11 +343,11 @@ function handleSurvey(type, msg, area) {
   if (!surveyUntil || Date.now() >= surveyUntil) return;
   if (!isValidArea(area) || msg.address == null || msg.data == null) return;
   const fms = Number(msg.time);
-  appendJsonl(surveyFile(), {
+  gather.append(surveyFile(), JSON.stringify({
     ts: new Date().toISOString(),
     feedTime: Number.isFinite(fms) && fms > 0 ? new Date(fms).toISOString() : null,
     area, msgType: msg.msg_type || type.replace('_MSG', ''), address: msg.address, data: msg.data
-  }, 'S-Class survey log');
+  }), 'S-Class survey log');
   surveyLogged++;
 }
 

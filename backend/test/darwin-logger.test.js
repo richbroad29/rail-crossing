@@ -1,6 +1,6 @@
 'use strict';
 // darwin-logger.js: Darwin messages kept as one line each (the Push Port JSON only), in hourly Brotli files named by
-// UTC hour, readable after a crash up to the last flush, pruned after 120 days, paused when the disk is nearly full.
+// UTC hour, readable after a crash up to the last flush, pruned after 45 days, paused when the disk is nearly full.
 const fs = require('fs'), os = require('os'), path = require('path'), zlib = require('zlib');
 const L = require('../src/darwin-logger');
 const { catFile } = require('../tools/darwin-cat');
@@ -56,12 +56,12 @@ check('files are named by UTC hour (no repeat when the clocks go back)', [L.hour
   check('a file cut short reads back up to its last flush', Buffer.concat(chunks).toString().trim().split('\n').map(l => JSON.parse(l).o), ['0', '1', '2']);
   check('  ...and says it ended early', [complete, /ended early/.test(warned)], [false, true]);
 
-  // Pruning: by the date in the name, 120 days; other files untouched.
+  // Pruning: by the date in the name, 45 days; other files untouched.
   const pdir = path.join(dir, 'prune'); fs.mkdirSync(pdir);
-  for (const f of ['darwin-2026-08-01T10Z.jsonl.br', 'darwin-2026-08-05T10Z-2.jsonl.br', 'darwin-2026-12-03T22Z.jsonl.br', 'notes.txt']) fs.writeFileSync(path.join(pdir, f), '');
+  for (const f of ['darwin-2026-10-15T10Z.jsonl.br', 'darwin-2026-10-20T10Z-2.jsonl.br', 'darwin-2026-12-03T22Z.jsonl.br', 'notes.txt']) fs.writeFileSync(path.join(pdir, f), '');
   const gone = L.prune(pdir, new Date('2026-12-03T12:00:00Z'));
-  check('files older than 120 days pruned, by the date in the name', gone.sort(), ['darwin-2026-08-01T10Z.jsonl.br']);
-  check('  ...the rest kept', fs.readdirSync(pdir).sort(), ['darwin-2026-08-05T10Z-2.jsonl.br', 'darwin-2026-12-03T22Z.jsonl.br', 'notes.txt']);
+  check('files older than 45 days pruned, by the date in the name', gone.sort(), ['darwin-2026-10-15T10Z.jsonl.br']);
+  check('  ...the rest kept', fs.readdirSync(pdir).sort(), ['darwin-2026-10-20T10Z-2.jsonl.br', 'darwin-2026-12-03T22Z.jsonl.br', 'notes.txt']);
 
   // Disk guard: pause under 8 GB free, resume over 9 GB, no flapping in between.
   const G = 1024 ** 3;

@@ -123,6 +123,21 @@ class CrossingEngines {
     });
   }
 
+  // The trains Network Rail has cancelled today (src/cancellations.js): one store, given to every berth-first engine,
+  // serving or shadow, whatever its definition says. The classic engine has no such field and is left as it was.
+  useCancellations(store) { for (const [, , eng] of this.all()) if ('cancellations' in eng) eng.cancellations = store; }
+  // One run cancelled or reinstated ({ uid, day, cancelled }): each engine it is booked over works its list out again. A line
+  // in the daily log for each serving crossing (cat "cancelled"), `here`: is the crossing in the part cancelled.
+  cancellationChanged({ uid, day, cancelled }) {
+    for (const [id, role, eng] of this.all()) {
+      if (typeof eng.cancellationChanged !== 'function') continue;
+      const booked = eng.cancellationChanged(uid).filter(t => t.serviceDate === day);
+      if (role !== 'serving') continue;
+      for (const t of booked) this._log('cancelled', { crossing: id, uid, headcode: t.headcode, direction: t.direction, day,
+        booked: t.estimatedCrossingTime, change: cancelled ? 'cancelled' : 'reinstated', here: eng.cancellations.covers(t) });
+    }
+  }
+
   // Darwin's board (Yapton ticket 25, part 2): for each crossing, the stations its engines (serving and shadow) want rows
   // for; empty crossings left out. And the rows, to each engine that wants them (a shadow its own copy).
   boardStations() {
