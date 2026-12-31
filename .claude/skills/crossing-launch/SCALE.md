@@ -49,8 +49,8 @@ work per train event, every crossing validated the same way.
    worked out; Oracle's free allowance 10 TB) needs a relay or a second machine. Decide how before a bulk launch.
 
 7. **Unlinked trains' run history and the timetable's per-crossing facts (Yapton ticket 26).** Each berth-first engine
-   keeps its crossing's run history in memory (~700 runs / ~12,000 berth visits a day at Yapton; 120 days -> ~1.4 M
-   visits, ~12 MB per crossing like Yapton): at 1000s of crossings cap it or aggregate days older than 30. The
+   keeps its crossing's run history in memory (~700 runs / ~12,000 berth visits a day at Yapton), packed and for 45 days
+   since 31 Dec 2026 (all days held then: 3.4 MB at Yapton, 17.7 unpacked): at 1000s of crossings cap it or aggregate days older than 30. The
    timetable parse's step 1 summaries are national (+~45 MB peak for ~15 s per parse on the server, the same however
    many crossings); the facts kept are per crossing. Seeding a new crossing's history = `tools/seed-runs.js` over its
    berth logs (~1 min a day on the Mac). The timetable is re-published on every burst of short-notice timetables
