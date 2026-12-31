@@ -30,6 +30,7 @@
  *          --until STEP   stop after it        --no-commit   leave the crossing's files uncommitted (a rehearsal: the test days are not marked used)
  *          --days FILE    { build: { from, to }, faults: [...], test: [...] } instead of choosing them
  *          --jobs N   heavy jobs of its own at once (3): 1 when another session needs the Mac; <work>/jobs changes it while it runs
+ *          --page-as-is   test with the page's code in --main though the live site's is different (a page change being tried)
  *          --holidays FILE  --corpus FILE     GOV.UK bank holidays; Network Rail CORPUS
  */
 const fs = require('fs'), path = require('path'), os = require('os'), zlib = require('zlib'), crypto = require('crypto');
@@ -120,6 +121,8 @@ function chooseDays(c, first, cancels = exists(CANCELS)) {
 
 async function launch(id, opt) {
   const c = context(id, opt), { W, w, step, run, say, full, cut, pack } = c; c.state.stopped = null; c.state.startedAt = c.state.startedAt || new Date().toISOString(); c.save();
+  const old = pageBehind(opt.main); if (old.length && !opt['page-as-is'] && !c.state.steps.faults) throw new Stop(`the page's code in ${opt.main} is not the live site's: ${old.join(', ')}`, PAGE_FIX(opt.main));
+  if (old.length) say(`note: the page's code in ${opt.main} is not the live site's: ${old.join(', ')}`);   // half way through a launch: finished on the page it began with; release looks again
   // 0. the desk facts, with what every new crossing starts with
   const seedFile = CFG(`${id}.seed.json`); if (!exists(seedFile)) throw new Stop(`no desk facts: ${seedFile}`, 'write the seed first (crossing-launch, "By hand first")');
   const live = (() => { try { return JSON.parse(execFileSync('git', ['-C', ROOT, 'show', `origin/backend-v2:backend/config/crossings/${id}.json`], { stdio: ['ignore', 'pipe', 'ignore'] })); } catch (e) { return null; } })();
@@ -205,7 +208,7 @@ async function launch(id, opt) {
     await step(`darwin-${name}`, [have, fileHash(DEF), code('tools/replay/darwin-cut.js')], [out], async () => { await run(`darwin-${name}`, 'replay/darwin-cut.js', [path.join(pack, 'darwin'), `${dayShift(have[0], -1)}T21:00:00Z`, `${dayShift(have[have.length - 1], 1)}T01:00:00Z`, out, DEF]); return `${have.length} days of Darwin`; }); return out; };
 
   // 6. every replay of one version goes in its own folder: definition + routes + the server's code (its logic: what the test days judge) + the page's code
-  const page = path.join(opt.main, 'shared'), logic = hash(bare(def), bits, bare(routes.directions), code('tools/replay/replay-day.js')), version = hash(logic, ['predict.js', 'closure-card.js', 'stream.js'].map(f => fileHash(path.join(page, f)))), dir = w(`replays/${version}`); fs.mkdirSync(dir, { recursive: true });
+  const page = path.join(opt.main, 'shared'), logic = hash(bare(def), bits, bare(routes.directions), code('tools/replay/replay-day.js')), version = hash(logic, PAGE.map(f => fileHash(path.join(page, f)))), dir = w(`replays/${version}`); fs.mkdirSync(dir, { recursive: true });
   const judge = { dir, def, routes, logs: cut, pageDir: page, defFile: DEF, routesFile: R };
   const replay = async (d, darwin) => { const lacks = missingInputs(d, cut, tt, runs); if (lacks.length) throw new Stop(`${d} would be replayed without ${lacks.join(', ')}`, 'a replay says nothing about an input it was not given: bring it into the log copy (tools/pack/pack-sync.sh), then run this again');
     const out = path.join(dir, `${d}.json`), dump = path.join(dir, `${d}.page.jsonl.gz`); if (!(exists(out) && exists(dump))) { const t = path.join(dir, 'work', d); fs.rmSync(t, { recursive: true, force: true }); fs.mkdirSync(t, { recursive: true }); const t0 = Date.now();
@@ -252,6 +255,14 @@ function missingInputs(d, logs, tt, runs, cancels = exists(CANCELS)) {
 function chosen(s) { const o = {}; (function walk(x, p) { if (x && typeof x === 'object') for (const k in x) { if (k === 'chosen' && x[k] != null) o[p] = typeof x[k] === 'object' ? x[k].x : x[k]; walk(x[k], p ? `${p}.${k}` : k); } })(s, ''); for (const k of ['opposite', 'beforeUp', 'overdue', 'same.share']) if (o[k] == null) throw new Stop(`closure sharing chose no value for ${k}`, 'read log/sharing.log'); return o; }
 const unnamed = l => l.filter(x => x.how === 'tidied' || x.how === 'unknown');
 const short = f => `down ${Math.round(f.down.all)}% and up ${Math.round(f.up.all)}% right in all seven windows, ${f.missed.length} trains missed, ${f.down.n} closures`;
+// the page's code is tested as it is in --main: files there that are not what the live site has (30 Dec 2026: ~/rc-launch was three days old)
+const PAGE = ['predict.js', 'closure-card.js', 'stream.js'];
+function pageBehind(main) {
+  const g = (...a) => execFileSync('git', ['-C', main, ...a], { stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+  try { g('fetch', '-q', 'origin', 'main'); } catch (e) { /* offline: against the last known */ }
+  return PAGE.filter(f => { try { return g('show', `origin/main:shared/${f}`) !== fs.readFileSync(path.join(main, 'shared', f), 'utf8'); } catch (e) { return true; } });
+}
+const PAGE_FIX = main => `git -C ${main} pull --ff-only (or --main with an up-to-date checkout of main)`;
 const head = (root = ROOT) => execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD']).toString().trim();
 
 // The national berth log is 40 MB a day, and a crossing needs 1 or 2 of its 100-odd areas: each day cut once to those, whole lines
@@ -299,9 +310,9 @@ function status(opt, ids) {
   for (const id of all) { const s = context(id, opt).state, mins = Object.values(s.steps).reduce((n, x) => n + x.secs, 0) / 60; console.log(`${id}: ${s.done ? 'READY' : s.stopped ? `STOPPED at ${s.stopped.step}` : s.now ? `at ${s.now}` : 'not started'}; ${Object.keys(s.steps).length} steps done, ${Math.round(mins)} min of work${s.stopped ? `\n  why: ${s.stopped.why}\n  do:  ${s.stopped.fix || ''}` : ''}`); }
 }
 
-module.exports = { missingInputs, chooseDays, chosen, blankNights, bare, code, codeFiles, hash, report, Stop, cutLogs, pool, turns, jobsNow, context, freeze, status, dayShift, checkDays, ROOT };
+module.exports = { pageBehind, PAGE_FIX, missingInputs, chooseDays, chosen, blankNights, bare, code, codeFiles, hash, report, Stop, cutLogs, pool, turns, jobsNow, context, freeze, status, dayShift, checkDays, ROOT };
 if (require.main === module) (async () => {
-  const pos = [], opt = {}, flags = ['no-commit']; for (let a = process.argv.slice(2), i = 0; i < a.length; i++) { if (a[i].startsWith('--')) { const k = a[i].slice(2); opt[k] = flags.includes(k) ? true : a[++i]; } else pos.push(a[i]); }
+  const pos = [], opt = {}, flags = ['no-commit', 'page-as-is']; for (let a = process.argv.slice(2), i = 0; i < a.length; i++) { if (a[i].startsWith('--')) { const k = a[i].slice(2); opt[k] = flags.includes(k) ? true : a[++i]; } else pos.push(a[i]); }
   Object.assign(opt, { logs: opt.logs || path.join(HOME, 'rc-data/pack'), main: opt.main || path.join(HOME, 'rc-launch'), work: opt.work || path.join(HOME, 'rc-data/launch'), holidays: opt.holidays || path.join(HOME, 'rc-data/logic-tool/ref/bank-holidays.json'), corpus: opt.corpus || path.join(HOME, 'rail-map-refdata/corpus-latest.json.gz') });
   if (!pos.length) { console.error('usage: node tools/launch.js <id> [<id>...] | status [<id>...] | release <id>... | report <id>... | fresh-days <id>   (see the top of the file)'); process.exit(2); }
   if (opt.jobs !== undefined) { if (!(+opt.jobs >= 1 && +opt.jobs <= 3)) { console.error('--jobs: 1, 2 or 3'); process.exit(2); } }

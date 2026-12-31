@@ -79,14 +79,22 @@ const heard = (d, from = 0, to = 23.9) => zlib.gzipSync([from, to].map(h => JSON
     check('from its first move of this run, not of an earlier one with the same number', U.movesOf(log, ['X7'], 'X7', { '3>4': 'down' }), [['down', 400]]); }
 
   console.log('F. The marks');
-  { const good = { missed: [], never: [], down: { all: 73 }, up: { all: 72 }, sharing: { 0: 97, 300: 84 }, warnedADay: 0.5, wrongWayADay: 0.3, notListed2min: 1.7, reversedMin: 0, twiceMin: 2, overlapMin: 1.4, orderMin: 0, blankNights: [], pageNotServerSecs: 0, cancelledListed: [], cancelledUnheard: [] };
+  { const good = { missed: [], never: [], down: { all: 73 }, up: { all: 72 }, sharing: { 0: 97, 300: 84 }, warnedADay: 0.5, wrongWayADay: 0.3, notListed2min: 1.7, reversedMin: 0, twiceMin: 2, overlapMin: 1.4, orderMin: 0, blankNights: [], pageNotServerSecs: 0, cancelledListed: [], cancelledUnheard: [], standingUnrecorded: [], standingNotSeen: 0, delayedRight: 92 };
     const accepted = { polegate: { pageNotServerSecs: 1 }, pevensey: { down: { all: 76 }, missed: ['a'], warnedADay: 1, wrongWayADay: 0.4, notListed2min: 1, twiceMin: 0.6, overlapMin: 0.6, sharing: { 0: 96, 300: 85 } }, wallsend: { missed: ['a'], down: { all: 82 }, up: { all: 83 }, sharing: { 0: 97, 300: 89 }, notListed2min: 1.3 }, 'newhaven-town': { down: { all: 51 }, up: { all: 61 }, sharing: { 0: 95, 300: 87 }, notListed2min: 1.5, twiceMin: 2.3 } };
     const stops = (f, set) => J.hold({ ...good, ...f }, set).filter(m => !m.ok && m.level === 'stop').map(m => m.figure);
     for (const [k, f] of Object.entries(accepted)) check(`${k} as accepted: nothing stops it`, [stops(f, 'test'), stops(f, 'faults')], [[], []]);
     const faulty = { missed: Array(216).fill('x'), wrongWayADay: 35, notListed2min: 4.8, twiceMin: 8.7, reversedMin: 154.8, overlapMin: 7.5, warnedADay: 5, down: { all: 33 }, up: { all: 43 }, blankNights: ['2026-11-27 02:00'], never: ['x'], orderMin: 3 };
+    { const all = f => J.hold({ ...good, ...f }, 'test', undefined, () => true).filter(m => !m.ok).map(m => m.figure);
+      check('trains standing still: none, or too little "Delayed" to judge, passes', [all({}), all({ delayedRight: null })], [[], []]);
+      check('one second of "Not yet seen", "Delayed" right under 80%, a day not recorded, a figure never measured: each stops', [all({ standingNotSeen: 1 }), all({ delayedRight: 79 }), all({ standingUnrecorded: ['2026-12-01'] }), all({ delayedRight: undefined })], [['standingNotSeen'], ['delayedRight'], ['standingUnrecorded'], ['delayedRight']]); }
     for (const [k, v] of Object.entries(faulty)) check(`a faulty build is stopped: ${k} ${Array.isArray(v) ? v.length : typeof v === 'object' ? v.all : v}`, stops({ [k]: v }, 'faults').map(x => x.split('.')[0]), [k]);
     check('twice on Wednesdays only, 102 minutes on one day of the seven', stops({ twiceMin: 102 / 7 + 2 }, 'faults'), ['twiceMin']);
     check('a figure that could not be measured is not a pass', stops({ up: { all: null } }, 'test'), ['up.all']); }
+
+  { const g = (d, ...a) => execFileSync('git', ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: ['ignore', 'pipe', 'ignore'] }), site = path.join(tmp, 'site'), mine = path.join(tmp, 'mine'); fs.mkdirSync(path.join(site, 'shared'), { recursive: true });
+    const put = (f, x) => fs.writeFileSync(path.join(site, 'shared', f), x), commit = () => { g(site, 'add', '-A'); g(site, 'commit', '-qm', 'x'); }; for (const f of ['predict.js', 'closure-card.js', 'stream.js']) put(f, 'one'); execFileSync('git', ['init', '-q', '-b', 'main', site]); commit(); execFileSync('git', ['clone', '-q', site, mine], { stdio: 'ignore' });
+    const before = L.pageBehind(mine); put('predict.js', 'two'); commit(); const after = L.pageBehind(mine); g(mine, 'pull', '-q', '--ff-only');
+    check('the page tested is the live site\'s: a checkout left behind is seen, and is right again once pulled', [before, after, L.pageBehind(mine)], [[], ['predict.js'], []]); check('a folder that is no checkout of main is not taken for it', L.pageBehind(tmp).length, 3); }
 
   console.log('G. Overnight');
   { const d = path.join(tmp, 'nights'); fs.mkdirSync(d); const put = (dd, f) => { for (let m = 0; m <= 360; m += 10) { const t = `${String(Math.floor(m / 60)).padStart(2, '0')}${String(m % 60).padStart(2, '0')}00`; const s = f(m); if (s) fs.writeFileSync(path.join(d, `${dd}.page-${t}.json`), JSON.stringify({ stream: s })); } };
