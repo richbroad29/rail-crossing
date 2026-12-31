@@ -167,7 +167,7 @@ vstpFeed.sort((a, b) => a.ms - b.ms);
 while (vi < vstpFeed.length && vstpFeed[vi].ms <= warm) vstpStore.add(vstpFeed[vi++].msg);
 // The trains cancelled on the day, as the server hears of them; the ones booked here are followed (cx.trains) for the
 // record's `cancelled`: how long each was still on the page once it was cancelled and the berths did not have it.
-const cx = { feed: [], i: 0, store: null, trains: new Map(), days: 0 };
+const cx = { feed: [], i: 0, store: null, trains: new Map(), looked: new Set(), days: 0 };
 if (!opt['no-cancellations']) {
   for (const d of [dayShift(day, -2), prevDay, day]) {
     const f = path.join(opt.logs, 'cancellations', `cancellations-${d}.jsonl`), lines = gz(`${f}.gz`) || plain(f);
@@ -309,11 +309,15 @@ for (let t = warm; t <= end; t += TICK) {
       fs.writeFileSync(outFile.replace(/\.json$/, '') + '.page-' + hhmmss.replace(/:/g, '') + '.json',
         JSON.stringify({ at: new RealDate(t).toISOString(), api: api6, view: PV(api6), stream: STREAM.data(pst) }, null, 1)); } }
   { const why = shipSame(t); if (why) { ship.mismatch++; if (ship.mismatchEx.length < 20) ship.mismatchEx.push(new RealDate(t).toISOString().slice(11, 19) + ' ' + why); } }
-  const st = silence(() => eng.getApiState(40));
+  const st = silence(() => eng.getApiState(6));   // the page's six rows, as it is served: asking for more has the whole day worked out every second (lookAhead)
   if (cx.trains.size) {
-    const onPage = [...st.upcomingClosures.flatMap(c => c.trains), ...((st.berthFirst && st.berthFirst.forecast) || [])];
+    const rows = l => [...l.upcomingClosures.flatMap(c => c.trains), ...((l.berthFirst && l.berthFirst.forecast) || [])];
     const linked = new Set([...eng.links.keys()].map(x => x.uid));   // the timetable entries of the trains the berths have
-    for (const c of cx.trains.values()) if (!c.reinstated && !linked.has(c.uid) && stillListed(c, onPage)) c.listedSecs += TICK / 1000;
+    const off = [...cx.trains.values()].filter(c => !c.reinstated && !linked.has(c.uid)), onPage = rows(st);
+    for (const c of off) if (stillListed(c, onPage)) c.listedSecs += TICK / 1000;
+    // once for each, 10 s after it was cancelled: nor may it be further down, on the list behind "Show more"
+    const due = off.filter(c => !cx.looked.has(c) && t >= c.cancelled + 10e3); if (due.length) {
+      const all = rows(silence(() => eng.getApiState(40))); for (const c of due) { cx.looked.add(c); if (stillListed(c, all)) c.listedSecs = Math.max(c.listedSecs, 10); } }
   }
   // trains standing still on their way in, near or past their time: how the page shows each (launch check 15)
   for (const x of (st.berthFirst && st.berthFirst.forecast) || []) { if (!x.standing || x.runSecs == null || !x.expectedClose) continue;

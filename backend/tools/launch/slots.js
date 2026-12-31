@@ -8,7 +8,7 @@
  *   const { place } = require('./slots'); const started = await place('replay'); spawn(...); await started();
  */
 const fs = require('fs'), path = require('path'), os = require('os'), { execFileSync } = require('child_process');
-const KINDS = { replay: { job: /^(\S*\/)?node\s.*\b(replay-day|pld-replay|bfab6h|again|ab|seed-runs|look-check)\.js/, most: 3, free: 30 }, prepare: { job: /^(\S*\/)?node\s.*\b(learn-routes|logic-data|day-timetables|daytt)\.js/, most: 1, free: 30 },
+const KINDS = { replay: { job: /^(\S*\/)?node\s.*\b(replay-day|pld-replay|bfab6h|again|ab|seed-runs)\.js/, most: 3, free: 30 }, prepare: { job: /^(\S*\/)?node\s.*\b(learn-routes|logic-data|day-timetables|daytt)\.js/, most: 1, free: 30 },
   server: { job: /^(\S*\/)?node\s.*\bserver-run\.js/, most: 1, free: 30 } };   // the release check: the real server, run on the Mac
 const MOST = 3;
 const lockOf = kind => (process.env.REPLAY_LOCK || path.join(os.homedir(), 'rc-data', '.replay-place.lock')) + (kind === 'replay' ? '' : `-${kind}`);

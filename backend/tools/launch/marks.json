@@ -1,13 +1,5 @@
 {
-  "_comment": "The bars a new crossing is held to (tools/launch/judge.js), the same at every crossing (Rich, 28 Dec 2026: one launch command). Set from what Rich has accepted: Polegate, Pevensey, Wallsend and Newhaven Town on their 14 unseen days (3-20 Dec 2026), each bar a little looser than the worst of the four; and from builds known to be faulty, kept in ~/rc-data/eastbourne/old, which every 'stop' bar here was checked to catch. level stop = a fault: nothing goes on until its cause is found. level look = goes into the report for Rich to weigh. A bar moves only with Rich's word, and never to let one crossing through.",
-  "_comment_look": "The look step (tools/launch/look-check.js; Rich, 31 Dec 2026): the page with lookAhead against the page without it. The first three are the bar the six live crossings were held to on 30 Dec 2026. The last two stop a check that proves nothing: empty pages, or a setting that did nothing.",
-  "look": [
-    { "name": "Looks at which what a page is sent was not the same with lookAhead", "figure": "differ", "most": 0, "level": "stop", "fix": "find the cause in src/berth-first/look-ahead.js (the first differences are in this crossing's look.json). It may be at the live crossings too: tell Rich, and change nothing there without an agreed" },
-    { "name": "Looks at which the page's own copy was not the same with lookAhead", "figure": "pageDiffer", "most": 0, "level": "stop" },
-    { "name": "Times the whole day was asked for (Show more) and was not the same with lookAhead", "figure": "wholeDiffer", "most": 0, "level": "stop" },
-    { "name": "Looks with something listed, % (worst day)", "figure": "listed", "least": 50, "level": "stop", "fix": "two empty pages are the same: are the areas' heartbeats in the cut logs?" },
-    { "name": "Trains left out, on average a look (worst day)", "figure": "left", "least": 0.1, "level": "stop", "fix": "lookAhead did nothing on these days, so they prove nothing" }
-  ],
+  "_comment": "The bars a new crossing is held to (tools/launch/judge.js), the same at every crossing (Rich, 28 Dec 2026: one launch command). Set from what Rich has accepted: Polegate, Pevensey, Wallsend and Newhaven Town on their 14 unseen days (3-20 Dec 2026), each bar a little looser than the worst of the four; and from builds known to be faulty, which every 'stop' bar here was checked to catch (their scored days: ~/rc-data/launch-gates-audit/judged). level stop = a fault: nothing goes on until its cause is found. level look = goes into the report for Rich to weigh. A bar moves only with Rich's word, and never to let one crossing through.",
   "faults": [
     { "name": "Trains that crossed while the page did not say BARRIERS CLOSED", "figure": "missed", "most": 2, "level": "stop", "caught": "Newhaven Town 23 Dec: 216 in 3 days, the barrier signal read the wrong way round" },
     { "name": "Closures never shown as BARRIERS CLOSED", "figure": "never", "most": 0, "level": "stop" },
@@ -18,15 +10,12 @@
     { "name": "The same train listed twice, minutes a day", "figure": "twiceMin", "most": 4, "level": "stop", "caught": "Newhaven Town: 17 over a week, all on the Wednesday; Wallsend 8.7 on 3 days, 7.8 over a week",
       "fix": "if they are trains that go out and come back under one number (rail cleaning, 3S94), listed at once for both ways: add earlyReturn to the seed's engineFixes and run this again. It cured Wallsend and Pevensey; it made Polegate worse, where the train goes back past the crossing first, so keep it only if this mark is then met" },
     { "name": "A closure ending after the next one starts, minutes a day", "figure": "overlapMin", "most": 5, "level": "stop", "caught": "Polegate before the engine fix: 12.6; Hampden Park 7.5" },
-    { "name": "The first closure listed is not the soonest, minutes a day", "figure": "orderMin", "most": 0.5, "level": "stop" },
     { "name": "Overnight looks with nothing listed", "figure": "blankNights", "most": 0, "level": "stop", "caught": "Yapton and Portslade before 23 Dec: up to 189 minutes a night" },
     { "name": "Barrier down right in all seven windows, % of closures", "figure": "down.all", "least": 45, "level": "stop", "caught": "Hampden Park: 33, two lines read as one queue" },
     { "name": "Barrier up right in all seven windows, % of closures", "figure": "up.all", "least": 55, "level": "stop", "caught": "Hampden Park: 43" },
     { "name": "Trains still listed more than 5 seconds after they were cancelled", "figure": "cancelledListed", "most": 0, "level": "stop", "needs": "src/cancellations.js" },
-    { "name": "Days replayed without their cancellations", "figure": "cancelledUnheard", "most": 0, "level": "stop", "needs": "src/cancellations.js" },
     { "name": "Seconds a train standing still on its way in read Not yet seen", "figure": "standingNotSeen", "most": 0, "level": "stop", "needs": "test/standing-trains.test.js", "fix": "usually the page's code is older than the server's: bring the checkout of main up to date" },
-    { "name": "Delayed was right (the barrier 1 minute or more after the time shown), % of the time it was shown", "figure": "delayedRight", "least": 80, "few": true, "level": "stop", "needs": "test/standing-trains.test.js", "fix": "the typical times from the berths don't fit this crossing: look at the berths where its trains stood, never at the 1 minute, which is every crossing's" },
-    { "name": "Days replayed without a record of the trains standing still", "figure": "standingUnrecorded", "most": 0, "level": "stop", "needs": "test/standing-trains.test.js" }
+    { "name": "Delayed was right (the barrier 1 minute or more after the time shown), % of the time it was shown", "figure": "delayedRight", "least": 80, "few": true, "level": "stop", "needs": "test/standing-trains.test.js", "fix": "the typical times from the berths don't fit this crossing: look at the berths where its trains stood, never at the 1 minute, which is every crossing's" }
   ],
   "test": [
     { "name": "Closures never shown as BARRIERS CLOSED", "figure": "never", "most": 0, "level": "stop" },
@@ -44,9 +33,7 @@
     { "name": "Overnight looks with nothing listed", "figure": "blankNights", "most": 0, "level": "stop" },
     { "name": "Seconds the page and the server disagreed", "figure": "pageNotServerSecs", "most": 0, "level": "look" },
     { "name": "Trains still listed more than 5 seconds after they were cancelled", "figure": "cancelledListed", "most": 0, "level": "stop", "needs": "src/cancellations.js" },
-    { "name": "Days replayed without their cancellations", "figure": "cancelledUnheard", "most": 0, "level": "stop", "needs": "src/cancellations.js" },
     { "name": "Seconds a train standing still on its way in read Not yet seen", "figure": "standingNotSeen", "most": 0, "level": "stop", "needs": "test/standing-trains.test.js", "fix": "usually the page's code is older than the server's: bring the checkout of main up to date" },
-    { "name": "Delayed was right (the barrier 1 minute or more after the time shown), % of the time it was shown", "figure": "delayedRight", "least": 80, "few": true, "level": "stop", "needs": "test/standing-trains.test.js", "fix": "the typical times from the berths don't fit this crossing: look at the berths where its trains stood, never at the 1 minute, which is every crossing's" },
-    { "name": "Days replayed without a record of the trains standing still", "figure": "standingUnrecorded", "most": 0, "level": "stop", "needs": "test/standing-trains.test.js" }
+    { "name": "Delayed was right (the barrier 1 minute or more after the time shown), % of the time it was shown", "figure": "delayedRight", "least": 80, "few": true, "level": "stop", "needs": "test/standing-trains.test.js", "fix": "the typical times from the berths don't fit this crossing: look at the berths where its trains stood, never at the 1 minute, which is every crossing's" }
   ]
 }

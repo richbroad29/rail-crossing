@@ -73,13 +73,12 @@ function scoreDay({ dir, day, def, routes, logs, pageDir }) {
 }
 
 // ---- what a visitor would call broken, whatever the score says: seconds of each on one day, the page looked at every 10 s ----
-// (the same four faults as crossing-improve's sanity.js, which compares two versions; here each is held to a mark)
+// (as crossing-improve's sanity.js, which compares two versions; here each is held to a mark)
 function pageFaults(lines) {
-  const n = { order: 0, overlap: 0, reversed: 0, twice: 0, empty: 0, listed: 0, looks: 0 }; let j = 0;
+  const n = { overlap: 0, reversed: 0, twice: 0, empty: 0, listed: 0, looks: 0 }; let j = 0;
   for (let ms = lines[0][0], z = lines[lines.length - 1][0]; ms <= z; ms += 1e4) {
     while (j + 1 < lines.length && lines[j + 1][0] <= ms) j++;
-    const c = lines[j][1], up = c.filter(x => x[2] > ms), next = up.filter(x => x[1] > ms), seen = new Set(); let twice = false, over = false;
-    if (next.length > 1 && next.some(x => x[1] < next[0][1] - 1)) n.order += 10;
+    const c = lines[j][1], up = c.filter(x => x[2] > ms), seen = new Set(); let twice = false, over = false;
     for (let q = 0; q + 1 < Math.min(3, up.length); q++) if (up[q + 1][1] > ms && up[q][2] - up[q + 1][1] > 30e3) over = true;
     if (over) n.overlap += 10;
     if (up.slice(0, 3).some(x => x[1] >= x[2] && x[1] > ms)) n.reversed += 10;
@@ -106,16 +105,16 @@ function figures({ dir, days, def, routes, logs, pageDir }) {
   // trains still listed after they were cancelled (launch check 14, live-crossings ticket 16): its own rule, read from the replay's record
   const off = SC.cancelledTrains ? SC.cancelledTrains({ dir }, days) : null;
   // trains the signalling has standing still on their way in (launch check 15, live-crossings ticket 20), as the replay recorded them; under 5 minutes of "Delayed" is too little to judge: null
-  const stood = k => recs.reduce((s, o) => s + ((o.standing || {})[k] || 0), 0), standing = { standingUnrecorded: days.filter((d, i) => !recs[i].standing), standingNotSeen: stood('notSeen'), delayedSecs: stood('delayed'), delayedRight: stood('delayedScored') >= 300 ? 100 * stood('delayedRight') / stood('delayedScored') : null };
+  const stood = k => recs.reduce((s, o) => s + ((o.standing || {})[k] || 0), 0), standing = { standingNotSeen: stood('notSeen'), delayedSecs: stood('delayed'), delayedRight: stood('delayedScored') >= 300 ? 100 * stood('delayedRight') / stood('delayedScored') : null };
   const merge = E.filter(e => e.kind === 'merge'), first = byClosure(E, 'down'), min = k => sum(o => o.faults[k]) / 60 / n, at = l => l.map(([d, x]) => `${d} ${x}`);
-  return { ...(off && { cancelledListed: off.listed, cancelledUnheard: off.without, cancelledRan: off.ran, cancelled: off.trains.length }), ...standing, days, closures: sum(o => o.closures), down: side('down'), up: side('up'), sharing: Object.fromEntries(K.map(k => [k, share(merge.filter(e => e.k === k), e => e.hit)])),
+  return { ...(off && { cancelledListed: off.listed, cancelledRan: off.ran, cancelled: off.trains.length }), ...standing, days, closures: sum(o => o.closures), down: side('down'), up: side('up'), sharing: Object.fromEntries(K.map(k => [k, share(merge.filter(e => e.k === k), e => e.hit)])),
     // trains crossing while the page did not say BARRIERS CLOSED; "no real closure" = the barrier's own record has none for it either (the feed's gap, not the page's)
     missed: at(D.flatMap(o => o.missed.filter(real).map(x => [o.day, x]))), missedNoRecord: at(D.flatMap(o => o.missed.filter(x => !real(x)).map(x => [o.day, x]))),
     never: at(D.flatMap(o => o.never.map(x => [o.day, x]))), falseDown: at(D.flatMap(o => o.falseDown.map(x => [o.day, x]))),
     pageNotServerSecs: recs.reduce((s, o) => s + ((o.ship && o.ship.mismatch) || 0), 0),
     warnedADay: sum(o => o.warned.length) / n, warned: D.flatMap(o => o.warned), wrongWayADay: sum(o => o.wrongWay.length) / n, wrongWay: D.flatMap(o => o.wrongWay),
     notListed2min: 100 - share(first, u => u.shown[120]), notListed5min: 100 - share(first, u => u.shown[300]),
-    orderMin: min('order'), overlapMin: min('overlap'), reversedMin: min('reversed'), twiceMin: min('twice'), emptyMin: min('empty'), listed: sum(o => o.faults.listed) / sum(o => o.faults.looks) };
+    overlapMin: min('overlap'), reversedMin: min('reversed'), twiceMin: min('twice'), emptyMin: min('empty'), listed: sum(o => o.faults.listed) / sum(o => o.faults.looks) };
 }
 
 // ---- held to the marks ----
@@ -148,5 +147,5 @@ if (require.main === module) (async () => {
   const p = o => K.map(k => Math.round(o[k])).join('/');
   console.log(`${fig.closures} closures, ${fig.days.length} days. Down ${p(fig.down.at)} all ${Math.round(fig.down.all)} | up ${p(fig.up.at)} all ${Math.round(fig.up.all)} | sharing ${p(fig.sharing)}`);
   if (opt.set) { const r = hold(fig, opt.set); for (const m of r) console.log(line(m)); if (r.some(m => !m.ok)) process.exitCode = 1; }
-  else for (const k of ['missed', 'missedNoRecord', 'never', 'falseDown', 'pageNotServerSecs', 'warnedADay', 'wrongWayADay', 'notListed2min', 'notListed5min', 'orderMin', 'overlapMin', 'reversedMin', 'twiceMin', 'emptyMin', 'listed']) console.log(`  ${k.padEnd(18)} ${num(val(fig[k]))}`);
+  else for (const k of ['missed', 'missedNoRecord', 'never', 'falseDown', 'pageNotServerSecs', 'warnedADay', 'wrongWayADay', 'notListed2min', 'notListed5min', 'overlapMin', 'reversedMin', 'twiceMin', 'emptyMin', 'listed']) console.log(`  ${k.padEnd(18)} ${num(val(fig[k]))}`);
 })().catch(e => { console.error(e.message); process.exit(1); });

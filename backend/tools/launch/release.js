@@ -4,7 +4,8 @@
  * Nothing leaves the Mac. Each is done once per batch, kept, and done again only if what it checked has changed:
  *   others    the live crossings are not touched. No shared code or settings changed = nothing to check. Otherwise each live
  *             crossing's page is replayed on two days (a weekday, a Sunday) by the version now live and by this one: every
- *             change the page was sent must be the same, byte for byte (Rich, 23 Dec 2026: launching one crossing never changes another)
+ *             change the page was sent must be the same, byte for byte (Rich, 23 Dec 2026: launching one crossing never changes another).
+ *             Done again only when the server's code or that crossing's own files change: a commit of tests or tools repeats nothing
  *   server    this commit's real server, run for 30 minutes over a recorded half hour with real closures at every crossing (tools/server-run.js)
  *   history   each new crossing's run history up to the newest whole day, ready for the server (tools/launch/merge-runs.js puts it there)
  */
@@ -19,6 +20,8 @@ const sharedChanges = (root, from = 'origin/backend-v2') => git(root, 'diff', '-
 const liveIds = (root, from = 'origin/backend-v2') => git(root, 'ls-tree', '--name-only', from, 'backend/config/crossings/').split('\n').map(f => path.basename(f)).filter(f => /^[\w-]+\.json$/.test(f)).map(f => f.slice(0, -5));
 // the live crossings' own files must be what is live, whatever else the branch did
 const touched = (root, ids, from = 'origin/backend-v2') => !ids.length ? [] : git(root, 'diff', '--name-only', from, 'HEAD', '--', ...ids.flatMap(id => [`backend/config/crossings/${id}.json`, `backend/config/crossings/${id}.routes.json`])).split('\n').filter(Boolean);
+// what a crossing's page is made from at one commit: the shared code and settings, and that crossing's own files
+const madeFrom = (root, rev, id) => git(root, 'ls-tree', '-r', rev, '--', ...SHARED).split('\n').filter(l => { const f = l.split('\t')[1]; return f && (!OWN.test(f) || [`${id}.json`, `${id}.routes.json`].includes(path.basename(f))); }).join('\n');
 function same(a, b) {   // two page recordings: null when the same, else where they part
   const [x, y] = [a, b].map(f => zlib.gunzipSync(fs.readFileSync(f)).toString('utf8').split('\n')); if (x.length < 100) return `only ${x.length} lines recorded: the replay said nothing`;
   for (let i = 0; i < Math.max(x.length, y.length); i++) if (x[i] !== y[i]) return `line ${i + 1} of ${x.length}: ${String(x[i]).slice(0, 120)} | ${String(y[i]).slice(0, 120)}`; return null;
@@ -49,7 +52,7 @@ async function release(ids, opt, L) {
   const shared = sharedChanges(ROOT), edited = touched(ROOT, live);
   if (edited.length) throw new Stop(`a live crossing's own files differ from what is live: ${edited.join(', ')}`, 'that is a change at a live crossing, not a launch: take it out, or to Rich');
 
-  const others = shared.length ? step('others', [shared, git(ROOT, 'rev-parse', 'origin/backend-v2').trim(), head, live], [], async () => {
+  const others = shared.length ? step('others', [shared, live.map(id => [id, madeFrom(ROOT, 'origin/backend-v2', id), madeFrom(ROOT, 'HEAD', id)])], [], async () => {
     const A = w('live/backend'), days = [[...whole].reverse().find(d => wd(d) % 6), [...whole].reverse().find(d => wd(d) === 0)].filter(Boolean); fs.rmSync(w('live'), { recursive: true, force: true }); fs.mkdirSync(w('live'), { recursive: true });
     execFileSync('bash', ['-c', `set -o pipefail; git -C "$1" archive origin/backend-v2 backend/src backend/config backend/data backend/package.json | tar -x -C "$2"`, 'x', top, w('live')]); fs.cpSync(path.join(ROOT, 'tools'), path.join(A, 'tools'), { recursive: true });   // the live code, replayed by the same tools
     const jobs = [], page = path.join(opt.main, 'shared');
@@ -61,8 +64,8 @@ async function release(ids, opt, L) {
       const text = fs.readFileSync(def, 'utf8'), dw = path.join(pack, 'darwin'), hist = fs.existsSync(path.join(pack, 'runs')) ? path.join(pack, 'runs') : null;
       for (const d of days) { let darwin = null; if (/"board":\s*\{\s*"/.test(text) && fs.existsSync(dw) && fs.readdirSync(dw).some(f => f.includes(d))) { darwin = w(`darwin-${id}-${d}.jsonl.gz`); if (!fs.existsSync(darwin)) await c.run(`darwin-${id}-${d}`, 'replay/darwin-cut.js', [dw, `${dayShift(d, -1)}T21:00:00Z`, `${dayShift(d, 1)}T01:00:00Z`, darwin, def]); }
         for (const [arm, root] of [['live', A], ['new', ROOT]]) jobs.push({ id, d, arm, root, tt, logs: cx.cut, page, more: [...(JSON.parse(text).liveBarrier ? [] : ['--page-only']), ...(darwin ? ['--darwin', darwin] : []), ...(hist ? ['--hist', hist] : [])] }); } }
-    const from = { live: git(ROOT, 'rev-parse', 'origin/backend-v2').trim(), new: git(ROOT, 'rev-parse', 'HEAD:backend/src').trim() + git(ROOT, 'rev-parse', 'HEAD:backend/config').trim() }, tool = code('tools/replay/replay-day.js');
-    await pool(jobs, 3, async j => { const O = w(`others/${j.id}/${j.arm}`), kept = path.join(O, `${j.d}.key`), key = hash([from[j.arm], tool, j.more, fileText(path.join(page, 'predict.js'))]); fs.mkdirSync(O, { recursive: true }); if (fileText(kept) === key) return;   // replayed already, by this very version
+    const tool = code('tools/replay/replay-day.js'), pageCode = ['predict.js', 'closure-card.js', 'stream.js'].map(f => fileText(path.join(page, f)));
+    await pool(jobs, 3, async j => { const O = w(`others/${j.id}/${j.arm}`), kept = path.join(O, `${j.d}.key`), key = hash([madeFrom(ROOT, j.arm === 'live' ? 'origin/backend-v2' : 'HEAD', j.id), tool, j.more, pageCode]); fs.mkdirSync(O, { recursive: true }); if (fileText(kept) === key) return;   // replayed already, by this very version
       await c.run(`others-${j.id}-${j.d}-${j.arm}`, 'replay/replay-day.js', [j.id, j.d, path.join(O, `${j.d}.json`), '--logs', j.logs, '--tt', j.tt, '--page', j.page, '--closures-dump', path.join(O, `${j.d}.page.jsonl.gz`), ...j.more], { heavy: 'replay', root: j.root }); fs.writeFileSync(kept, key); });
     const bad = live.flatMap(id => days.map(d => [id, d, same(w(`others/${id}/live/${d}.page.jsonl.gz`), w(`others/${id}/new/${d}.page.jsonl.gz`))])).filter(x => x[2]); if (bad.length) throw new Stop(`this version changes a live crossing's page: ${bad.map(x => `${x[0]} ${x[1]}, ${x[2]}`).join('; ')}`, 'switch the change on by name in the new crossing (engineFixes), never for all');
     return `${live.join(', ')}: every page the same on ${days.join(' and ')}, live and new version (shared code changed: ${shared.length} files)`; }) : Promise.resolve(say(`others: no shared code or setting changed, so ${live.join(', ')} cannot`));
@@ -76,7 +79,7 @@ async function release(ids, opt, L) {
     const cfg = path.join(ROOT, 'config/crossings'), codes = fs.readdirSync(cfg).filter(f => /^[\w-]+\.json$/.test(f)).map(f => (JSON.parse(fs.readFileSync(path.join(cfg, f))).liveBarrier || {}).crossing).filter(Boolean);
     const bf = path.join(logs, 'sclass', `barrier-${day}.jsonl`), lines = (fs.existsSync(`${bf}.gz`) ? zlib.gunzipSync(fs.readFileSync(`${bf}.gz`)).toString() : fs.readFileSync(bf, 'utf8')).split('\n').filter(Boolean), pick = busyFrom(lines, codes, day, +minutes);
     say(`server: ${day} from ${pick.from}, real closures to hold the pages to: ${codes.map((x, i) => `${x} ${pick.n[i]}`).join(', ')}`); if (!pick.least) throw new Stop(`no ${minutes} minutes of ${day} has a real closure at every crossing`, 'run it for longer: --minutes 60');
-    await c.run('server', 'server-run.js', ['--day', day, '--from', pick.from, '--minutes', minutes, '--logs', logs, '--tt', fullFor(day), '--corpus', opt.corpus, '--without', ids.join(','), '--out', w('server.json')], { heavy: 'server' }); return `the real server ran ${minutes} minutes of ${day} from ${pick.from} with every crossing on: PASS`; });
+    await c.run('server', 'server-run.js', ['--day', day, '--from', pick.from, '--minutes', minutes, '--logs', logs, '--tt', fullFor(day), '--corpus', opt.corpus, '--out', w('server.json')], { heavy: 'server' }); return `the real server ran ${minutes} minutes of ${day} from ${pick.from} with every crossing on: PASS`; });
 
   const history = pool(ids, 1, id => { const x = context(id, opt), days = x.state.days, from = dayShift(days.test[days.test.length - 1], 0), O = x.w('server-runs'), tt = x.w('tt'), def = path.join(ROOT, 'config/crossings', `${id}.json`);
     return step(`history-${id}`, [from, newest, hash(fs.readFileSync(def, 'utf8')), code('tools/seed-runs.js')], [O], async () => { const span = []; for (let d = dayShift(from, -1); d <= newest; d = dayShift(d, 1)) span.push(d); const need = span.filter(d => !fs.existsSync(path.join(tt, `cif-${d}.json.gz`)));
@@ -87,4 +90,4 @@ async function release(ids, opt, L) {
   const r = await Promise.allSettled([others, server, history]), bad = r.find(x => x.status === 'rejected'); if (bad) throw bad.reason;
   c.state.done = new Date().toISOString(); c.state.commit = head; c.save(); say(`READY for "go": ${ids.join(', ')} at ${head}`);
 }
-module.exports = { release, sharedChanges, liveIds, touched, same, busyFrom, OWN };
+module.exports = { release, sharedChanges, liveIds, touched, madeFrom, same, busyFrom, OWN };

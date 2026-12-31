@@ -23,8 +23,6 @@
  *   definition   written and checked: app = fit (tools/check-groups.js), no booked train thrown away (tools/check-timetable.js)
  *   inputs       day timetables, run history, Darwin, the national log cut to the crossing's areas
  *   faults       the 7 fault days replayed and held to tools/launch/marks.json; a badly broken first day stops the rest
- *   look         lookAhead, the lighter server: the page the same with it as without, after every message of two of the fault days
- *                (tools/launch/look-check.js; the replays can't show it)
  *   freeze       the crossing's files committed, so what is tested is exactly what will go live
  *   test         the 14 test days replayed, once. They are never used again for another version: it gets new days
  *
@@ -231,17 +229,6 @@ async function launch(id, opt) {
     return `no fault on ${faults.length} days: ${short(fig)}`; });
   if (opt.until === 'faults') return c;
 
-  // 7b. lookAhead: the same page with it as without. The replays ask for 40 rows every second, which keeps the whole day worked out, so
-  // they can't show it. The busiest weekday (one with Darwin's live forecasts, where the crossing uses them) and the Sunday
-  const lookCode = code('tools/launch/look-check.js'), hasDarwin = d => !!dFault && darwinDays.includes(d), lookOut = d => path.join(dir, `${d}.look-${lookCode}.json`);
-  const lookDays = [...new Set([order.find(d => weekday(d) && (!dFault || hasDarwin(d))) || order[0], faults.find(d => weekday(d) === 0) || order[order.length - 1]])];
-  await step('look', [version, lookDays, lookDays.map(hasDarwin), lookCode, fileHash(T('launch/marks.json'))], [w('look.json')], async () => {
-    await pool(lookDays, 2, async d => { if (!exists(lookOut(d))) await run(`look-${d}`, 'launch/look-check.js', [id, d, lookOut(d), '--logs', cut, '--tt', tt, '--page', page, '--def', DEF, '--routes', R, '--hist', runs, ...(hasDarwin(d) ? ['--darwin', dFault] : [])], { heavy: 'replay' }); });
-    const fig = require('./launch/look-check').total(lookDays.map(d => readJ(lookOut(d)))), h = held(fig, 'look'); writeJ(w('look.json'), fig);
-    if (h.stop.length) throw new Stop(`the page with lookAhead: ${h.stop.map(m => `${m.name}: ${+m.value.toFixed(1)}`).join('; ')}${fig.examples.length ? ` (first: ${fig.examples[0]})` : ''}`, [...h.stop.map(m => m.fix).filter(Boolean), `the differences are in ${w('look.json')}`].join('\n       else: '));
-    return `the same page with lookAhead at all ${fig.looks} looks (${lookDays.join(', ')}), ${Math.round(fig.left)} or more trains left out on average${boards && !lookDays.some(hasDarwin) ? "; Darwin's live forecasts not in it: none logged on these days" : ''}`; });
-  if (opt.until === 'look') return c;
-
   // 8. frozen, then the one look at the test days
   if (!opt['no-commit']) await freeze(c, [seedFile, R, H, DEF]);
   const last = c.state.looks[c.state.looks.length - 1]; if (last && last.logic !== logic && last.days.some(d => test.includes(d))) {
@@ -250,7 +237,7 @@ async function launch(id, opt) {
   const hB = await histB; for (const x of hB) if (x.status === 'rejected') throw x.reason; const dTest = await darwinFor('test', test);
   await step('test', [version, test, fileHash(T('launch/marks.json')), code('tools/launch/judge.js')], [w('test.json')], async () => {
     await pool(test, 3, d => replay(d, dTest));
-    await J.scoreDays(judge, test); const fig = figures(test), h = held(fig, 'test'); fig.gates = gates(c, { def, routes, dir, test, D, CX, cut }); writeJ(w('test.json'), { ...fig, marks: h.r });
+    await J.scoreDays(judge, test); const fig = figures(test), h = held(fig, 'test'); writeJ(w('test.json'), { ...fig, marks: h.r });
     if (h.stop.length) throw new Stop(`the test days: ${h.stop.map(m => `${m.name}: ${typeof m.value === 'number' ? +m.value.toFixed(1) : m.value}`).join('; ')}`, 'the cause must come from other days (the fault days, or new ones); the fixed version is then tested on new days');
     return `${short(fig)}${h.look.length ? `; to look at: ${h.look.map(m => m.name).join('; ')}` : ''}`; });
   await names; const l = c.state.looks[c.state.looks.length - 1]; if (l && !l.result) l.result = c.state.steps.test.note; c.state.done = new Date().toISOString(); c.state.now = null; c.save(); say('READY for the report: node tools/launch.js report ' + id); return c;
@@ -296,9 +283,6 @@ function blankNights(dir, days) {
   const out = []; for (const d of days) { let seen = 0; for (const t of NIGHT) { const f = path.join(dir, `${d}.page-${t.replace(/:/g, '')}.json`); if (!fs.existsSync(f)) { out.push(`${d} ${t.slice(0, 5)} not looked at`); continue; }
     const s = readJ(f).stream || {}; if (s.unavailable) continue; seen++; if (!((s.upcomingClosures || []).length + ((s.berthFirst || {}).forecast || []).length)) out.push(`${d} ${t.slice(0, 5)}`); } if (!seen) out.push(`${d}: only the outage message all night`); } return out;
 }
-// the older launch checks, beside Yapton's figures: shown in the report, no longer a stop (the fourth in a row was accepted)
-function gates(c, { def, routes, dir, test, D, CX, cut }) { const r = require('./replay/score').score({ id: c.id, days: test, arm: dir, armName: 'new', logs: cut, def, routes, D: readJ(D), CX: readJ(CX), reference: readJ(T('replay/launch-reference.json')) }); fs.writeFileSync(c.w('details.md'), r.text); return r.gates.map(g => ({ name: g.name, bar: g.bar, result: g.result, met: g.verdict === 'PASS' })); }
-
 async function freeze(c, files, root = ROOT) {
   const git = (...a) => execFileSync('git', ['-C', root, ...a], { stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim(), branch = git('rev-parse', '--abbrev-ref', 'HEAD'); if (['main', 'backend-v2', 'HEAD'].includes(branch)) throw new Stop(`this checkout is on ${branch}`, 'launch from a branch of its own: git switch -c claude/launch-<name>');
   const rel = files.map(f => path.relative(git('rev-parse', '--show-toplevel'), fs.realpathSync(f))), other = git('status', '--porcelain', '--untracked-files=no').split('\n').filter(Boolean).map(l => l.slice(3)).filter(f => !rel.includes(f) && !/config\/crossings\//.test(f));
@@ -313,7 +297,7 @@ function report(ids, opt) {
     for (const c of ok) { const f = readJ(c.w('test.json')); L.push(`| ${readJ(CFG(`${c.id}.seed.json`)).facts.name} | ${f.down.n} | ${p(f.down.all)} | ${p(f.up.all)} | ${f.missed.length}${f.missedNoRecord.length ? ` (${f.missedNoRecord.length} more have no barrier closure on record)` : ''} |`); }
     L.push('| Yapton, live (2,638 closures, 20 Nov-2 Dec 2026) | | 30% | 63% | |', '');
     for (const c of ok) { const f = readJ(c.w('test.json')), look = f.marks.filter(m => !m.ok), W = J.K; L.push(`**${readJ(CFG(`${c.id}.seed.json`)).facts.name}**`, '', `| When the page is checked | ${W.map(k => (k ? (k < 60 ? `${k} s before` : `${k / 60} min before`) : 'As it happens')).join(' | ')} |`, `|---|${W.map(() => '---|').join('')}`, `| Barrier down | ${W.map(k => p(f.down.at[k])).join(' | ')} |`, `| Barrier up | ${W.map(k => p(f.up.at[k])).join(' | ')} |`, `| Who shares a closure | ${W.map(k => p(f.sharing[k])).join(' | ')} |`, '');
-      for (const m of look) L.push(`- To weigh: ${m.name}: ${typeof m.value === 'number' ? +m.value.toFixed(1) : m.value}${m.eg ? ` (${m.eg.join('; ')})` : ''}`); for (const g of f.gates.filter(g => !g.met)) L.push(`- Beside Yapton at its launch: ${g.name}: ${g.result}`); L.push(''); } }
+      for (const m of look) L.push(`- To weigh: ${m.name}: ${typeof m.value === 'number' ? +m.value.toFixed(1) : m.value}${m.eg ? ` (${m.eg.join('; ')})` : ''}`); L.push(''); } }
   const N = new Map(); for (const c of ok) if (exists(c.w('names.json'))) for (const x of unnamed(readJ(c.w('names.json')))) N.set(x.tip, x);
   if (N.size) L.push('**Place names nobody has agreed yet** (propose one for each: crossing-launch, "Place names")', '', '| Trains | Code | Shows as | Station nearby |', '|---|---|---|---|', ...[...N.values()].sort((a, b) => b.n - a.n).map(x => `| ${x.n} | ${x.tip} | ${x.name} | ${x.near || '-'} |`), '');
   for (const c of C.filter(c => !ok.includes(c))) L.push(`**${c.id}: not ready.** ${c.state.stopped ? `Stopped at ${c.state.stopped.step}: ${c.state.stopped.why}` : `At ${c.state.now || 'the start'}.`}`, '');

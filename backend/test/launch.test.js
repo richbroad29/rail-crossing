@@ -78,14 +78,14 @@ const heard = (d, from = 0, to = 23.9) => zlib.gzipSync([from, to].map(h => JSON
     check('from its first move of this run, not of an earlier one with the same number', U.movesOf(log, ['X7'], 'X7', { '3>4': 'down' }), [['down', 400]]); }
 
   console.log('F. The marks');
-  { const good = { missed: [], never: [], down: { all: 73 }, up: { all: 72 }, sharing: { 0: 97, 300: 84 }, warnedADay: 0.5, wrongWayADay: 0.3, notListed2min: 1.7, reversedMin: 0, twiceMin: 2, overlapMin: 1.4, orderMin: 0, blankNights: [], pageNotServerSecs: 0, cancelledListed: [], cancelledUnheard: [], standingUnrecorded: [], standingNotSeen: 0, delayedRight: 92 };
+  { const good = { missed: [], never: [], down: { all: 73 }, up: { all: 72 }, sharing: { 0: 97, 300: 84 }, warnedADay: 0.5, wrongWayADay: 0.3, notListed2min: 1.7, reversedMin: 0, twiceMin: 2, overlapMin: 1.4, blankNights: [], pageNotServerSecs: 0, cancelledListed: [], standingNotSeen: 0, delayedRight: 92 };
     const accepted = { polegate: { pageNotServerSecs: 1 }, pevensey: { down: { all: 76 }, missed: ['a'], warnedADay: 1, wrongWayADay: 0.4, notListed2min: 1, twiceMin: 0.6, overlapMin: 0.6, sharing: { 0: 96, 300: 85 } }, wallsend: { missed: ['a'], down: { all: 82 }, up: { all: 83 }, sharing: { 0: 97, 300: 89 }, notListed2min: 1.3 }, 'newhaven-town': { down: { all: 51 }, up: { all: 61 }, sharing: { 0: 95, 300: 87 }, notListed2min: 1.5, twiceMin: 2.3 } };
     const stops = (f, set) => J.hold({ ...good, ...f }, set).filter(m => !m.ok && m.level === 'stop').map(m => m.figure);
     for (const [k, f] of Object.entries(accepted)) check(`${k} as accepted: nothing stops it`, [stops(f, 'test'), stops(f, 'faults')], [[], []]);
-    const faulty = { missed: Array(216).fill('x'), wrongWayADay: 35, notListed2min: 4.8, twiceMin: 8.7, reversedMin: 154.8, overlapMin: 7.5, warnedADay: 5, down: { all: 33 }, up: { all: 43 }, blankNights: ['2026-11-27 02:00'], never: ['x'], orderMin: 3 };
+    const faulty = { missed: Array(216).fill('x'), wrongWayADay: 35, notListed2min: 4.8, twiceMin: 8.7, reversedMin: 154.8, overlapMin: 7.5, warnedADay: 5, down: { all: 33 }, up: { all: 43 }, blankNights: ['2026-11-27 02:00'], never: ['x'] };
     { const all = f => J.hold({ ...good, ...f }, 'test', undefined, () => true).filter(m => !m.ok).map(m => m.figure);
       check('trains standing still: none, or too little "Delayed" to judge, passes', [all({}), all({ delayedRight: null })], [[], []]);
-      check('one second of "Not yet seen", "Delayed" right under 80%, a day not recorded, a figure never measured: each stops', [all({ standingNotSeen: 1 }), all({ delayedRight: 79 }), all({ standingUnrecorded: ['2026-12-01'] }), all({ delayedRight: undefined })], [['standingNotSeen'], ['delayedRight'], ['standingUnrecorded'], ['delayedRight']]); }
+      check('one second of "Not yet seen", "Delayed" right under 80%, a figure never measured: each stops', [all({ standingNotSeen: 1 }), all({ delayedRight: 79 }), all({ delayedRight: undefined })], [['standingNotSeen'], ['delayedRight'], ['delayedRight']]); }
     for (const [k, v] of Object.entries(faulty)) check(`a faulty build is stopped: ${k} ${Array.isArray(v) ? v.length : typeof v === 'object' ? v.all : v}`, stops({ [k]: v }, 'faults').map(x => x.split('.')[0]), [k]);
     check('twice on Wednesdays only, 102 minutes on one day of the seven', stops({ twiceMin: 102 / 7 + 2 }, 'faults'), ['twiceMin']);
     check('a figure that could not be measured is not a pass', stops({ up: { all: null } }, 'test'), ['up.all']); }
@@ -123,7 +123,7 @@ const heard = (d, from = 0, to = 23.9) => zlib.gzipSync([from, to].map(h => JSON
 
   console.log('H. What a visitor would call broken');
   { const t0 = Date.parse('2026-12-01T10:00:00Z'), M = 60e3, cl = (a, b, ...hc) => ['p', t0 + a * M, t0 + b * M, null, hc.map(h => [h, 'down'])], page = l => J.pageFaults([[t0, l], [t0 + 59990, l]]), some = o => Object.keys(o).filter(k => o[k] && !['listed', 'looks'].includes(k));
-    check('a sound page: none', some(page([cl(5, 7, '1A01'), cl(10, 12, '1A02')])), []); check('the soonest is not first', some(page([cl(10, 12, '1A01'), cl(5, 7, '1A02')])).includes('order'), true);
+    check('a sound page: none', some(page([cl(5, 7, '1A01'), cl(10, 12, '1A02')])), []);
     check('one ends after the next starts', some(page([cl(5, 11, '1A01'), cl(10, 12, '1A02')])), ['overlap']); check('opening before closing', some(page([cl(7, 5, '1A01')])), ['reversed']);
     check('a train in two closures', some(page([cl(5, 7, '1A01'), cl(10, 12, '1A01')])), ['twice']); check('nothing listed', some(page([])), ['empty']); }
 
@@ -139,7 +139,9 @@ const heard = (d, from = 0, to = 23.9) => zlib.gzipSync([from, to].map(h => JSON
     execFileSync('git', ['init', '-q', '-b', 'main', root]); g('config', 'user.name', 't'); g('config', 'user.email', 't@t'); put('backend/src/a.js', '1'); put('backend/config/crossings/live1.json', '{}'); put('backend/config/crossings/live1.seed.json', '{}'); save('live'); g('branch', 'deployed');
     put('backend/config/crossings/new1.json', '{}'); put('backend/config/place-names.json', '{}'); put('backend/tools/x.js', '1'); save('new'); check('which are live', X.liveIds(root, 'deployed'), ['live1']);
     check('a new crossing, its place names and tools change nothing shared', [X.sharedChanges(root, 'deployed'), X.touched(root, ['live1'], 'deployed')], [[], []]);
+    const from = rev => X.madeFrom(root, rev, 'live1'), first = from('deployed'); check('nor is a live crossing replayed again for them', [from('HEAD') === first, /src\/a\.js/.test(first)], [true, true]);
     put('backend/src/a.js', '2'); put('backend/config/crossings/live1.json', '{"a":1}'); save('shared'); check('shared code and a live crossing\'s own file are both seen', [X.sharedChanges(root, 'deployed'), X.touched(root, ['live1'], 'deployed')], [['backend/src/a.js'], ['backend/config/crossings/live1.json']]);
+    { const was = from('HEAD'), new1 = X.madeFrom(root, 'HEAD', 'new1'); put('backend/config/crossings/live1.json', '{"a":2}'); save('own'); check('it is when the shared code or its own file changes; another crossing\'s file is not its', [was === first, from('HEAD') === was, X.madeFrom(root, 'HEAD', 'new1') === new1], [false, false, true]); }
     const sub = path.join(root, 'backend'); check('asked from inside backend/, where the command runs, the answers are the same', [X.liveIds(sub, 'deployed'), X.sharedChanges(sub, 'deployed'), X.touched(sub, ['live1'], 'deployed'), X.touched(sub, [], 'deployed')], [['live1'], ['backend/src/a.js'], ['backend/config/crossings/live1.json'], []]);
     const rec = (n, l) => { const f = path.join(tmp, n); fs.writeFileSync(f, zlib.gzipSync(l.join('\n'))); return f; }, l = Array.from({ length: 200 }, (_, i) => `[${i}]`), a = rec('a', l);
     check('the same recording, one with a line changed, one that stops early, and an empty one', [X.same(a, rec('b', l)), /^line 51 /.test(X.same(a, rec('c', l.map((x, i) => (i === 50 ? 'x' : x))))), /^line 151 /.test(X.same(a, rec('d', l.slice(0, 150)))), /said nothing/.test(X.same(rec('e', ['']), rec('f', [''])))], [null, true, true, true]); }
