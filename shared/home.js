@@ -381,6 +381,12 @@
           })
         } });
         var r = byZoom(function (v) { return v; });
+        // Live names only from about village scale (zoom 11), never over the whole-GB view.
+        // Under every dot (Rich, 31 Dec 2026): Pevensey's name ran across Wallsend's dot and hid whether it was closed.
+        map.addLayer({ id: 'live-label', type: 'symbol', source: 'crossings', filter: ['get', 'live'], minzoom: 11,
+          layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 13,
+            'text-anchor': 'left', 'text-offset': [1, 0], 'text-allow-overlap': true },
+          paint: { 'text-color': tok('pin-label'), 'text-halo-color': tok('pin-label-halo'), 'text-halo-width': 1.6 } });
         map.addLayer({ id: 'soon-dots', type: 'circle', source: 'crossings', filter: ['!', ['get', 'live']],
           paint: { 'circle-radius': r, 'circle-color': tok('pin-soon'), 'circle-stroke-color': tok('pin-soon-ring'), 'circle-stroke-width': DOT.w } });
         map.addLayer({ id: 'sel-dot', type: 'circle', source: 'crossings', filter: ['==', ['get', 'n'], -1],
@@ -415,11 +421,6 @@
           layout: { 'icon-image': signs, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
             'icon-size': byZoom(function (v) { return v / SIGN_R; }) },
           paint: { 'icon-opacity': ['match', S, 'closed', 1, 0] } });
-        // Live names only from about village scale (zoom 11), never over the whole-GB view.
-        map.addLayer({ id: 'live-label', type: 'symbol', source: 'crossings', filter: ['get', 'live'], minzoom: 11,
-          layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 13,
-            'text-anchor': 'left', 'text-offset': [1, 0], 'text-allow-overlap': true },
-          paint: { 'text-color': tok('pin-label'), 'text-halo-color': tok('pin-label-halo'), 'text-halo-width': 1.6 } });
         // You are here: the phones' own blue dot (white ring, soft shadow), above everything.
         map.addLayer({ id: 'you-shadow', type: 'circle', source: 'you', filter: ['==', ['geometry-type'], 'Point'],
           paint: { 'circle-radius': 9.5, 'circle-color': tok('pin-you-shadow'), 'circle-blur': 0.6, 'circle-translate': [0, 1] } });
