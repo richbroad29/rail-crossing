@@ -260,14 +260,18 @@
     // One drawn size on every device (Rich, 4 Dec 2026; until then a mouse got smaller marks): a screen pixel looks
     // about the same size on a phone held close and on a computer further away, and the closed dot's bar needs the
     // room. Only the invisible tap area differs: a finger needs more than a mouse.
+    // One size for every crossing too, live or coming soon (Rich, 31 Dec 2026; until then a live dot was 2.65 px wider):
+    // with several live crossings close together the wider dots covered each other more than they need to. Colour, and
+    // the closed dot's bar, tell them apart. r = zoom, radius pairs; w = the white ring round it.
     var DOT = { r: [4, 2.5, 7, 3, 9, 4, 12, 5], w: 1, tol: FINE ? 5 : 14 };
-    // Live dots: a fixed margin wider than the phone's coming-soon dot at every zoom (Rich, 4 Dec 2026): visible when
-    // zoomed out without dwarfing their neighbours. The margin keeps the street-level size Rich chose (radius 6.325:
-    // halfway between the old live pin, 6.5, and the coming-soon dot, 5, then 10% larger across), so a live dot is
-    // always 2.65 px wider than a coming-soon one. Plain like them: a white ring, no halo (the halo read as "you are here").
-    var SOON_R = [4, 2.5, 7, 3, 9, 4, 12, 5], LIVE_PLUS = 1.1 * (6.5 + 5) / 2 - 5;
-    var LIVE = { r: SOON_R.map(function (v, i) { return i % 2 ? Math.round((v + LIVE_PLUS) * 1000) / 1000 : v; }), w: 1.5 };
-    var BAR_REF = 10;   // the dot radius the closed dot's bar image is drawn for (scaled with the dot)
+    // The dot's radius at every zoom, through fn: a style expression that grows with the map.
+    function byZoom(fn) { return ['interpolate', ['linear'], ['zoom']].concat(DOT.r.map(function (v, i) { return i % 2 ? fn(v) : v; })); }
+    // The dot's radius at one zoom, as the map works it out (byZoom above).
+    function radiusAt(z) {
+      for (var i = 2, d = DOT.r; i < d.length; i += 2) if (z <= d[i]) return d[i - 1] + (d[i + 1] - d[i - 1]) * (z - d[i - 2]) / (d[i] - d[i - 2]);
+      return d[d.length - 1];
+    }
+    var SIGN_R = 5;     // the red disc's radius in the closed sign's pictures (scaled to the dot's size on the map)
     var SEL_BAND = 2.5; // how much of a highlighted live dot's dark disc shows outside its white ring (sel-live)
     var EMPTY = { type: 'FeatureCollection', features: [] };
     var GB = [[-6.3, 49.95], [1.8, 58.7]];
@@ -376,7 +380,7 @@
               properties: { n: e.n, live: !!e.id, name: e.name } };
           })
         } });
-        var r = ['interpolate', ['linear'], ['zoom']].concat(DOT.r);
+        var r = byZoom(function (v) { return v; });
         map.addLayer({ id: 'soon-dots', type: 'circle', source: 'crossings', filter: ['!', ['get', 'live']],
           paint: { 'circle-radius': r, 'circle-color': tok('pin-soon'), 'circle-stroke-color': tok('pin-soon-ring'), 'circle-stroke-width': DOT.w } });
         map.addLayer({ id: 'sel-dot', type: 'circle', source: 'crossings', filter: ['==', ['get', 'n'], -1],
@@ -385,21 +389,31 @@
         // tapped dot's dark disc and white ring, drawn just wider than the live dot and UNDER it, so the barrier's own
         // green or red still shows in the middle (red, amber and green belong to the barrier alone). Rich, 17 Dec 2026.
         map.addLayer({ id: 'sel-live', type: 'circle', source: 'crossings', filter: ['==', ['get', 'n'], -1],
-          paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom']].concat(LIVE.r.map(function (v, i) { return i % 2 ? v + LIVE.w + SEL_BAND : v; })),
+          paint: { 'circle-radius': byZoom(function (v) { return v + DOT.w + SEL_BAND; }),
             'circle-color': tok('pin-selected'), 'circle-stroke-color': tok('pin-selected-ring'), 'circle-stroke-width': 2 } });
         // Live dots: green while the barriers are up, red with a white bar while down, hollow with no live data (set
         // per crossing by DOTS below, as feature state). Until DOTS says, hollow: never a green it cannot vouch for.
         var S = ['coalesce', ['feature-state', 's'], 'none'], ring = tok('pin-live-ring');
-        var lr = ['interpolate', ['linear'], ['zoom']].concat(LIVE.r);
+        // The hollow dot's dark ring (2 px) goes inside the size, so it is no wider than the others with their white ring.
         map.addLayer({ id: 'live-dot', type: 'circle', source: 'crossings', filter: ['get', 'live'],
-          paint: { 'circle-radius': lr,
-            'circle-color': ['match', S, 'closed', tok('pin-closed'), 'open', tok('pin-open'), tok('pin-nodata')],
-            'circle-stroke-color': ['match', S, 'closed', ring, 'open', ring, tok('pin-nodata-ring')],
-            'circle-stroke-width': ['match', S, 'closed', LIVE.w, 'open', LIVE.w, 2] } });
-        map.addImage('rc-bar', barImage(ring), { pixelRatio: 4 });
-        map.addLayer({ id: 'live-bar', type: 'symbol', source: 'crossings', filter: ['get', 'live'],
-          layout: { 'icon-image': 'rc-bar', 'icon-allow-overlap': true, 'icon-ignore-placement': true,
-            'icon-size': ['interpolate', ['linear'], ['zoom']].concat(LIVE.r.map(function (v, i) { return i % 2 ? v / BAR_REF : v; })) },
+          paint: { 'circle-radius': byZoom(function (v) { return ['match', S, 'open', v, v + DOT.w - 2]; }),
+            'circle-color': ['match', S, 'open', tok('pin-open'), tok('pin-nodata')],
+            'circle-stroke-color': ['match', S, 'open', ring, tok('pin-nodata-ring')],
+            'circle-stroke-width': ['match', S, 'open', DOT.w, 2],
+            'circle-opacity': ['match', S, 'closed', 0, 1], 'circle-stroke-opacity': ['match', S, 'closed', 0, 1] } });
+        // A closed crossing is always on top (Rich, 31 Dec 2026): over an open one, one with no live data and a
+        // coming-soon one, wherever dots overlap. MapLibre can't order one layer's dots by feature state, so the closed
+        // ones have a layer of their own above it (each dot shows in one of the two, never both). Each is one picture,
+        // ring, disc and bar together: with the bar in a layer of its own, a covered dot's bar showed across the dot
+        // covering it. One picture per zoom, so the white ring stays as wide as the other dots' ring.
+        var signs = ['step', ['zoom'], 'rc-closed-4'];
+        for (var z = 4; z <= 12; z++) {
+          map.addImage('rc-closed-' + z, closedSign(radiusAt(z), tok('pin-closed'), ring), { pixelRatio: SIGN_PX });
+          if (z > 4) signs.push(z, 'rc-closed-' + z);
+        }
+        map.addLayer({ id: 'closed-dot', type: 'symbol', source: 'crossings', filter: ['get', 'live'],
+          layout: { 'icon-image': signs, 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+            'icon-size': byZoom(function (v) { return v / SIGN_R; }) },
           paint: { 'icon-opacity': ['match', S, 'closed', 1, 0] } });
         // Live names only from about village scale (zoom 11), never over the whole-GB view.
         map.addLayer({ id: 'live-label', type: 'symbol', source: 'crossings', filter: ['get', 'live'], minzoom: 11,
@@ -471,15 +485,19 @@
       var m = new maplibregl.Marker({ element: el.firstChild, anchor: anchor || 'center' }).setLngLat(lngLat).addTo(map);
       overlays.push(m);
     }
-    // The closed dot's white bar: a no-entry sign, barrier down. Drawn once at 4x for BAR_REF, scaled with the dot.
-    function barImage(colour) {
-      var k = 4, w = 1.25 * BAR_REF, h = 0.36 * BAR_REF, c = document.createElement('canvas');
-      c.width = Math.ceil(w * k) + 4; c.height = Math.ceil(h * k) + 4;
-      var x = c.getContext('2d'), r = h * k / 3, x0 = 2, y0 = 2, W = w * k, H = h * k;
-      x.fillStyle = colour;
-      x.beginPath(); x.moveTo(x0 + r, y0); x.arcTo(x0 + W, y0, x0 + W, y0 + H, r); x.arcTo(x0 + W, y0 + H, x0, y0 + H, r);
-      x.arcTo(x0, y0 + H, x0, y0, r); x.arcTo(x0, y0, x0 + W, y0, r); x.closePath(); x.fill();
-      return x.getImageData(0, 0, c.width, c.height);
+    // The closed dot: a no-entry sign, barrier down. The ring is DOT.w wide on the map where the dot's radius is r.
+    // Drawn at the screen's own sharpness (at least 2x), for a disc of SIGN_R.
+    var SIGN_PX = Math.max(2, Math.ceil(window.devicePixelRatio || 1));
+    function closedSign(r, colour, white) {
+      var R = SIGN_R * SIGN_PX, outer = R * (1 + DOT.w / r), n = 2 * Math.ceil(outer + 1), m = n / 2;
+      var c = document.createElement('canvas'); c.width = c.height = n;
+      var x = c.getContext('2d'), W = 1.25 * R, H = 0.36 * R, q = H / 3, x0 = m - W / 2, y0 = m - H / 2;
+      function disc(rad, fill) { x.fillStyle = fill; x.beginPath(); x.arc(m, m, rad, 0, 2 * Math.PI); x.fill(); }
+      disc(outer, white); disc(R, colour);
+      x.fillStyle = white;
+      x.beginPath(); x.moveTo(x0 + q, y0); x.arcTo(x0 + W, y0, x0 + W, y0 + H, q); x.arcTo(x0 + W, y0 + H, x0, y0 + H, q);
+      x.arcTo(x0, y0 + H, x0, y0, q); x.arcTo(x0, y0, x0 + W, y0, q); x.closePath(); x.fill();
+      return x.getImageData(0, 0, n, n);
     }
     // One live crossing's dot: 'open', 'closed' or 'none' (no live data). Kept, so a map that loads later draws it too.
     function setDot(n, s) {
