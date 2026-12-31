@@ -42,17 +42,21 @@ class DarwinBoard {
     this.log = opts.log || (m => console.log(m));
     this.tpls = [];
     this.rows = new Map();       // TIPLOC -> rows as the logger gave them
+    this.canTpls = [];           // the stations whose cancelled stops are asked for (live-crossings ticket 22)
+    this.cancelled = new Map();  // TIPLOC -> [[uid, ssd], ...]
+    this.givesCancelled = null;  // does the logger answer them (one started before ticket 22 doesn't)
     this.run = null; this.seq = 0;
     this.lastAsked = null; this.lastAnswer = null;
     this.error = null; this.rebuilding = false; this.quiet = null; this.quietWhy = null;
     this.asks = 0; this.failures = 0;
   }
 
-  setStations(tpls) { this.tpls = [...new Set(tpls)].sort(); }
+  setStations(tpls, canTpls = []) { this.tpls = [...new Set(tpls)].sort(); this.canTpls = [...new Set(canTpls)].sort(); }
 
-  // Ask once. Resolves { changed: [TIPLOCs whose rows were replaced] }; never rejects.
+  // Ask once. Resolves { changed: [TIPLOCs whose rows were replaced], cancelled: [TIPLOCs whose cancelled stops were] };
+  // never rejects.
   async poll(nowMs = Date.now()) {
-    if (!this.tpls.length) return { changed: [] };
+    if (!this.tpls.length && !this.canTpls.length) return { changed: [], cancelled: [] };
     this.lastAsked = nowMs; this.asks++;
     let a;
     try {
@@ -62,13 +66,13 @@ class DarwinBoard {
       this.failures++;
       if (!this.error) this.log(`Darwin board: logger not answering (${e.message}): keeping the last times`);
       this.error = e.message;
-      return { changed: [] };
+      return { changed: [], cancelled: [] };
     }
     if (this.error) { this.log('Darwin board: logger answering again'); this.error = null; }
     if (a.rebuilding) {
       if (!this.rebuilding) this.log('Darwin board: logger rebuilding its table: keeping the last times');
       this.rebuilding = true;
-      return { changed: [] };
+      return { changed: [], cancelled: [] };
     }
     if (this.rebuilding) { this.log('Darwin board: logger table rebuilt'); this.rebuilding = false; }
     const fresh = this.run !== a.run;
@@ -76,6 +80,11 @@ class DarwinBoard {
     for (const tpl of this.tpls) {
       const got = a.stations && a.stations[tpl];
       if (got) { this.rows.set(tpl, got); changed.push(tpl); } else if (fresh && this.rows.has(tpl)) { this.rows.delete(tpl); changed.push(tpl); }
+    }
+    const cancelled = [], can = a.cancelled;
+    if (this.canTpls.length && this.givesCancelled !== !!can) { if (!can) this.log('Darwin board: the logger does not say which stops are cancelled (restart rail-darwin-log): trains are timed by their booked stops until the signalling shows otherwise'); this.givesCancelled = !!can; }
+    for (const tpl of can ? this.canTpls : []) {
+      if (can[tpl]) { this.cancelled.set(tpl, can[tpl]); cancelled.push(tpl); } else if (fresh && this.cancelled.has(tpl)) { this.cancelled.delete(tpl); cancelled.push(tpl); }
     }
     this.run = a.run; this.seq = a.seq; this.lastAnswer = nowMs;
     const q = !!a.quiet;
@@ -85,11 +94,11 @@ class DarwinBoard {
       this.quiet = q;
     }
     this.quietWhy = a.quietWhy || null;
-    return { changed };
+    return { changed, cancelled };
   }
 
   async _ask(since, expectRun) {
-    const a = await this.get(`/board?tpl=${this.tpls.join(',')}&since=${since}`);
+    const a = await this.get(`/board?tpl=${this.tpls.join(',')}&since=${since}${this.canTpls.length ? `&can=${this.canTpls.join(',')}` : ''}`);
     if (!a || typeof a !== 'object' || typeof a.run !== 'string' || typeof a.seq !== 'number') throw new Error('logger answer has no run/seq');
     if (expectRun && a.run !== expectRun) throw new Error('logger restarted twice in one ask');
     return a;
@@ -102,6 +111,13 @@ class DarwinBoard {
     return out;
   }
 
+  // The trains whose stop is cancelled at the given stations, as last answered.
+  cancelledFor(tpls) {
+    const out = {};
+    for (const t of tpls) if (this.cancelled.has(t)) out[t] = this.cancelled.get(t);
+    return out;
+  }
+
   status(nowMs = Date.now()) {
     let n = 0; for (const r of this.rows.values()) n += r.length;
     return {
@@ -109,7 +125,8 @@ class DarwinBoard {
       lastAnswer: this.lastAnswer == null ? null : new Date(this.lastAnswer).toISOString(),
       answerAgeSecs: this.lastAnswer == null ? null : Math.round((nowMs - this.lastAnswer) / 1000),
       error: this.error, rebuilding: this.rebuilding, quiet: !!this.quiet, quietWhy: this.quietWhy,
-      asks: this.asks, failures: this.failures
+      asks: this.asks, failures: this.failures,
+      ...(this.canTpls.length ? { cancelledStops: this.givesCancelled ? [...this.cancelled.values()].reduce((a, l) => a + l.length, 0) : null } : {})
     };
   }
 }

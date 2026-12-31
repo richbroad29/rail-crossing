@@ -20,6 +20,10 @@
 //      of a type without a split uses the type's own. Likewise its timings (ticket 17): the barrier-down group's from each
 //      berth to its trigger, the barrier-up group's to the clear step's berth (the engine's projection, project() below).
 
+//
+// A train that skips its last stop (definition skippedStops: the directions it is on for; live-crossings ticket 22, Rich agreed
+// 31 Dec 2026) is read as what it does, not what it was booked to do (_stopsMade below).
+
 const F = require('../groups/facts');
 const { londonMinsToDate } = require('../time-utils');
 
@@ -45,10 +49,13 @@ class TrainGroups {
    * @param logic   src/groups/logic.js compileLogic(...).logic
    * @param routes  the crossing's compiled routes (berth-first/routes.js)
    * @param routesFile  the parsed routes file (its routes, for the route fact)
-   * @param opts    { aheadGone }: the definition's engineFixes the facts read
+   * @param opts    { aheadGone }: the definition's engineFixes the facts read; { skipped }: null, or { dirs (Set), stationOf(dir),
+   *                cancelled(cif, tiploc) } where a train that skips its last stop is timed as a passing one
    */
   constructor(logic, routes, routesFile, opts = {}) {
     this.aheadGone = opts.aheadGone === true;
+    this.skipped = opts.skipped || null;
+    this.stopping = new Map();        // `id|dir` -> id, of trains the barrier has shown to be stopping after all (_stopsMade)
     this.logic = logic;
     this.routes = routes;
     this.cache = new Map();   // tracked train id -> { key, until, result, snaps: { down, up } }
@@ -63,7 +70,31 @@ class TrainGroups {
   changed() { this.seq++; }
 
   // Forget trains no longer in view.
-  keepOnly(ids) { for (const id of [...this.cache.keys()]) if (!ids.has(id)) this.cache.delete(id); }
+  keepOnly(ids) {
+    for (const id of [...this.cache.keys()]) if (!ids.has(id)) this.cache.delete(id);
+    for (const [k, id] of [...this.stopping]) if (!ids.has(id)) this.stopping.delete(k);
+  }
+
+  /**
+   * The timetable entry of train v with the stop it skips taken out: it then has the group of a train that passes. The
+   * signalling wins (Rich, 31 Dec 2026): seen running through (routes.js ranThrough: its time in the station's berth, or in the
+   * earlier one that tells) it skips the stop, seen standing it makes it, and only while neither is seen do the station boards
+   * decide. Where the station is beyond the crossing only the boards can say. And in the station's berth with the barrier up it is
+   * stopping: the signaller has the barrier down before a train that runs through gets there (Pevensey 33 of 33, and 0 of the
+   * 13 that were picked and stopped); once seen, that stands.
+   * The place it comes in by (fact `line`) is then the last before the station that it doesn't skip as well.
+   */
+  _stopsMade(v, cif, ctx) {
+    const K = this.skipped, d = v.dir, R = this.routes, path = v.entry.path, own = K.stationOf(d), key = `${v.id}|${d}`;
+    if (cif.callsAtStation !== true || !cif.tt || !own) return cif;
+    const ran = R.ranThrough(d, path), skips = s => ran.has(s) || K.cancelled(cif, s);
+    if (!ran.has(own) && (!K.cancelled(cif, own) || R.stoodAt(d, path, ctx.now).has(own))) return cif;
+    const B = ctx.barrier;
+    if (B && B.trusted && B.state === 'up' && v.state !== 'crossed' && R.inStationBerth(d, v.entry.key, own)) this.stopping.set(key, v.id);
+    if (this.stopping.has(key)) return cif;
+    const calls = cif.tt.calls || [], line = (cif.tt.cameBy || []).find(s => !(calls.includes(s) && skips(s)));
+    return { ...cif, callsAtStation: false, tt: { ...cif.tt, line: line || cif.tt.line } };
+  }
 
   /**
    * The group of one classified train (engine._classify row v), now.
@@ -77,11 +108,12 @@ class TrainGroups {
   groupOf(v, cif, ctx) {
     const e = v && v.entry, D = v && v.dir && this.logic.dirs[v.dir];
     if (!e || !D) return null;
+    if (this.skipped && cif && this.skipped.dirs.has(v.dir)) cif = this._stopsMade(v, cif, ctx);
     const type = F.typeOf(v.headcode || '', !!cif, cif ? cif.category : null, !!(cif && cif.callsAtStation === true));
     const T = D.types[type];
     if (!T) return null;
     const now = ctx.now;
-    const key = `${type}|${e.path.length}|${e.key}|${e.enteredAt}|${cif ? `${cif.uid}|${cif.estimatedCrossingMins}|${cif.serviceDate || ''}` : ''}|${this.seq}|${v.state}`;
+    const key = `${type}|${e.path.length}|${e.key}|${e.enteredAt}|${cif ? `${cif.uid}|${cif.estimatedCrossingMins}|${cif.serviceDate || ''}` : ''}|${this.seq}|${v.state}${this.skipped && cif && cif.tt ? `|${cif.tt.line}` : ''}`;
     let c = this.cache.get(v.id);
     if (c && c.key === key && now < c.until) return c.result;
     if (!c) { c = { snaps: {} }; this.cache.set(v.id, c); }

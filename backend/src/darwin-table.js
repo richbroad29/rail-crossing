@@ -15,6 +15,11 @@
 // heard of for 2 h (prune). Measured on 4 Dec's real logs (Mac): 300,566 rows, 36,516 trains, 3,763 locations, 25 MB.
 // Rows are packed into one number each (plain objects took 85 MB, against the logger's 200 MB cap).
 //
+// Cancelled stops (live-crossings ticket 22, Rich agreed 31 Dec 2026): a train told to skip a stop comes as a new `schedule`
+// message with that location marked can="true"; the forecasts (TS) never say so. Kept apart from the rows, as station -> the
+// trains whose every call there is cancelled in the latest schedule message (that is how a stop is put back too), and answered
+// apart (`can=`), so that a crossing that doesn't ask for them gets the answer it always had.
+//
 // "Quiet" (Rich, 6 Dec): no message for 30 s, or the newest message over 60 s behind Darwin's clock — for /health and
 // the log only; the app keeps each train's last forecast whatever its age.
 
@@ -28,6 +33,8 @@ const QUIET_SILENT_MS = 30e3, QUIET_BEHIND_MS = 60e3;
 const PRUNE_IDLE_MS = 2 * 3600e3;    // an earlier service day's train not heard of for this long has finished
 const REBUILD_HOURS = 30;            // the hourly files read at a restart: today's trains' messages, some sent the day before
 
+const isCancelled = L => L.can === true || String(L.can || '').toLowerCase() === 'true';
+const CALLS = ['OR', 'OPOR', 'IP', 'OPIP', 'DT', 'OPDT'];   // a schedule message's calls (PP: a place it passes)
 const arr = x => (x == null ? [] : Array.isArray(x) ? x : [x]);
 
 // ---- one row as one number: booked half-minutes+1 (12 bits), public minutes+1, et minutes+1, at minutes+1 (11 bits
@@ -57,6 +64,8 @@ class DarwinTable {
     this.trains = new Map();     // rid -> { rid, uid, ssd, last (receive ms of its latest message) }
     this.stations = new Map();   // TIPLOC -> Map rid -> packed row
     this.changed = new Map();    // TIPLOC -> seq of its last change
+    this.cancelled = new Map();  // TIPLOC -> Set of rids whose stop there is cancelled
+    this.cancelledChanged = new Map();   // TIPLOC -> seq of its last change
     this.seq = 0;                // one per message applied (and per prune that changed anything)
     this.run = new Date().toISOString();   // a new table (a restarted logger): the app asks from 0 again
     this.rebuilding = false;
@@ -74,6 +83,7 @@ class DarwinTable {
     let n = 0;
     for (const part of [d.uR, d.sR]) {
       if (!part) continue;
+      for (const s of arr(part.schedule)) n += this._schedule(s, rxMs);
       for (const ts of arr(part.TS)) {
         if (!ts || !ts.rid) continue;
         let T = this.trains.get(ts.rid);
@@ -99,6 +109,27 @@ class DarwinTable {
     return n;
   }
 
+  // One schedule message: the whole journey as it now stands. Returns how many stations' cancelled stops it changed.
+  _schedule(s, rxMs) {
+    if (!s || !s.rid) return 0;
+    const at = new Map();                       // station -> is every call there cancelled?
+    for (const k of CALLS) for (const L of arr(s[k])) if (L && L.tpl) at.set(L.tpl, isCancelled(L) && at.get(L.tpl) !== false);
+    let n = 0;
+    for (const [tpl, can] of at) {
+      let S = this.cancelled.get(tpl);
+      if (can === !!(S && S.has(s.rid))) continue;
+      if (can) {
+        if (!S) { S = new Set(); this.cancelled.set(tpl, S); }
+        if (!this.trains.has(s.rid)) this.trains.set(s.rid, { rid: s.rid, uid: s.uid || null, ssd: s.ssd || null, last: rxMs });
+        S.add(s.rid);
+      } else { S.delete(s.rid); if (!S.size) this.cancelled.delete(tpl); }
+      this.cancelledChanged.set(tpl, this.seq);
+      n++;
+    }
+    const T = this.trains.get(s.rid); if (T) T.last = rxMs;
+    return n;
+  }
+
   // Drop the trains of an earlier service day (London) not heard of for 2 h. Returns how many went.
   prune(nowMs = Date.now()) {
     const today = londonDateStamp(new Date(nowMs)), gone = new Set();
@@ -113,6 +144,12 @@ class DarwinTable {
       this.changed.set(tpl, this.seq);
       if (!S.size) this.stations.delete(tpl);
     }
+    for (const [tpl, S] of this.cancelled) {
+      let k = 0;
+      for (const rid of S) if (gone.has(rid)) { S.delete(rid); k++; }
+      if (k) this.cancelledChanged.set(tpl, this.seq);
+      if (!S.size) this.cancelled.delete(tpl);
+    }
     for (const rid of gone) this.trains.delete(rid);
     return gone.size;
   }
@@ -120,8 +157,9 @@ class DarwinTable {
   tpls() { return [...this.stations.keys()]; }
 
   // The rows of each asked station whose rows changed after `since` (the `seq` of the app's last answer; 0: all), and,
-  // given the time, whether the feed is quiet (the app logs it and shows it on /health).
-  answer(tpls, since = 0, nowMs = null) {
+  // given the time, whether the feed is quiet (the app logs it and shows it on /health). canTpls: the stations whose cancelled
+  // stops are asked for, answered the same way: { TIPLOC: [[uid, ssd], ...] }, only those that changed after `since`.
+  answer(tpls, since = 0, nowMs = null, canTpls = null) {
     const stations = {};
     for (const tpl of tpls) {
       const c = this.changed.get(tpl);
@@ -133,8 +171,17 @@ class DarwinTable {
       }
       stations[tpl] = rows;
     }
+    let cancelled = null;
+    if (canTpls && canTpls.length) {
+      cancelled = {};
+      for (const tpl of canTpls) {
+        const c = this.cancelledChanged.get(tpl);
+        if (c == null || c <= since) continue;
+        cancelled[tpl] = [...(this.cancelled.get(tpl) || [])].map(rid => this.trains.get(rid)).filter(T => T && T.uid && T.ssd).map(T => [T.uid, T.ssd]);
+      }
+    }
     const q = nowMs == null ? null : this.health(nowMs);
-    return { run: this.run, seq: this.seq, rebuilding: this.rebuilding, ...(q ? { quiet: q.quiet, quietWhy: q.quietWhy } : {}), stations };
+    return { run: this.run, seq: this.seq, rebuilding: this.rebuilding, ...(q ? { quiet: q.quiet, quietWhy: q.quietWhy } : {}), stations, ...(cancelled ? { cancelled } : {}) };
   }
 
   health(nowMs = Date.now()) {
@@ -144,6 +191,7 @@ class DarwinTable {
     else if (this.lastTs != null && this.lastRx - this.lastTs > QUIET_BEHIND_MS) quietWhy = `newest message ${Math.round((this.lastRx - this.lastTs) / 1000)} s behind Darwin`;
     return {
       run: this.run, rebuilding: this.rebuilding, rows: this.rows, trains: this.trains.size, stations: this.stations.size, seq: this.seq,
+      cancelledStops: [...this.cancelled.values()].reduce((a, S) => a + S.size, 0),
       lastRx: this.lastRx == null ? null : new Date(this.lastRx).toISOString(), lastTs: this.lastTs == null ? null : new Date(this.lastTs).toISOString(),
       quiet: quietWhy != null, quietWhy
     };
@@ -209,8 +257,11 @@ async function rebuild(table, dir, nowMs = Date.now(), hours = REBUILD_HOURS) {
   return { files: files.length, lines, secs: (Date.now() - t0) / 1000 };
 }
 
+const tplList = (u, name) => (u.searchParams.get(name) || '').split(',').filter(t => /^[A-Z0-9]{1,8}$/.test(t)).slice(0, 5000);
+
 // The answer to the app, on a unix socket (this machine only; nothing outside it can reach a socket file):
 //   GET /board?tpl=FORD,BRHM&since=<seq>   answer(): the stations whose rows changed since the app's last answer
+//        &can=PVNSYAW                      and the trains whose stop there is cancelled, where that changed
 //   GET /health                            health() + extra() (the logger's own counts)
 // Resolves with the listening server.
 function serve(table, socketPath, extra = () => ({})) {
@@ -221,8 +272,7 @@ function serve(table, socketPath, extra = () => ({})) {
       try {
         const u = new URL(req.url, 'http://local');
         if (req.method === 'GET' && u.pathname === '/board') {
-          const tpls = (u.searchParams.get('tpl') || '').split(',').filter(t => /^[A-Z0-9]{1,8}$/.test(t)).slice(0, 5000);
-          body = table.answer(tpls, Number(u.searchParams.get('since')) || 0, Date.now());
+          body = table.answer(tplList(u, 'tpl'), Number(u.searchParams.get('since')) || 0, Date.now(), tplList(u, 'can'));
         } else if (req.method === 'GET' && u.pathname === '/health') {
           body = { ...table.health(Date.now()), ...extra() };
         } else { status = 404; body = { error: 'not found' }; }
@@ -239,4 +289,4 @@ function serve(table, socketPath, extra = () => ({})) {
   });
 }
 
-module.exports = { DarwinTable, logFiles, readLines, rebuild, serve, halfOf, minOf, pack, unpack, REBUILD_HOURS };
+module.exports = { DarwinTable, tplList, logFiles, readLines, rebuild, serve, halfOf, minOf, pack, unpack, REBUILD_HOURS };

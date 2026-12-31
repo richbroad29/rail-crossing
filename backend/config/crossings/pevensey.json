@@ -5449,6 +5449,10 @@
       }
     }
   },
+  "skippedStops": [
+    "up"
+  ],
+  "_comment_skippedStops": "Going up, a train that skips Pevensey & Westham is timed as a passing train (live-crossings ticket 22; Rich agreed 31 Dec 2026). tools/launch/skipped-stops.js, 30 Jun-2 Dec 2026: 138 of 4,501 booked stoppers ran through; a passing train's settings are nearer the real barrier for all 136 judged, 14 s out against 139. Not going down (the station is beyond the road): 66 of 4,624 ran through and the stopping settings are 1 s out, the passing ones 20.",
   "engineFixes": [
     "aheadGone",
     "bookedMade",

@@ -167,6 +167,18 @@ function compileRoutes(routes) {
       }
       return out;
     },
+    // Those it is seen to have stopped at: it was in a berth that tells at least as long as the test's time (it may be there still).
+    stoodAt(d, path, nowMs) {
+      const out = new Set();
+      for (const t of runThrough[d] || []) {
+        for (let i = 1; i < path.length; i++) {
+          if (canon(path[i][0]) === t.berth && ((i + 1 < path.length ? path[i + 1][1] : nowMs) - path[i][1]) / 1000 >= t.secs) out.add(t.station);
+        }
+      }
+      return out;
+    },
+    // Is berth `key` the one trains stop in at `station`?
+    inStationBerth(d, key, station) { const k = canon(key); return (runThrough[d] || []).some(t => t.station === station && t.kind === 'station' && t.berth === k); },
     stallSecs(d, key) { const m = stall[d]; return m && m.has(canon(key)) ? m.get(canon(key)) : null; },
     // Whether from → to is a step trains take on one of direction d's learned routes (both berths on the same
     // route, one after the other): moving along it, not merely standing on one of its berths.

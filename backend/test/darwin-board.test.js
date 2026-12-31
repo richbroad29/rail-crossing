@@ -24,7 +24,7 @@ const n16 = b => ((b.rowsFor(['FORD']).FORD || []).find(r => r.rid === RID) || n
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'darwinboard-')), sock = path.join(dir, 'b.sock');
   const said = [];
   const board = new DarwinBoard({ socketPath: sock, log: m => said.push(m) });
-  check('no stations wanted: nothing asked, nothing changed', [await board.poll(), board.status().asks], [{ changed: [] }, 0]);
+  check('no stations wanted: nothing asked, nothing changed', [await board.poll(), board.status().asks], [{ changed: [], cancelled: [] }, 0]);
   board.setStations(['FORD', 'BRHM', 'FORD']);
 
   // ---- the logger answering ----
@@ -64,7 +64,7 @@ const n16 = b => ((b.rowsFor(['FORD']).FORD || []).find(r => r.rid === RID) || n
     b.get = async () => ({ run: 'r2', seq: 1, stations: { BRHM: [] } });
     check('a new logger run without a station\'s rows: that station emptied', [(await b.poll()).changed, b.rowsFor(['FORD', 'BRHM'])], [['BRHM', 'FORD'], { BRHM: [] }]);
     b.get = async () => { throw new Error('boom'); };
-    check('a transport failure never rejects', await b.poll(), { changed: [] });
+    check('a transport failure never rejects', await b.poll(), { changed: [], cancelled: [] });
     b.get = async () => ({ nonsense: true });
     check('an answer without run/seq counts as not answering', [(await b.poll()).changed, b.status().error], [[], 'logger answer has no run/seq']);
   }

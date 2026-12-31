@@ -156,7 +156,7 @@ function definitionProblems(def) {
       if (!isComment(k) && !isSlot(k)) problems.push(`${where}.${k} is not a direction slot (${slots.join(', ')})`);
     }
   }
-  problems.push(...engineProblems(def), ...engineFixesProblems(def), ...betweenClosuresProblems(def));
+  problems.push(...engineProblems(def), ...engineFixesProblems(def), ...skippedStopsProblems(def), ...betweenClosuresProblems(def));
   return problems;
 }
 
@@ -178,6 +178,19 @@ function engineFixesProblems(def) {
   if (f === undefined) return [];
   if (!Array.isArray(f) || new Set(f).size !== f.length || !f.every(x => Object.prototype.hasOwnProperty.call(ENGINE_FIXES, x))) return [`engineFixes must be a list of ${Object.keys(ENGINE_FIXES).join(', ')}, is ${JSON.stringify(f)}`];
   return f.length && !usesBerthFirst(def) ? ['engineFixes are read by the berth-first engine only'] : [];
+}
+
+// `skippedStops`: the directions in which a train that skips its last stop near the crossing is timed as one that passes
+// (berth-first/groups.js _stopsMade; live-crossings ticket 22). Only where it was measured that the barrier comes down for such
+// trains as it does for passing ones (tools/launch/skipped-stops.js), and only where passing trains have a group of their own.
+function skippedStopsProblems(def) {
+  const s = def && def.skippedStops;
+  if (s === undefined) return [];
+  const dirs = Object.keys((def && def.directions) || {}), G = ((def && def.groups) || {}).dirs || {}, st = ((def && def.schedule) || {}).tiploc_station;
+  if (!Array.isArray(s) || !s.length || new Set(s).size !== s.length || !s.every(d => dirs.includes(d))) return [`skippedStops must be a list of ${dirs.join(', ')}, is ${JSON.stringify(s)}`];
+  if (!usesBerthFirst(def)) return ['skippedStops is read by the berth-first engine only'];
+  return s.flatMap(d => [...['stopping', 'passing'].filter(t => !((((G[d] || {}).types || {})[t] || {}).trains > 0)).map(t => `skippedStops: ${d} has no group measured for ${t} trains`),
+    ...(st && (typeof st === 'string' || st[d]) ? [] : [`skippedStops: schedule.tiploc_station names no station for ${d}`])]);
 }
 
 // The measured times between closures (berth-first only): the wait after a barrier-up and the shortest closure
@@ -251,5 +264,5 @@ function liveBarrierProblems(def) {
 module.exports = {
   loadCrossings, definitionProblems, liveBarrierProblems, DEFAULT_DIR,
   ENGINES, SERVABLE_ENGINES, engineOf, shadowEngineOf, usesBerthFirst,
-  loadRoutes, loadRoutesFor, routesProblems, groupsProblems, betweenClosuresProblems, ENGINE_FIXES
+  loadRoutes, loadRoutesFor, routesProblems, groupsProblems, betweenClosuresProblems, skippedStopsProblems, ENGINE_FIXES
 };

@@ -214,11 +214,12 @@ if (DARWIN) {
   table.prune(warm);
   const get = p => { const u = new URL(p, 'http://local');
     const tpls = (u.searchParams.get('tpl') || '').split(',').filter(t => /^[A-Z0-9]{1,8}$/.test(t)).slice(0, 5000);
-    return Promise.resolve(JSON.parse(JSON.stringify(table.answer(tpls, Number(u.searchParams.get('since')) || 0, NOW)))); };
+    return Promise.resolve(JSON.parse(JSON.stringify(table.answer(tpls, Number(u.searchParams.get('since')) || 0, NOW, DT.tplList ? DT.tplList(u, 'can') : null)))); };
   const board = new DarwinBoard({ get, log: () => {} });
   const wants = typeof eng.boardStations === 'function' ? eng.boardStations() : [];
-  board.setStations(wants);
-  dw = { table, lines, di, board, wants, nextPoll: warm, nextPrune: Math.ceil(warm / 3600e3) * 3600e3, polls: 0, deliveries: 0, warmApplied: di };
+  const stops = typeof eng.cancelledStations === 'function' ? eng.cancelledStations() : [];   // stops the boards cancel (ticket 22)
+  board.setStations(wants, stops);
+  dw = { table, lines, di, board, wants, stops, nextPoll: warm, nextPrune: Math.ceil(warm / 3600e3) * 3600e3, polls: 0, deliveries: 0, warmApplied: di };
 }
 const emitted = {};
 for (const ch of ['sighting', 'berth']) L.on(ch, s => { const k = ch + ':' + (s.event || '?'); emitted[k] = (emitted[k] || 0) + 1; eng.recordTdEvent(s); });
@@ -297,7 +298,8 @@ for (let t = warm; t <= end; t += TICK) {
     while (dw.di < dw.lines.length && dw.lines[dw.di].ms <= t) { const x = dw.lines[dw.di++]; dw.table.apply(x.d, x.ms); }
     if (t >= dw.nextPrune) { dw.table.prune(t); dw.nextPrune += 3600e3; }
     if (t >= dw.nextPoll) { dw.nextPoll += 10e3; dw.polls++;
-      const { changed } = await dw.board.poll(t);
+      const { changed, cancelled = [] } = await dw.board.poll(t);
+      if (cancelled.length) { const l = dw.board.cancelledFor(dw.stops); silence(() => eng.updateCancelledStops(l)); dw.cancelled = (dw.cancelled || 0) + 1; }
       if (changed.length && dw.wants.some(x => changed.includes(x))) { const rows = dw.board.rowsFor(dw.wants); silence(() => eng.updateDarwinBoard(rows)); dw.deliveries++; } }
   }
   silence(() => eng._recompute());

@@ -283,6 +283,8 @@ function composeDefinition({ id, seed, routes, groups, holds, sources = {} }) {
     notes.push('presentation.confidenceWindows: the shared defaults (config/page-defaults.json)');
   }
   def.groups = groups;
+  // The directions in which a train that skips its last stop is timed as a passing one (tools/launch/skipped-stops.js); none = off.
+  if (H.skippedStops) { def.skippedStops = H.skippedStops.slice(); if (H._comment_skippedStops) def._comment_skippedStops = H._comment_skippedStops; }
   // Fixes of the shared engine this crossing has (crossing-definitions.js ENGINE_FIXES): the seed names them; none = off.
   if (S.engineFixes) def.engineFixes = S.engineFixes.slice(); else notes.push('seed: no engineFixes: the engine runs without the fixes crossings opt into (crossing-definitions.js ENGINE_FIXES)');
   return { def, problems, notes };

@@ -499,7 +499,7 @@ function buildCrossingEntries(fields, locations, crossingCfg, ambiguousOut) {
     const entry = buildLegEntry(fields, locations, schedCfg, leg);
     // A crossing with groups (ticket 11) reads facts about the timetable entry live: only there, so every other
     // crossing's entries are exactly as before.
-    if (entry && crossingCfg.groups) entry.tt = timetableFacts(locations, stationFor(schedCfg.tiploc_station, leg.direction), entry.estimatedCrossingMins);
+    if (entry && crossingCfg.groups) entry.tt = timetableFacts(locations, stationFor(schedCfg.tiploc_station, leg.direction), entry.estimatedCrossingMins, !!crossingCfg.skippedStops);
     if (entry) built.push(entry);
   }
   built.sort((a, b) => a.estimatedCrossingMins - b.estimatedCrossingMins);
@@ -521,7 +521,9 @@ function buildCrossingEntries(fields, locations, crossingCfg, ambiguousOut) {
 // And, for a forecast train's board and timetable times (Yapton ticket 25, part 4), as the tool reads them
 // (tools/logic-data.js timetablePoints): lastCall, the last booked stop at or before the booked crossing time; before /
 // after, the last timed location before it and the first after; each { tiploc, mins }.
-function timetableFacts(locations, station, crossMins) {
+// cameBy (only where the crossing reads skipped stops): the places before the station, nearest first, as far back as the first it
+// isn't booked to stop at.
+function timetableFacts(locations, station, crossMins, withCameBy = false) {
   const locs = [];
   let prev = null, offset = 0;
   for (const L of locations) {
@@ -544,6 +546,7 @@ function timetableFacts(locations, station, crossMins) {
     stationMins: st ? st.mins : null,
     dwellSecs: st && st.stop && st.arr != null && st.dep != null ? Math.round((st.dep - st.arr) * 60) : null,
     line: si > 0 ? locs[si - 1].tiploc : null,
+    ...(withCameBy ? { cameBy: (() => { const out = []; for (let i = si - 1; i >= 0; i--) { out.push(locs[i].tiploc); if (!locs[i].stop) break; } return out; })() } : {}),
     platform: st && st.platform ? st.platform : null,
     origin: locs[0].tiploc,
     dest: locs[locs.length - 1].tiploc,

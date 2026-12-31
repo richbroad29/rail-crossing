@@ -19,7 +19,8 @@
  *                day of the week: a train that runs on Wednesdays only made Newhaven Town's page wrong), the rest to fit on
  *   routes       learned berth by berth (tools/learn-routes.js)
  *   settings     groups, triggers, leads, lags (tools/logic-data.js, tools/start-settings.js), who shares a closure
- *                (tools/closure-sharing.js), the waits (tools/launch/unseen.js)
+ *                (tools/closure-sharing.js), the waits (tools/launch/unseen.js), whether a train that skips its last stop is
+ *                timed as a passing one (tools/launch/skipped-stops.js)
  *   definition   written and checked: app = fit (tools/check-groups.js), no booked train thrown away (tools/check-timetable.js)
  *   inputs       day timetables, run history, Darwin, the national log cut to the crossing's areas
  *   faults       the 7 fault days replayed and held to tools/launch/marks.json; a badly broken first day stops the rest
@@ -179,12 +180,13 @@ async function launch(id, opt) {
     await run('settings', 'start-settings.js', [D, CX, '--from', build.from, '--to', build.to, '--out', SET, '--report', w('settings.txt')]); const s = readJ(SET); return `groups, triggers, leads and lags worked out (${w('settings.txt')})${s.afterBarrierUp ? '' : '; no wait after a barrier-up'}`; });
   await cutLogs(c, areas, [...span(dayShift(faults[0], -HISTORY_DAYS), test[test.length - 1])]);
   const write = (name, holds, out) => run(name, 'write-definition.js', [id, '--settings', SET, '--data', D, '--ctx', CX, '--holidays', opt.holidays, '--holds', holds, '--out', out]);
-  await step('definition', [bare(seed), fileHash(R), fileHash(D), fileHash(SET), code('tools/write-definition.js', 'tools/closure-sharing.js', 'tools/check-groups.js', 'tools/launch/unseen.js')], [H, DEF], async () => {
+  await step('definition', [bare(seed), fileHash(R), fileHash(D), fileHash(SET), code('tools/write-definition.js', 'tools/closure-sharing.js', 'tools/check-groups.js', 'tools/launch/unseen.js', 'tools/launch/skipped-stops.js')], [H, DEF], async () => {
     writeJ(w('holds0.json'), { mergeOppositeMaxGapSecs: 0, sameDirectionShare: 'never', holdForNextSecs: { beforeUp: 0, overdue: 0 } }); await write('definition-0', w('holds0.json'), w('def0.json'));
     await run('sharing', 'closure-sharing.js', [w('def0.json'), R, D, CX, '--to', build.to, '--json', w('sharing.json')]); const x = chosen(readJ(w('sharing.json')));
     const seen = require('./launch/unseen').measure({ def: readJ(w('def0.json')), routes, days: span(dayShift(faults[0], -14), lastFault).filter(d => exists(path.join(cut, 'td-all', `td-all-${d}.jsonl.gz`))), logs: cut }), up = readJ(SET).afterBarrierUp; writeJ(w('unseen.json'), seen);
-    writeJ(H, { _comment: "Which trains share a closure, and what the barrier's own record adds. Written by tools/launch.js, never by hand; read by tools/write-definition.js.", _provenance: `Worked out ${new Date().toISOString().slice(0, 10)} on ${build.from} to ${build.to}, no test day read: tools/closure-sharing.js (sharing), tools/start-settings.js (afterBarrierUp), tools/launch/unseen.js (countUnseen).`,
-      mergeOppositeMaxGapSecs: x.opposite, sameDirectionShare: x['same.share'], holdForNextSecs: { beforeUp: x.beforeUp, overdue: x.overdue }, ...(up ? { afterBarrierUp: up } : {}), ...(seen.countUnseen ? { countUnseen: seen.countUnseen } : {}) });
+    const SK = require('./launch/skipped-stops'), skip = SK.measure({ def: readJ(w('def0.json')), routes, D: readJ(D), CX: readJ(CX), to: build.to }), skipLines = Object.entries(skip.measured).map(([k, m]) => SK.line(k, m)); writeJ(w('skipped-stops.json'), skip); skipLines.forEach(l => say(`trains that skip their last stop, ${l}`));
+    writeJ(H, { _comment: "Which trains share a closure, and what the barrier's own record adds. Written by tools/launch.js, never by hand; read by tools/write-definition.js.", _provenance: `Worked out ${new Date().toISOString().slice(0, 10)} on ${build.from} to ${build.to}, no test day read: tools/closure-sharing.js (sharing), tools/start-settings.js (afterBarrierUp), tools/launch/unseen.js (countUnseen), tools/launch/skipped-stops.js (skippedStops).`,
+      mergeOppositeMaxGapSecs: x.opposite, sameDirectionShare: x['same.share'], holdForNextSecs: { beforeUp: x.beforeUp, overdue: x.overdue }, ...(up ? { afterBarrierUp: up } : {}), ...(seen.countUnseen ? { countUnseen: seen.countUnseen } : {}), ...(skip.skippedStops ? { skippedStops: skip.skippedStops, _comment_skippedStops: `Timed as passing trains when they skip their last stop. ${skipLines.join('; ')}` } : {}) });
     await write('definition', H, DEF);
     const g = await run('check-groups', 'check-groups.js', [DEF, R, D, CX], { okExit: [0, 1] }), pct = +(g.text.match(/Before the barrier came down:.*\(([\d.]+)%\)/) || [0, 0])[1];
     if (pct < 99) throw new Stop(`the app puts only ${pct}% of closures in the group they were fitted in, 99% needed`, `read ${w('log/check-groups.log')}: which fact reads differently`);
@@ -207,7 +209,7 @@ async function launch(id, opt) {
     const O = w(`history/${part.name}`); fs.rmSync(O, { recursive: true, force: true }); await run(`history-${part.name}`, 'seed-runs.js', ['--crossing', id, '--from', part.first ? part.from : dayShift(part.from, -1), '--to', part.to, '--out', O, '--cif-dir', tt, '--cif', fulls[0][1], '--vstp-dir', path.join(full, 'vstp'), '--td-all-dir', path.join(cut, 'td-all'), '--sclass-dir', path.join(full, 'sclass'), '--td-dir', path.join(full, 'td'), '--def', DEF, '--routes', R], { heavy: 'replay' });
     for (const f of fs.readdirSync(O).filter(f => /^runs-/.test(f))) { const d = f.slice(5, 15); if (d >= part.from && d <= part.to) fs.copyFileSync(path.join(O, f), path.join(runs, f)); } return `run history ${part.from} to ${part.to}`; });
   const mid = test[Math.floor(test.length / 2)], histA = history({ name: 'faults', first: true, from: dayShift(faults[0], -HISTORY_DAYS), to: dayShift(test[0], -1) }), histB = Promise.allSettled([history({ name: 'test-1', from: test[0], to: dayShift(mid, -1) }), history({ name: 'test-2', from: mid, to: dayShift(test[test.length - 1], -1) })]);
-  const boards = JSON.stringify(def.groups || {}).includes('"board":{"');
+  const boards = !!def.skippedStops || JSON.stringify(def.groups || {}).includes('"board":{"');
   const darwinFor = async (name, days) => { const have = days.filter(d => darwinDays.includes(d)); if (!boards || !have.length) return null; const out = w(`darwin-${name}.jsonl.gz`);
     await step(`darwin-${name}`, [have, fileHash(DEF), code('tools/replay/darwin-cut.js')], [out], async () => { await run(`darwin-${name}`, 'replay/darwin-cut.js', [path.join(pack, 'darwin'), `${dayShift(have[0], -1)}T21:00:00Z`, `${dayShift(have[have.length - 1], 1)}T01:00:00Z`, out, DEF]); return `${have.length} days of Darwin`; }); return out; };
 

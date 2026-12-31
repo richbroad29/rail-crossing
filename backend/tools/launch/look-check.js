@@ -121,15 +121,16 @@ async function main() {
   // ---- Darwin's live forecasts, where the crossing uses them and the day has them ----
   let darwin = null;
   if (opt.darwin) {
-    const DT = require(B('src/darwin-table')), { DarwinBoard } = require(B('src/darwin-board')), table = new DT.DarwinTable(), wants = without.eng.boardStations();
+    const DT = require(B('src/darwin-table')), { DarwinBoard } = require(B('src/darwin-board')), table = new DT.DarwinTable(), wants = without.eng.boardStations(), stops = without.eng.cancelledStations();
     const list = lines(opt.darwin.replace(/\.gz$/, '')).map(l => JSON.parse(l)).map(j => ({ ms: RealDate.parse(j.rx), d: j.d })).filter(x => x.ms >= warm - DT.REBUILD_HOURS * 3600e3 && x.ms <= end);
-    const get = p => { const u = new URL(p, 'http://local'); return Promise.resolve(JSON.parse(JSON.stringify(table.answer((u.searchParams.get('tpl') || '').split(',').filter(Boolean), Number(u.searchParams.get('since')) || 0, NOW)))); };
-    const board = new DarwinBoard({ get, log: () => {} }); board.setStations(wants);
+    const get = p => { const u = new URL(p, 'http://local'); return Promise.resolve(JSON.parse(JSON.stringify(table.answer(DT.tplList(u, 'tpl'), Number(u.searchParams.get('since')) || 0, NOW, DT.tplList(u, 'can'))))); };
+    const board = new DarwinBoard({ get, log: () => {} }); board.setStations(wants, stops);
     let di = 0, nextPrune = warm; darwin = { given: 0 };
     darwin.upTo = async t => {
       while (di < list.length && list[di].ms <= t) { table.apply(list[di].d, list[di].ms); di++; }
       if (t >= nextPrune) { table.prune(t); nextPrune += 3600e3; }
-      const { changed } = await board.poll(t);
+      const { changed, cancelled } = await board.poll(t);
+      if (cancelled.length) { const l = board.cancelledFor(stops); for (const a of arms) silence(() => a.eng.updateCancelledStops(l)); }
       if (wants.some(x => changed.includes(x))) { const rows = board.rowsFor(wants); darwin.given++; for (const a of arms) silence(() => a.eng.updateDarwinBoard(rows)); }
     };
   }

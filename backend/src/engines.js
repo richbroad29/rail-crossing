@@ -151,6 +151,20 @@ class CrossingEngines {
     }
     return out;
   }
+  // The stations whose cancelled stops they read (definition skippedStops; ticket 22), and those stops, the same way.
+  cancelledStations() {
+    const out = {};
+    for (const [id, , eng] of this.all()) {
+      const s = typeof eng.cancelledStations === 'function' ? eng.cancelledStations() : [];
+      if (s.length) out[id] = [...new Set([...(out[id] || []), ...s])].sort();
+    }
+    return out;
+  }
+  cancelledStops(id, stops) {
+    const st = this.serving[id];
+    if (st && typeof st.updateCancelledStops === 'function') st.updateCancelledStops(stops);
+    this._toShadow(id, 'cancelled stops', sh => { if (typeof sh.updateCancelledStops === 'function') sh.updateCancelledStops(copy(stops)); });
+  }
   darwinBoard(id, stations) {
     const st = this.serving[id];
     if (st && typeof st.updateDarwinBoard === 'function') st.updateDarwinBoard(stations);

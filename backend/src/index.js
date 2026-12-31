@@ -497,22 +497,23 @@ async function main() {
 }
 
 function startDarwinBoard() {
-  const wants = engines.boardStations();
-  if (!Object.keys(wants).length) return null;
+  const wants = engines.boardStations(), stops = engines.cancelledStations();
+  if (!Object.keys(wants).length && !Object.keys(stops).length) return null;
   let socketPath;
   try { socketPath = darwinSocketOf(loadDarwinConfig()); } catch (e) { console.error(`Darwin board: no logger config (${e.message}): crossings use the timetable`); return null; }
   const board = new DarwinBoard({ socketPath });
-  board.setStations(Object.values(wants).flat());
+  board.setStations(Object.values(wants).flat(), Object.values(stops).flat());
   const tick = async () => {
     try {
-      const { changed } = await board.poll();
+      const { changed, cancelled } = await board.poll();
+      for (const [id, tpls] of Object.entries(stops)) if (tpls.some(t => cancelled.includes(t))) engines.cancelledStops(id, board.cancelledFor(tpls));
       if (!changed.length) return;
       for (const [id, tpls] of Object.entries(wants)) if (tpls.some(t => changed.includes(t))) engines.darwinBoard(id, board.rowsFor(tpls));
     } catch (e) { console.error(`Darwin board: ${e && e.stack || e}`); }
   };
   setInterval(tick, 10e3).unref();
   tick();
-  console.log(`Darwin board: asking ${socketPath} every 10 s for ${board.tpls.length} stations (${Object.entries(wants).map(([id, t]) => `${id}: ${t.join(' ')}`).join('; ')})`);
+  console.log(`Darwin board: asking ${socketPath} every 10 s for ${board.tpls.length} stations (${Object.entries(wants).map(([id, t]) => `${id}: ${t.join(' ')}`).join('; ')})${Object.keys(stops).length ? `; cancelled stops: ${Object.entries(stops).map(([id, t]) => `${id}: ${t.join(' ')}`).join('; ')}` : ''}`);
   return board;
 }
 

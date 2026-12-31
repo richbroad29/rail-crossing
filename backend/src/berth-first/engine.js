@@ -124,7 +124,10 @@ class BerthFirstEngine {
     if (config.groups) {
       const { logic, problems } = compileLogic(config, this.routesFile);
       if (!logic) throw new Error(`crossing ${id}: groups refused: ${problems.join('; ')}`);
-      this.groups = new TrainGroups(logic, this.routes, this.routesFile, { aheadGone: this.fixes.has('aheadGone') });
+      this.cancelledStops = new Set();   // `uid|ssd|TIPLOC`: stops the station boards have cancelled (updateCancelledStops)
+      const skip = config.skippedStops, sch = config.schedule || {};
+      this.groups = new TrainGroups(logic, this.routes, this.routesFile, { aheadGone: this.fixes.has('aheadGone'),
+        skipped: skip ? { dirs: new Set(skip), stationOf: d => stationFor(sch.tiploc_station, d), cancelled: (cif, tpl) => this.cancelledStops.has(`${String(cif.uid || '').trim()}|${cif.serviceDate}|${tpl}`) } : null });
       this.timing.groupTriggers = logic.triggers;
     }
     // The real barrier, where the feed reports it (definition liveBarrier: { area, crossing, holdForNextSecs }); null
@@ -250,6 +253,18 @@ class BerthFirstEngine {
       for (const r of rows || []) { if (!r || !r.uid) continue; byKey.set(`${r.uid}|${r.ssd}|${tpl}`, r); n++; }
     }
     this.darwin = { byKey, rows: n, version: ((this.darwin && this.darwin.version) || 0) + 1 };
+    this.timing._recompute();
+  }
+  // The stops the station boards have cancelled (definition skippedStops; live-crossings ticket 22): the stations a direction
+  // with it on asks about are its own station and the ones booked before it, and { TIPLOC: [[uid, ssd], ...] } as last answered.
+  cancelledStations() {
+    const skip = this.config.skippedStops, sch = this.config.schedule || {}, out = new Set();
+    for (const d of (this.groups && skip) || []) for (const s of [stationFor(sch.tiploc_station, d), ...((sch.tiplocsBefore || {})[d] || [])]) if (s) out.add(s);
+    return [...out].sort();
+  }
+  updateCancelledStops(stations) {
+    this.cancelledStops = new Set();
+    for (const [tpl, l] of Object.entries(stations || {})) for (const [uid, ssd] of l || []) this.cancelledStops.add(`${uid}|${ssd}|${tpl}`);
     this.timing._recompute();
   }
   // The board row of train `uid` (its schedule start date `ssd`, London) at station `tpl`, or null.
