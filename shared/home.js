@@ -486,14 +486,16 @@
       overlays.push(m);
     }
     // The closed dot: a no-entry sign, barrier down. The ring is DOT.w wide on the map where the dot's radius is r.
-    // Drawn at the screen's own sharpness (at least 2x), for a disc of SIGN_R.
+    // Drawn at the screen's own sharpness (at least 2x), for a disc of SIGN_R. The map softens its own dots' edges inwards,
+    // half a screen pixel each side (measured 31 Dec 2026); a picture has no such edge, so the discs give that half
+    // pixel up, or the closed dot would be a pixel wider than the others.
     var SIGN_PX = Math.max(2, Math.ceil(window.devicePixelRatio || 1));
     function closedSign(r, colour, white) {
-      var R = SIGN_R * SIGN_PX, outer = R * (1 + DOT.w / r), n = 2 * Math.ceil(outer + 1), m = n / 2;
+      var R = SIGN_R * SIGN_PX, soft = 0.5 / (window.devicePixelRatio || 1), outer = R * (1 + (DOT.w - soft) / r), n = 2 * Math.ceil(outer + 1), m = n / 2;
       var c = document.createElement('canvas'); c.width = c.height = n;
       var x = c.getContext('2d'), W = 1.25 * R, H = 0.36 * R, q = H / 3, x0 = m - W / 2, y0 = m - H / 2;
       function disc(rad, fill) { x.fillStyle = fill; x.beginPath(); x.arc(m, m, rad, 0, 2 * Math.PI); x.fill(); }
-      disc(outer, white); disc(R, colour);
+      disc(outer, white); disc(R * (1 - soft / r), colour);
       x.fillStyle = white;
       x.beginPath(); x.moveTo(x0 + q, y0); x.arcTo(x0 + W, y0, x0 + W, y0 + H, q); x.arcTo(x0 + W, y0 + H, x0, y0 + H, q);
       x.arcTo(x0, y0 + H, x0, y0, q); x.arcTo(x0, y0, x0 + W, y0, q); x.closePath(); x.fill();
