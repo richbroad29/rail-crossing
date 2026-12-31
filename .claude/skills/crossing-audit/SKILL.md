@@ -24,7 +24,7 @@ These are ordered. Getting 1 wrong wastes the whole session.
    already recorded** (live-crossings ticket 03): every berth-first crossing (Yapton, from 17 Dec
    2026 14:05 UTC) and any classic one without a shadow (from 19 Dec 21:00 UTC); the journal's
    `Page record:` line names them. Its daily app log's `cat:"page"` lines hold every message its
-   page was sent and its state on every change, kept 120 days. Read them instead of recording:
+   page was sent and its state on every change, kept 45 days. Read them instead of recording:
    on the server `node backend/tools/page-record.js --crossing <id> --out <dir>
    backend/data/logs/<date>.jsonl*`, copy the two small files it writes (`stream-<date>.jsonl`,
    `state-<date>.jsonl`, the Mac recorder's format) to the Mac. Never a multi-hour recorder on the

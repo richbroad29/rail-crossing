@@ -51,7 +51,7 @@ References, each the single source for its subject:
 ## Rules that hold at every stage
 
 1. **Record first.** Every timing comes from logged feed data; a day not recorded cannot be recovered. Every area's
-   berth steps and raw barrier bits are logged nationally (since 2026-11-19), every log kept **120 days** on the
+   berth steps and raw barrier bits are logged nationally (since 2026-11-19), every log kept **45 days** (120 until 31 Dec 2026) on the
    server (since 2026-12-01). Copy anything needed for longer to the Mac.
 2. **Numbers never transfer between crossings.** The method does; the numbers are measured per crossing.
 3. **Provenance or GUESS.** Every number carries how it was measured (n, dates, method) or is labelled `GUESS`.
@@ -227,7 +227,7 @@ whenever a group, trigger or lag changes. Where that file says stop, stop and ta
    with the facts that read differently.
 3. **Run history** (trains with no timetable entry are timed by their own past runs): build day timetables with
    `node tools/replay/day-timetables.js <id> <ttDir> <days...> --arch ~/rc-data/pack/schedule`, then `node
-   tools/seed-runs.js --crossing <id> --from <30-120 days back> --to <yesterday> --out <runsDir> --cif-dir <ttDir>
+   tools/seed-runs.js --crossing <id> --from <30-45 days back> --to <yesterday> --out <runsDir> --cif-dir <ttDir>
    --td-all-dir ~/rc-data/pack/td-all --sclass-dir ~/rc-data/pack/sclass` (~1 min a day). The files go into the server's
    `data/logs/runs/` before the crossing's first start (Stage 9).
 - **Exit:** the definition written, `npm test` green, the check above shown.

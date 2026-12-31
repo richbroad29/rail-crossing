@@ -68,6 +68,9 @@ work per train event, every crossing validated the same way.
    | Measured | Live crossings | Busiest 60 min (share 0.25 vCPU) | Lowest free memory | Added by the launch |
    |---|---|---|---|---|
    | 17-18 Dec 2026 (ticket 02, train map off) | Portslade, Yapton | 48% (0.120 vCPU) | 310 MB | baseline |
+   | 23-24 Dec 2026 (Christmas Eve) | Portslade, Yapton | 45% | 314 MB | - |
+   | 28-29 Dec 2026 | + Polegate | 65%: PAUSE | 257 MB | +17-20 points, -53 MB |
+   | 31 Dec 2026: the lighter server (look-ahead, packed history, 45 days of logs), then all six crossings the same day (Rich: reading after, not before) | + Pevensey, Wallsend, Newhaven Town | to be read | to be read | estimate from the Mac: ~46% |
 
 Done already (don't redo): event routing by area (each berth event goes only to the crossings whose routes cross its
 area; barrier events by crossing code).
