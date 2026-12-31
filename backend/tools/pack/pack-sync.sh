@@ -9,7 +9,7 @@
 # Not copied: trust/ (35 MB/day; the replays read cancellations/, the part of it the app uses), sclass survey-* (the barrier scan's working files).
 # usage: tools/pack/pack-sync.sh [packDir]        (Mac; RC_SSH_KEY overrides the key's path)
 set -e
-P=${1:-$HOME/rc-data/pack}; KEY=${RC_SSH_KEY:-$HOME/Downloads/ssh-key-2026-03-22.key}; VPS=ubuntu@130.162.167.237; L=rail-crossing/backend/data
+P=${1:-$HOME/rc-data/pack}; KEY=${RC_SSH_KEY:-$HOME/.ssh/railcrossing-server.key}; VPS=ubuntu@130.162.167.237; L=rail-crossing/backend/data
 SSH="ssh -o BatchMode=yes -i $KEY"
 mkdir -p $P/td-all $P/sclass $P/td $P/td-TB $P/vstp $P/cancellations $P/darwin $P/schedule $P/applog $P/manifest
 # 2. pull the rest: rotated (.gz) files only, so a day still being written is never taken
