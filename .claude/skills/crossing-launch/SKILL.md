@@ -48,6 +48,9 @@ All must be true. Anything else is **set aside on day one**, in one line to Rich
 
 Everything else a new crossing starts with is filled in from `tools/launch/defaults.json`, engine fixes included. `earlyReturn` is not among them: put it in the seed by
 name only for a crossing whose own replays gain from it (Wallsend, Pevensey did; Polegate got worse). The fault days show it: trains listed twice, out and back under one number. `inOrder` (Yapton only, 28 Dec 2026) is for trains that cross more than once, and is also tried only by name. Before the replays the command says how many trains a day the crossing sees twice: none means neither is worth trying; a lot (Hampden Park: 31% of its trains) means settle them first, with crossing-improve (`returningTrains`; live-crossings ticket 18).
+`lookAhead` (the lighter server, 31 Dec 2026: trains are worked out only as far ahead as the page's six rows) is on at all six live crossings but **not filled in for a new one yet**. Without it a crossing costs the
+server about twice the processor time, so ask Rich for it in the proposal, and put it in the seed once agreed. **The replays can't check it**: `replay-day.js` asks for 40 rows every second, which keeps the whole day worked out. Its own proof is
+`~/rc-data/capacity/lighter-2026-12-30/look.js` (README there): the page with it and without it, compared after every message of two whole days and a Darwin morning, 0 different.
 
 ## The command
 
