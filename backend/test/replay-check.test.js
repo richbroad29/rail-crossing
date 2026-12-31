@@ -82,6 +82,13 @@ console.log('B. Scoring a made-up day');
   check('14: one that ran all the same is named', g14(logs([off({ crossed: T0 + 3700e3 })])), ['PASS', '1 cancelled before due, 0 still listed, 1 ran all the same (2026-12-01 2U53 due 11:00)']);
   check('14: reinstated, or cancelled only once it was due: not counted', g14(logs([off({ reinstated: T0 + 60e3, listedSecs: 900 }), off({ cancelled: T0 + 3601e3, listedSecs: 900 })]))[1], '0 cancelled before due, 0 still listed, 0 ran all the same');
   check('14: no cancellations in the logs, or a day short of them: FAIL', [g14(null), g14({ days: 2, messages: 9, trains: [] }), g14({ days: 3, messages: 0, trains: [] })].map(x => x[0]), ['FAIL', 'FAIL', 'FAIL']);
+  // The count behind it: a row is the cancelled train's only if it is that day's (Pevensey, 24 Nov 2026: 1U10, and the next day's from 18:08).
+  const { stillListed } = require('../tools/replay/cancelled-rows');
+  const c = { uid: 'G27028', direction: 'down', booked: Date.parse('2026-11-24T07:17:12Z') }, row = o => [{ uid: 'G27028', direction: 'down', ...o }];
+  check('14: its own row counts, on a closure or in the forecast, late too', [row({ scheduledTime: '2026-11-24T07:17:00Z' }), row({ expectedCrossing: '2026-11-24T07:17:00Z', expectedClose: '2026-11-24T07:14:00Z' }), row({ scheduledTime: '2026-11-24T07:17:00Z', bestTime: '2026-11-24T09:40:00Z' })].map(x => stillListed(c, x)), [true, true, true]);
+  check('14: the next day\'s train of the same timetable entry does not', [row({ scheduledTime: '2026-11-25T07:17:00Z' }), row({ expectedCrossing: '2026-11-25T07:17:00Z' })].map(x => stillListed(c, x)), [false, false]);
+  check('14: both listed: counts; no time on the row: counts', [[...row({ scheduledTime: '2026-11-25T07:17:00Z' }), ...row({ scheduledTime: '2026-11-24T07:17:00Z' })], row({})].map(x => stillListed(c, x)), [true, true]);
+  check('14: another train, or the same one the other way: does not', [[{ uid: 'G27030', direction: 'down', scheduledTime: '2026-11-24T07:17:00Z' }], row({ direction: 'up', scheduledTime: '2026-11-24T08:40:00Z' }), []].map(x => stillListed(c, x)), [false, false, false]);
   // 15: trains standing still on their way in. A page that still calls one "Not yet seen" fails; "Delayed" wrong too often goes to Rich.
   const g15 = standing => { const dir = fs.mkdtempSync(path.join(tmp, 's')); fs.writeFileSync(path.join(dir, `${day}.json`), JSON.stringify({ ...day0, standing }));
     const g = launchChecks({ arm: { name: 'x', dir }, days: [day], down, up, pg, fw: { x: { soonTrains: 0, soonSecs: 0 } }, reference: ref }).find(x => x.name.startsWith('15')); return [g.verdict, g.result]; };
