@@ -102,7 +102,7 @@ function figures({ dir, days, def, routes, logs, pageDir }) {
   const D = days.map(day => scoreDay({ dir, day, def, routes, logs, pageDir })), E = D.flatMap(o => o.entries.map(e => ({ day: o.day, ...e }))), n = days.length;
   const recs = days.map(d => readJ(path.join(dir, `${d}.json`))), sum = f => D.reduce((s, o) => s + f(o), 0), real = x => !/no real closure/.test(x);
   const side = kind => { const U = byClosure(E, kind); return { at: Object.fromEntries(K.map(k => [k, share(U, u => u.h[k])])), all: share(U, u => K.every(k => u.h[k])), n: U.length }; };
-  // trains still listed after they were cancelled (launch check 14, live-crossings ticket 16): its own rule, read from the replay's record
+  // trains still listed after they were cancelled, or changed to start beyond the crossing (launch check 14, live-crossings tickets 16 and 19): its own rule, read from the replay's record
   const off = SC.cancelledTrains ? SC.cancelledTrains({ dir }, days) : null;
   // trains the signalling has standing still on their way in (launch check 15, live-crossings ticket 20), as the replay recorded them; under 5 minutes of "Delayed" is too little to judge: null
   const stood = k => recs.reduce((s, o) => s + ((o.standing || {})[k] || 0), 0), standing = { standingUnrecorded: days.filter((d, i) => !recs[i].standing), standingNotSeen: stood('notSeen'), delayedSecs: stood('delayed'), delayedRight: stood('delayedScored') >= 300 ? 100 * stood('delayedRight') / stood('delayedScored') : null };

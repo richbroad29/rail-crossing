@@ -981,7 +981,8 @@ class BerthFirstEngine {
     });
   }
 
-  // Has Network Rail cancelled this train, on the part of its journey that includes the crossing (src/cancellations.js)?
+  // Has Network Rail cancelled this train, on the part of its journey that includes the crossing, or changed it to start from
+  // a station beyond it (src/cancellations.js)?
   // Asked only of a train the berths don't have (above): one they have is running, and is shown whatever this would say.
   // It is left out of the list and nothing else: its timetable entry stays, so that it is linked and timed as ever if the
   // berths do see it. A board row carries no timetable date, so it is asked through its own timetable entry.
@@ -990,7 +991,7 @@ class BerthFirstEngine {
     return this.cancellations.covers(m.entry || this.timing._boardTwin(m, m.direction));
   }
 
-  // A run of train `uid` was cancelled or reinstated: if it is booked here, the list is worked out again now (a crossing where
+  // A run of train `uid` was cancelled, reinstated or given a new start: if it is booked here, the list is worked out again now (a crossing where
   // nothing is moving is otherwise left until something does: timing.js _scheduleHoldTick). Returns its timetable entries.
   cancellationChanged(uid) {
     const booked = this.scheduleTrains.filter(t => t.uid === uid);

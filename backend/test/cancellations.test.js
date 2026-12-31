@@ -5,7 +5,7 @@
 // own timetable entries (cancellations-entries.json, as the parser gives them):
 //   2U53 27 Dec, Eastbourne 18:45, Polegate 18:54: cancelled at its origin 14:52:04; the page counted down to it from 17:10
 //   1U55 24 Nov, Polegate 19:38: cancelled 19:27:54, reinstated 19:39:27, crossed 19:51:49
-//   1U62 24 Nov, Polegate 19:53: cancelled 19:58:51, reinstated 19:59:07, cancelled from Eastbourne 20:29:01
+//   1U62 24 Nov, Polegate 19:53: cancelled 19:58:51, reinstated 19:59:07, changed to start at Eastbourne 19:59:28 (starts-beyond.test.js), cancelled there 20:29:01
 //   1F24 21 Nov, Polegate 13:08: cancelled 14:15:52 from Hastings (14:00) on: beyond Polegate, which it had crossed
 //   1C67 19 Dec, Yapton 21:19:15: cancelled at its origin 20:57:41 and ran all the same: moved 21:10:33, crossed 21:19:33
 //      (cancellations-run-1C67-2026-12-19.jsonl: every message of its number in Yapton's areas, from the national log)
@@ -46,7 +46,7 @@ console.log('A. Real messages, cut to what is read');
   const [named, off] = messagesOf('2U53').map(l => trustRecord(l.msg));
   check('activation: its uid, day and booked departure', [named.t, named.uid, named.day, named.id === off.id], ['named', 'P91782', '2026-12-27', true]);
   check('cancellation at its origin: the same departure', [off.t, off.at === named.dep], ['cancelled', true]);
-  check('reinstatement; a change of origin is not read', messagesOf('1U55').map(l => (trustRecord(l.msg) || {}).t || null), ['named', 'cancelled', 'reinstated', null]);
+  check('reinstatement; a change of origin (starts-beyond.test.js)', messagesOf('1U55').map(l => (trustRecord(l.msg) || {}).t || null), ['named', 'cancelled', 'reinstated', 'starts']);
   check('a movement, an empty message, nothing at all: not read', [{ header: { msg_type: '0003' }, body: { train_id: 'x' } }, {}, null].map(trustRecord), [null, null, null]);
 }
 
@@ -61,8 +61,9 @@ console.log('\nB. Is this train cancelled at this crossing?');
   check('another train of the same number: no', s.covers({ ...e, uid: 'P00000' }), false);
   const u = entryOf('polegate', '1U55'), w = entryOf('polegate', '1U62');
   check('1U55 at 19:30 yes; reinstated 19:39:27, at 19:40 no', ['2026-11-24T19:30', '2026-11-24T19:40'].map(t => feed(new Cancellations(), '1U55', t).covers(u)), [true, false]);
-  check('1U62: 19:59 yes, 20:00 no; cancelled from Eastbourne, beyond Polegate, 20:30: still no here',
-    ['2026-11-24T19:59:00', '2026-11-24T20:00', '2026-11-24T20:30'].map(t => feed(new Cancellations(), '1U62', t).covers(w)), [true, false, false]);
+  // 21 s after its reinstatement it was changed to start at Eastbourne, 20:11, beyond Polegate (ticket 19), which it never came to
+  check('1U62: 19:59:00 yes; reinstated, 19:59:10 no; changed to start beyond, 19:59:30 yes; cancelled from there too, 20:30: still',
+    ['2026-11-24T19:59:00', '2026-11-24T19:59:10', '2026-11-24T19:59:30', '2026-11-24T20:30'].map(t => feed(new Cancellations(), '1U62', t).covers(w)), [true, false, true, true]);
   check('1F24, cancelled from Hastings on: not at Polegate, which comes before it', [feed(new Cancellations(), '1F24').counts.cancelled, feed(new Cancellations(), '1F24').covers(entryOf('polegate', '1F24'))], [1, false]);
   // the same journeys with every TRUST clock time an hour on, as they may be in summer: the same answers
   const hourOn = m => { const c = copy(m); for (const k of ['origin_dep_timestamp', 'dep_timestamp']) if (c.body[k]) c.body[k] = String(Number(c.body[k]) + 3600e3); return c; };

@@ -152,7 +152,7 @@ const vstpFeed = [], tt = { publishes: 0, vstpMsgs: 0, vstpEntries: 0, error: nu
 const { parseScheduleFile } = require(B('src/schedule-parser'));
 const { berthFirstTimetables } = require(B('src/timetable-publish'));
 const { VstpStore } = require(B('src/vstp'));
-const { stillListed } = require('./cancelled-rows');
+const { stillListed, hasStarts } = require('./cancelled-rows');
 const parseFor = async d => { const f = path.join(TT_DIR, `cif-${d}.json.gz`); if (!fs.existsSync(f)) return null;
   NOW = londonMidnightOf(d) + 4 * 3600e3; const w = console.warn, l = console.log, e = console.error; console.warn = console.log = console.error = () => {};
   try { return await parseScheduleFile(f, { [id]: def }); } finally { console.warn = w; console.log = l; console.error = e; } };
@@ -165,13 +165,13 @@ for (const d of [dayShift(day, -3), dayShift(day, -2), prevDay, day]) {
 }
 vstpFeed.sort((a, b) => a.ms - b.ms);
 while (vi < vstpFeed.length && vstpFeed[vi].ms <= warm) vstpStore.add(vstpFeed[vi++].msg);
-// The trains cancelled on the day, as the server hears of them; the ones booked here are followed (cx.trains) for the
+// The trains cancelled on the day, or changed to start beyond the crossing, as the server hears of them; the ones booked here are followed (cx.trains) for the
 // record's `cancelled`: how long each was still on the page once it was cancelled and the berths did not have it.
 const cx = { feed: [], i: 0, store: null, trains: new Map(), days: 0 };
 if (!opt['no-cancellations']) {
   for (const d of [dayShift(day, -2), prevDay, day]) {
     const f = path.join(opt.logs, 'cancellations', `cancellations-${d}.jsonl`), lines = gz(`${f}.gz`) || plain(f);
-    if (lines) { cx.days++; for (const l of lines) { try { cx.feed.push(JSON.parse(l)); } catch (e) { /* half line */ } } }
+    if (lines) { if (hasStarts(lines)) cx.days++; for (const l of lines) { try { cx.feed.push(JSON.parse(l)); } catch (e) { /* half line */ } } }
   }
   cx.feed.sort((a, b) => a.rx - b.rx);
   const { Cancellations } = require(B('src/cancellations'));
@@ -183,7 +183,7 @@ const hearCancellations = t => {
     if (ch && ch.uid) for (const e of silence(() => eng.cancellationChanged(ch.uid))) {
       if (e.serviceDate !== ch.day) continue;
       const k = `${ch.uid}|${ch.day}|${e.legIndex || 0}`, off = cx.store.covers(e);
-      if (off && !cx.trains.has(k)) cx.trains.set(k, { headcode: e.headcode, uid: ch.uid, direction: e.direction, booked: londonMidnightOf(ch.day) + e.estimatedCrossingMins * 60e3, cancelled: rx, reinstated: null, listedSecs: 0 });
+      if (off && !cx.trains.has(k)) cx.trains.set(k, { headcode: e.headcode, uid: ch.uid, direction: e.direction, booked: londonMidnightOf(ch.day) + e.estimatedCrossingMins * 60e3, cancelled: rx, ...(ch.starts !== undefined ? { starts: true } : {}), reinstated: null, listedSecs: 0 });
       else if (!off && cx.trains.has(k)) cx.trains.get(k).reinstated = rx;
       else if (off) cx.trains.get(k).reinstated = null;
     }

@@ -289,7 +289,7 @@ function report({ id, days, arms, down, up, pg, fw, groups, reference, gates }) 
   return L.join('\n') + '\n';
 }
 
-// The trains cancelled before they were due here and not reinstated, from the replays' records (replay-day.js `cancelled`).
+// The trains cancelled, or changed to start beyond the crossing, before they were due here and not put back, from the replays' records (replay-day.js `cancelled`).
 const LISTED_SECS = 5;   // the page may take a moment to lose it
 function cancelledTrains(arm, days) {
   const without = [], trains = [];
@@ -320,12 +320,12 @@ function launchChecks({ arm, days, down, up, pg, fw, reference }) {
     result: `missed ${p.missed.toFixed(2)}/day, page != server ${p.mismatch.toFixed(2)} s/day`, verdict: p.missed === 0 && p.mismatch === 0 ? 'PASS' : 'FAIL' });
   G.push({ name: '8. Every closure caught (timetabled or not)', bar: '0 closures never shown DOWN', result: `${pg[arm.name].missedEps.length}`, verdict: pg[arm.name].missedEps.length ? 'FAIL' : 'PASS' });
   G.push({ name: '7. False warnings measured and shown', bar: 'counted, shown in section 2', result: `${fw[arm.name].soonTrains} trains, ${fw[arm.name].soonSecs} s`, verdict: 'PASS' });
-  // Trains cancelled on the day (live-crossings ticket 16): off the page once cancelled, unless the berths have them. That one
+  // Trains cancelled on the day (live-crossings ticket 16), or changed to start beyond the crossing (ticket 19): off the page once cancelled, unless the berths have them. That one
   // that ran all the same was still caught is checks 5 and 8, over every train that crossed.
   if (days) {
-    const c = cancelledTrains(arm, days), n = c.trains.length;
+    const c = cancelledTrains(arm, days), n = c.trains.length, st = c.trains.filter(t => t.starts).length;
     G.push({ name: '14. Cancelled trains off the page', bar: 'every day replayed with its cancellations; none listed once cancelled',
-      result: c.without.length ? `no cancellations in the logs for ${c.without.join(', ')}` : `${n} cancelled before due, ${c.listed.length} still listed${c.listed.length ? ` (${c.listed.join('; ')})` : ''}, ${c.ran.length} ran all the same${c.ran.length ? ` (${c.ran.join('; ')})` : ''}`,
+      result: c.without.length ? `no cancellations, or none of the changes of start, in the logs for ${c.without.join(', ')}` : `${n} cancelled${st ? ` or starting beyond the crossing (${st})` : ''} before due, ${c.listed.length} still listed${c.listed.length ? ` (${c.listed.join('; ')})` : ''}, ${c.ran.length} ran all the same${c.ran.length ? ` (${c.ran.join('; ')})` : ''}`,
       verdict: c.without.length || c.listed.length ? 'FAIL' : 'PASS' });
     // Trains the signalling has standing still (live-crossings ticket 20): never "Not yet seen", and "Delayed" only when they are.
     const s = standingTrains(arm, days), share = s.delayedScored ? 100 * s.delayedRight / s.delayedScored : null, few = !(s.delayedScored >= DELAYED_MIN_SECS), m = x => (x / 60).toFixed(1);
