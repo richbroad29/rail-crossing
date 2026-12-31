@@ -89,7 +89,7 @@ function createApi(allStates, port = 3000, opts = {}) {
       if (path === '/crossings' || path === '/') {
         const summary = {};
         for (const [id, state] of Object.entries(crossingStates)) {
-          const api = state.getApiState();
+          const api = state.getApiState(2);   // its state and next times only: the page's own rows are enough
           summary[id] = {
             name: api.name,
             road: api.road,

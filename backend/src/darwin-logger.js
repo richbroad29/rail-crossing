@@ -14,7 +14,7 @@
 // go back), Brotli-compressed as written (quality 9: ~95 MB a day against ~170 with gzip, measured on a sample 3 Dec;
 // no uncompressed file on disk). Flushed every minute, so a file cut short by a crash still reads up to the last flush
 // (tools/darwin-cat.js reads them, tolerating that). A second file in the same hour (after a restart) gets -2, -3...
-// Kept 120 days (retention.js, one policy for every log), pruned daily. Stops writing (pauses the feed) when the disk
+// Kept KEEP_DAYS (retention.js, one policy for every log), pruned daily. Stops writing (pauses the feed) when the disk
 // has less than 8 GB free, resumes above 9 GB.
 //
 // Credentials: DARWIN_KAFKA_USER, DARWIN_KAFKA_PASS, DARWIN_KAFKA_GROUP in backend/.env (never in git). Broker and topic:

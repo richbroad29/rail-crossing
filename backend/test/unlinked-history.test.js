@@ -10,7 +10,7 @@
 //      timed if at least half crossed;
 //   4. else "possible", as before.
 // The engine writes one record per train and direction when its run ends (data/logs/runs/runs-<date>.jsonl), and
-// reads the last 120 days of them at startup.
+// reads the last KEEP_DAYS (retention.js) of them at startup.
 //
 // Real cases (history = run records of earlier days cut from the 7 Dec replays of the engine, t26/unl26.js; feeds from
 // the national log):
@@ -148,9 +148,9 @@ console.log('\nE. The run log: written a day a file, read back by crossing; not 
   const dir = path.join(tmp, 'runs');
   runLog.append(dir, { crossing: 'yapton', day: '2026-12-01', dir: 'up', berths: [['BM:BH76', 1, '1A01']] }, new RealDate('2026-12-01T10:00:00Z'));
   runLog.append(dir, { crossing: 'portslade', day: '2026-12-02', dir: 'up', berths: [['LA:0006', 2, '1A02']] }, new RealDate('2026-12-02T10:00:00Z'));
-  runLog.append(dir, { crossing: 'yapton', day: '2026-07-01', dir: 'up', berths: [] }, new RealDate('2026-07-01T10:00:00Z'));   // older than 120 days
+  runLog.append(dir, { crossing: 'yapton', day: '2026-07-01', dir: 'up', berths: [] }, new RealDate('2026-07-01T10:00:00Z'));   // older than KEEP_DAYS
   const back = runLog.readRecent(dir, RealDate.parse('2026-12-02T12:00:00Z'));
-  check('two days\' files, by crossing; nothing older than 120 days', [...back.entries()].map(([c, l]) => [c, l.length]).sort(), [['portslade', 1], ['yapton', 1]]);
+  check('two days\' files, by crossing; nothing older than KEEP_DAYS', [...back.entries()].map(([c, l]) => [c, l.length]).sort(), [['portslade', 1], ['yapton', 1]]);
   const fl = require('../src/feed-logger');
   check('...kept as long as every other log (rotation)', fl.KEEP_DAYS.runs, require('../src/retention').KEEP_DAYS);
 

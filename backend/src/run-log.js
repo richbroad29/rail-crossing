@@ -16,10 +16,11 @@ function append(dir, rec, now = new Date()) {
   fs.appendFileSync(path.join(dir, `runs-${londonDateStamp(now)}.jsonl`), JSON.stringify(rec) + '\n');
 }
 
-// Map(crossing -> [records]) of the last `days` London dates up to today, oldest first.
-function readRecent(dir, nowMs = Date.now(), days = KEEP_DAYS) {
-  const out = new Map();
-  if (!dir || !fs.existsSync(dir)) return out;
+// Each record of the last `days` London dates up to today, oldest first, handed to `each` one at a time (so that a start
+// never holds every crossing's records at once). How many there were.
+function eachRecent(dir, each, nowMs = Date.now(), days = KEEP_DAYS) {
+  let n = 0;
+  if (!dir || !fs.existsSync(dir)) return n;
   const today = londonDateStamp(new Date(nowMs));
   for (let k = days; k >= 0; k--) {
     const d = shiftDateStamp(today, -k);
@@ -33,12 +34,18 @@ function readRecent(dir, nowMs = Date.now(), days = KEEP_DAYS) {
         if (!line) continue;
         let r; try { r = JSON.parse(line); } catch (e) { continue; }   // a half-written last line
         if (!r || !r.crossing) continue;
-        if (!out.has(r.crossing)) out.set(r.crossing, []);
-        out.get(r.crossing).push(r);
+        each(r); n++;
       }
     }
   }
+  return n;
+}
+
+// The same as Map(crossing -> [records]).
+function readRecent(dir, nowMs = Date.now(), days = KEEP_DAYS) {
+  const out = new Map();
+  eachRecent(dir, r => { if (!out.has(r.crossing)) out.set(r.crossing, []); out.get(r.crossing).push(r); }, nowMs, days);
   return out;
 }
 
-module.exports = { append, readRecent, KEEP_DAYS };
+module.exports = { append, eachRecent, readRecent, KEEP_DAYS };
