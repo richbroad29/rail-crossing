@@ -48,9 +48,9 @@ All must be true. Anything else is **set aside on day one**, in one line to Rich
 
 Everything else a new crossing starts with is filled in from `tools/launch/defaults.json`, engine fixes included. `earlyReturn` is not among them: put it in the seed by
 name only for a crossing whose own replays gain from it (Wallsend, Pevensey did; Polegate got worse). The fault days show it: trains listed twice, out and back under one number. `inOrder` (Yapton only, 28 Dec 2026) is for trains that cross more than once, and is also tried only by name. Before the replays the command says how many trains a day the crossing sees twice: none means neither is worth trying; a lot (Hampden Park: 31% of its trains) means settle them first, with crossing-improve (`returningTrains`; live-crossings ticket 18).
-`lookAhead` (the lighter server, 31 Dec 2026: trains are worked out only as far ahead as the page's six rows) is on at all six live crossings but **not filled in for a new one yet**. Without it a crossing costs the
-server about twice the processor time, so ask Rich for it in the proposal, and put it in the seed once agreed. **The replays can't check it**: `replay-day.js` asks for 40 rows every second, which keeps the whole day worked out. Its own proof is
-`~/rc-data/capacity/lighter-2026-12-30/look.js` (README there): the page with it and without it, compared after every message of two whole days and a Darwin morning, 0 different.
+`lookAhead` (the lighter server: trains are worked out only as far ahead as the page's six rows, about half the processor time) is on at **every new crossing** (Rich, 31 Dec 2026), as at the six live ones: nothing to ask or fill in. The command also adds it
+to a seed that has a list of its own (Hampden Park's), and proves it at each crossing in the `look` step, as the replays can't: `replay-day.js` asks for 40 rows every second, which keeps the whole day worked out.
+**The `look` step has not been run yet** (written 31 Dec 2026; Rich: no testing). At the first launch read its result before trusting it: if it stops, the check itself may be at fault, not the crossing. The proof it was cut down from: `~/rc-data/capacity/lighter-2026-12-30/look.js`.
 
 ## The command
 
@@ -76,6 +76,7 @@ into `~/rc-data/launch/jobs` while it runs (0: no new job). In order, each step 
 | timetables | Each day's, as the server would have had it | a booked train thrown away |
 | history, darwin | The trains' own past runs; the live boards | |
 | **faults** | The 7 fault days replayed and held to `tools/launch/marks.json` | any fault; a badly broken first day stops the other six |
+| look | The page with `lookAhead` against the page without it, after every message of two of the fault days (`tools/launch/look-check.js`) | any difference; pages with nothing on them |
 | freeze | Commits the crossing's four files | uncommitted code beside them |
 | **test** | The 14 days nobody has looked at, once | a mark is missed |
 
