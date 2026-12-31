@@ -87,13 +87,16 @@ function scoreDay({ PREDICT, dump, next, closures, crossings, from, to, truthEnd
     for (const k of K) if (!nx || nx[kind] - (S - k * 1000) > NEAR) entries.push({ kind, k, w: W[k], hc: key.split('|')[0], dir: key.split('|')[1], cross: null, cl, real: nx ? nx[kind] / 1000 : null, pred: Math.round(S / 1000), e: null, hit: 0, out: null, false: 1, ep: `${key}@${Math.round(t / 1000)}` }); };
   epis.all = [];
   const t0 = Math.ceil(eff(rows[0]) / 1000) * 1000;
-  for (let t = t0; t <= Math.max(to - 1000, tail) && t <= lastMs; t += 1000) {
+  // a barrier still down when the day ends: the page is watched on until it is up, if the next day was recorded (Newhaven Town 20 Nov 2026: down at 23:59:59)
+  const over = closures.find(e => e.down >= from && e.down < to && e.up > to), watched = next ? next.end : to; let overShown = false;
+  for (let t = t0; t <= Math.max(to - 1000, tail, over ? over.up : 0) && t <= lastMs; t += 1000) {
     let ch = false; while (ri < rows.length && eff(rows[ri]) <= t) { P = rows[ri]; pMs = rows[ri][0]; ri++; ch = true; }
     if (ch) P = P[1].map(PD.unpack);
     const pg = pageAt(PREDICT, P, t, t - pMs);
     const asks = want.get(t); if (asks) { for (const f of asks) f(pg, t, spent); want.delete(t); }
     const seen = new Map();
     for (const p of pg.list) for (const tr of p.trains) { const key = `${tr.headcode}|${tr.direction}`; if (!seen.has(key)) seen.set(key, p); spent.set(key, { up: p.up, best: tr.bestTime }); }
+    if (over && t >= to && t < over.up && pg.status === 'CLOSED') overShown = true;
     if (t < from || t >= to) continue;
     const isDown = pg.status === 'CLOSED'; if (isDown && dA == null) dA = t; if (!isDown && dA != null) { down.push([dA, t]); dA = null; }
     tl.push([t / 1000, pg.status, 0, 0, pg.list.slice(0, 2).map(p => [Math.round(p.down / 1000), Math.round((p.up == null ? t + 60e3 : p.up) / 1000), 0, p.trains.map(x => `${x.headcode}${(x.direction || '?')[0]}/page`).join(',')])]);
@@ -111,11 +114,14 @@ function scoreDay({ PREDICT, dump, next, closures, crossings, from, to, truthEnd
   // the page before midnight counts for a train crossing in the day's first 20 s
   const inDown = ms => down.some(([a, b]) => ms >= a && ms < b);
   const missed = mine.filter(c => c.ms - 20e3 >= from && !inDown(c.ms - 20e3)).map(c => `${c.hc}|${c.dir} ${iso(c.ms)}${c.ep ? '' : ' (no real closure)'}`);
-  const never = eps.filter(e => ded.some(c => c.ep === e) && !down.some(([a, b]) => b > e.down && a < e.up)).map(e => iso(e.down));
+  // never shown: only a closure whose train crossed while the page was watched. One that has barely begun when the recording ends says nothing
+  const never = eps.filter(e => ded.some(c => c.ep === e && c.ms < watched) && !down.some(([a, b]) => b > e.down && a < e.up) && !(e === over && overShown)).map(e => iso(e.down));
   const falseDown = down.filter(([a, b]) => a < truthTo && !closures.some(e => e.up + ALLOW > a && e.down - ALLOW < b)).map(([a, b]) => `${iso(a)} ${Math.round((b - a) / 1000)} s`);
+  const label = e => [e.down / 1000, e.up / 1000, ded.filter(c => c.ep === e).map(c => `${c.hc}${c.dir[0]}@${Math.round(c.ms / 1000)}`).join(',')], mineToo = e => e.up > from && e.down < to;
   return { entries, noPage, trains: mine.length, scoredTrains: scored.length, outsideReal: outsideReal.map(c => `${c.hc}|${c.dir} ${iso(c.ms)}`), closures: eps.length, episodes: epis.all.map(e => ({ ...e, cl: undefined })),
     missed, never, falseDown, cbo: { secs: cbo.secs, trains: cbo.trains.size, ex: cbo.ex }, timeline: tl,
-    eps: closures.filter(e => e.up > from && e.down < to).map(e => [e.down / 1000, e.up / 1000, ded.filter(c => c.ep === e).map(c => `${c.hc}${c.dir[0]}@${Math.round(c.ms / 1000)}`).join(',')]) };
+    // eps: the day's closures; near: those just outside it that score.js's false warnings ask for (a train is genuine if it crosses within an hour after it is shown, or crossed in the 5 minutes before)
+    eps: closures.filter(mineToo).map(label), near: closures.filter(e => !mineToo(e) && e.up > from - 300e3 && e.down < to + 3600e3).map(label) };
 }
 
 // ---- the figures from entries ----
@@ -186,7 +192,7 @@ function main() {
     const args = { PREDICT, dump, next: to % 864e5 === 0 ? dumpOf(shift(d, 1)) : null, closures, crossings, from, to, truthEnd };
     let r = scoreDay(args), fw = null;
     if (!opt['no-false-warnings']) {   // score.js's own rule; the trains that joined one that crossed are then not false closures
-      fs.writeFileSync(path.join(fwDir, `${d}.json`), JSON.stringify({ day: d, eps: r.eps, timeline: r.timeline }));
+      fs.writeFileSync(path.join(fwDir, `${d}.json`), JSON.stringify({ day: d, eps: r.eps, near: r.near, timeline: r.timeline }));
       fw = require('./score').falseWarnings({ dir: fwDir }, [d], { logs: opt['td-all'] || opt.logs, routes, area: S.area });
       const joined = new Set(fw.joined.map(x => { const [, i] = x.match(/^\S+ (\S+?):/) || []; const dir = Object.values(S.clear).find(z => z[0] === i.slice(4)); return `${i.slice(0, 4)}|${dir}`; }));
       if (joined.size) r = scoreDay({ ...args, joined });

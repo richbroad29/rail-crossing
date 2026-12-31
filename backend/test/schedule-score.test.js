@@ -97,6 +97,20 @@ t('gates: missed, never shown DOWN, a page DOWN over no real closure', () => {
   const r = run([['11:00:00', [cl('11:30:00', '11:32:00', [['1A05']])]]], real(['12:10:00', '12:12:00']), cross(['1A01', 'up', '12:11:40']));
   assert.deepStrictEqual([r.missed.length, r.never.length, r.falseDown.length], [1, 1, 1]);
 });
+t('a barrier down in the last second of the day: judged on the next day\'s page, or not at all', () => {
+  const R = real(['12:10:00', '12:12:00']), late = cross(['1A01', 'up', '12:11:40']), to = at('12:10:01'), row = [cl('12:10:05', '12:12:00', [['1A01']])], rows = (...x) => ({ rows: x.map(([h, c]) => [at(h), c]), end: at('13:00:00') });
+  const never = (next, X = late, z = to) => run([['11:00:00', next ? row : []]], R, X, { to: z, end: '12:10:01', next }).never.length;
+  assert.strictEqual(never(rows(['12:10:01', row])), 0);                    // the page went down 5 s later, on the next day
+  assert.strictEqual(never(rows(['12:10:01', []])), 1);                     // it never did
+  assert.strictEqual(never(null), 0);                                       // the next day was not recorded: nothing to go on
+  assert.strictEqual(never(null, cross(['1A01', 'up', '12:10:40']), at('12:11:00')), 1);   // but its train crossed before the recording ended, with the page not down
+});
+t('a train shown closing just before midnight that crosses just after is no false warning; one that never comes is', () => {
+  const day = '2026-12-01', logs = fs.mkdtempSync(path.join(os.tmpdir(), 'near-')); fs.mkdirSync(path.join(logs, 'td-all')); fs.writeFileSync(path.join(logs, 'td-all', `td-all-${day}.jsonl`), '');
+  const page = [cl('12:10:30', '12:12:00', [['1A01']])], warned = X => { const r = run([['11:00:00', page]], real(['12:10:30', '12:12:00']), X, { to: at('12:10:01') }); fs.writeFileSync(path.join(logs, `${day}.json`), JSON.stringify({ day, eps: r.eps, near: r.near, timeline: r.timeline }));
+    return require('../tools/replay/score').falseWarnings({ dir: logs }, [day], { logs, routes: { areas: [], directions: {} }, area: 'X' }).ex.length; };
+  assert.deepStrictEqual([warned(cross(['1A01', 'up', '12:11:40'])), warned([])], [0, 1]);
+});
 t('the live barrier: awaiting is never DOWN, down is from its start; an unknown opening time is not a time', () => {
   const r = run([['11:00:00', [cl('12:10:00', '12:12:00', [['1A01']], 'A')]], ['12:10:21', [cl('12:10:20', '12:12:00', [['1A01']], 'D')]], ['12:11:30', [cl('12:10:20', '12:12:00', [['1A01']], 'DU')]], ['12:12:01', []]], real(['12:10:20', '12:12:00']), cross(['1A01', 'up', '12:11:40']));
   assert.strictEqual(pick(r, 'down', 0).e, -20); assert.strictEqual(pick(r, 'up', 30).e, null); assert.strictEqual(pick(r, 'up', 60).e, 0); assert.strictEqual(r.never.length, 0);

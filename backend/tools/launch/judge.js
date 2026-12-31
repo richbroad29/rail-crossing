@@ -55,14 +55,15 @@ function returning(logs, def, days) {
 function scoreDay({ dir, day, def, routes, logs, pageDir }) {
   const src = path.join(dir, `${day}.page.jsonl.gz`), out = path.join(dir, 'judge', `${day}.json.gz`);
   const at = f => (fs.existsSync(f) ? fs.statSync(f).mtimeMs : 0);   // scored again when the day, or the day after it (its closures over midnight), was replayed since
-  if (at(out) > Math.max(at(src), at(path.join(dir, `${shift(day, 1)}.page.jsonl.gz`)))) return JSON.parse(zlib.gunzipSync(fs.readFileSync(out)));
+  const rules = [__filename, ...['schedule-score', 'page-dump', 'score'].map(f => path.join(__dirname, '../replay', `${f}.js`))];   // or when the scoring itself has changed
+  if (at(out) > Math.max(at(src), at(path.join(dir, `${shift(day, 1)}.page.jsonl.gz`)), ...rules.map(at))) return JSON.parse(zlib.gunzipSync(fs.readFileSync(out)));
   require('../lib/remember-labels')(); if (!globalThis.PREDICT) require(path.resolve(pageDir, 'predict.js'));
   const read = d => { const f = path.join(dir, `${d}.page.jsonl.gz`); return fs.existsSync(f) ? PD.read(f) : null; };
   const dump = read(day), R = real(logs, def, day), day0 = Date.parse(day + 'T00:00:00Z');
   const from = Math.max(day0, Math.ceil(dump.rows[0][0] / 1000) * 1000), to = Math.min(day0 + 864e5, dump.end + 60e3);
   const args = { PREDICT: globalThis.PREDICT, dump, next: to % 864e5 === 0 ? read(shift(day, 1)) : null, ...R, from, to, truthEnd: Infinity };
   let r = S.scoreDay(args); const tmp = path.join(dir, 'judge', `work-${day}`); fs.mkdirSync(tmp, { recursive: true });
-  fs.writeFileSync(path.join(tmp, `${day}.json`), JSON.stringify({ day, eps: r.eps, timeline: r.timeline }));
+  fs.writeFileSync(path.join(tmp, `${day}.json`), JSON.stringify({ day, eps: r.eps, near: r.near, timeline: r.timeline }));
   const fw = SC.falseWarnings({ dir: tmp }, [day], { logs, routes, area: def.td.area });
   const joined = new Set(fw.joined.map(x => { const [, i] = x.match(/^\S+ (\S+?):/); return `${i.slice(0, 4)}|${slots(def).find(z => z[0] === i.slice(4))}`; }));
   if (joined.size) r = S.scoreDay({ ...args, joined });

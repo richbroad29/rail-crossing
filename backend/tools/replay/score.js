@@ -160,7 +160,8 @@ function falseWarnings(arm, days, { logs, routes, area }) {
   for (const day of days) {
     const o = readJ(dayFile(arm.dir, day));
     const crossedAt = new Map(), times = new Map();
-    for (const [, up, lbl] of o.eps) for (const x of lbl.split(',')) { const [id, ts] = x.split('@'); if (!id) continue; const ms = ts ? +ts * 1000 : up * 1000; crossedAt.set(id, ms); (times.get(id) || times.set(id, []).get(id)).push(ms / 1000); }
+    const each = (l, fn) => { for (const [, up, lbl] of l) for (const x of lbl.split(',')) { const [id, ts] = x.split('@'); if (id) fn(id, ts ? +ts * 1000 : up * 1000); } }, at = (id, ms) => (times.get(id) || times.set(id, []).get(id)).push(ms / 1000);
+    each(o.eps, (id, ms) => { crossedAt.set(id, ms); at(id, ms); }); each(o.near || [], at);   // near: the closures just over midnight, either side (schedule-score.js)
     // genuine if it crosses that way during the real closure in progress (+10 s: the old countdown tail), within 5 min
     // before, or within an hour after
     const realAt = t => o.eps.find(e => e[0] <= t && e[1] + 10 >= t);
@@ -186,8 +187,7 @@ function falseWarnings(arm, days, { logs, routes, area }) {
         const hc = id.slice(0, 4), d = id.slice(4), cs = cross.get(hc) || [];
         const last = cs.filter(x => x.t < t).pop();
         if (!last || last.d === d || t - last.t > 3 * 3600) continue;
-        const Rr = realAt(t), from = Rr ? Math.min(Rr[0] - 60, t - 300) : t - 300;
-        if (cs.some(x => x.d === d && x.t >= from && x.t <= t + 3600)) continue;
+        if (crossesNear(id, t)) continue;
         const k = `${day} ${hc} crossed ${last.d} ${hms(last.t)}, then in a ${d} closure`;
         const g = per.get(k) || { secs: 0, first: t }; g.secs++; per.set(k, g); } }
     for (const [k, g] of per) { R.wrongWay++; R.wrongWaySecs += g.secs; R.wrongWayEx.push(`${k} from ${hms(g.first)}, ${g.secs} s`); }
