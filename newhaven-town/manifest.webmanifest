@@ -1,0 +1,17 @@
+{
+  "name": "Newhaven Town Crossing",
+  "short_name": "Crossing",
+  "description": "When will Newhaven Town Level Crossing on Drove Road next close? It closes about 74 times a day, usually for 2½ to 3½ minutes. Live times for every train.",
+  "id": "/newhaven-town/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FBF7F0",
+  "theme_color": "#0B5C78",
+  "icons": [
+    { "src": "../shared/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "../shared/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "../shared/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

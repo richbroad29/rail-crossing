@@ -1,0 +1,17 @@
+{
+  "name": "Wallsend Crossing",
+  "short_name": "Crossing",
+  "description": "When will Wallsend Level Crossing on Wallsend Road next close? It closes about 102 times a day, usually for 1¾ to 2¼ minutes. Live times for every train.",
+  "id": "/wallsend/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FBF7F0",
+  "theme_color": "#0B5C78",
+  "icons": [
+    { "src": "../shared/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "../shared/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "../shared/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

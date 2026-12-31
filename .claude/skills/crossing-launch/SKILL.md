@@ -54,6 +54,8 @@ server about twice the processor time, so ask Rich for it in the proposal, and p
 
 ## The command
 
+The server keeps every log for 45 days (120 until 31 Dec 2026); after that the Mac's copy, `~/rc-data/pack`, is the only one. So run `pack-sync.sh` at least once a month, launch or not.
+
 On the Mac, in `backend/` of the launch branch (`npm ci` once), after `tools/pack/pack-sync.sh` has brought the newest days and `git -C ~/rc-launch pull --ff-only` the live page's code (the command stops if it is older):
 
 ```
