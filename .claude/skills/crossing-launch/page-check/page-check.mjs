@@ -19,8 +19,8 @@
 // itself rather than trust the local Lighthouse on that one.
 //
 // What it does NOT reproduce: PageSpeed's own phone (no graphics chip, simulated network), so the homepage
-// map's blocking time and the cost of connecting to other websites are not measured here; run PageSpeed on
-// the live page after the push (SKILL.md) for those. Nor "use efficient cache lifetimes": GitHub Pages gives
+// map's blocking time and the cost of connecting to other websites are not measured here
+// (PAGESPEED.md, lesson 8). Nor "use efficient cache lifetimes": GitHub Pages gives
 // every file 10 minutes and cannot be changed (PAGESPEED.md); it is reported, not failed.
 import http from 'node:http';
 import zlib from 'node:zlib';

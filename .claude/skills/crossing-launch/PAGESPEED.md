@@ -1,27 +1,25 @@
-# The page and PageSpeed: lessons, and the checks before and after launch
+# The page and PageSpeed: lessons, and the check before launch
 
 Read before the release's page step (`SKILL.md`, "Go: the release" step 5), and before changing anything in `scripts/templates/`, `shared/*.css` or the
 page's code. From Rich's PageSpeed (Lighthouse 13.8) reports of 18-20 Dec 2026 and the fixes after them
 (main: the "PageSpeed fixes" commit of 19 Dec, the "insights" commit of 20 Dec). A new crossing's page comes from the same template, so it inherits every
 fix below; these are the ways a launch or a page change can still break one.
 
-## The two checks
+## The check
 
-1. **Before "push": `node .claude/skills/crossing-launch/page-check/page-check.mjs <id> [<id>...]`**, run from the
-   main checkout about to be pushed, after the build and after the server deploy (the page talks to the live
-   API for its crossing). It serves that checkout itself and checks each new page, the homepage and About at
-   Google's phone size and speed, then runs Google's own test (Lighthouse 13.8, the version PageSpeed runs) on each
-   as a phone and a computer. **It must print PASS.** A FAIL names the problem and the fix; never push past one. It
-   needs the Mac (Chrome), Lighthouse installed once (the line at the top of page-check.mjs) and ~1.5 minutes a
-   page. Proof it can fail: on the site before the 19 Dec fixes it failed 16 of 36 checks, every one a problem
-   PageSpeed had reported; on the site of 20 Dec it failed 23 of 77, every red of that day's reports, and the
-   fixed build passed all 77.
-2. **After "push": PageSpeed itself** on `https://railcrossing.uk/<id>/`, phone and computer (pagespeed.web.dev;
-   Rich runs it and sends the links). Accessibility, Best practices, SEO and Agentic browsing 100; Cumulative
-   Layout Shift under 0.1. To read a saved report: open the link in Chrome, then `window.__LIGHTHOUSE_MOBILE_JSON__`
-   / `__LIGHTHOUSE_DESKTOP_JSON__` hold everything (javascript_tool output is cut at ~1,000 characters: write a
-   summary into the page and read it with get_page_text). The keyless PageSpeed API's daily quota is usually
-   spent. Anything short: find its cause before the next crossing, and add a check for it to page-check.
+**Before "push": `node .claude/skills/crossing-launch/page-check/page-check.mjs <id> [<id>...]`**, run from the
+main checkout about to be pushed, after the build and after the server deploy (the page talks to the live
+API for its crossing). It serves that checkout itself and checks each new page, the homepage and About at
+Google's phone size and speed, then runs Google's own test (Lighthouse 13.8, the version PageSpeed runs) on each
+as a phone and a computer. **It must print PASS.** A FAIL names the problem and the fix; never push past one. It
+needs the Mac (Chrome), Lighthouse installed once (the line at the top of page-check.mjs) and ~1.5 minutes a
+page. Proof it can fail: on the site before the 19 Dec fixes it failed 16 of 36 checks, every one a problem
+PageSpeed had reported; on the site of 20 Dec it failed 23 of 77, every red of that day's reports, and the
+fixed build passed all 77.
+
+Nobody runs PageSpeed after the push (dropped 28 and 31 Dec 2026): the check above runs the same test. If a report does turn up,
+open its link in Chrome: `window.__LIGHTHOUSE_MOBILE_JSON__` / `__LIGHTHOUSE_DESKTOP_JSON__` hold everything (javascript_tool output is
+cut at ~1,000 characters: write a summary into the page and read it with get_page_text). Find the cause of anything short, and add a check for it to page-check.
 
 ## The lessons
 

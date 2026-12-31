@@ -49,8 +49,8 @@ All must be true. Anything else is **set aside on day one**, in one line to Rich
 Everything else a new crossing starts with is filled in from `tools/launch/defaults.json`, engine fixes included. `earlyReturn` is not among them: put it in the seed by
 name only for a crossing whose own replays gain from it (Wallsend, Pevensey did; Polegate got worse). The fault days show it: trains listed twice, out and back under one number. `inOrder` (Yapton only, 28 Dec 2026) is for trains that cross more than once, and is also tried only by name. Before the replays the command says how many trains a day the crossing sees twice: none means neither is worth trying; a lot (Hampden Park: 31% of its trains) means settle them first, with crossing-improve (`returningTrains`; live-crossings ticket 18).
 `lookAhead` (the lighter server: trains are worked out only as far ahead as the page's six rows, about half the processor time) is on at **every new crossing** (Rich, 31 Dec 2026), as at the six live ones: nothing to ask or fill in. The command also adds it
-to a seed that has a list of its own (Hampden Park's), and proves it at each crossing in the `look` step, as the replays can't: `replay-day.js` asks for 40 rows every second, which keeps the whole day worked out.
-**The `look` step has not been run yet** (written 31 Dec 2026; Rich: no testing). At the first launch read its result before trusting it: if it stops, the check itself may be at fault, not the crossing. The proof it was cut down from: `~/rc-data/capacity/lighter-2026-12-30/look.js`.
+to a seed that has a list of its own (Hampden Park's). `replay-day.js` asks for the page's six rows, so every replayed day is judged as the page is really served, with `lookAhead` on, and the separate `look` step is gone
+(31 Dec 2026). Of the whole day behind "Show more", the replays look only for trains just cancelled; `test/look-ahead.test.js` checks the rest.
 
 ## The command
 
@@ -76,18 +76,17 @@ into `~/rc-data/launch/jobs` while it runs (0: no new job). In order, each step 
 | timetables | Each day's, as the server would have had it | a booked train thrown away |
 | history, darwin | The trains' own past runs; the live boards | |
 | **faults** | The 7 fault days replayed and held to `tools/launch/marks.json` | any fault; a badly broken first day stops the other six |
-| look | The page with `lookAhead` against the page without it, after every message of two of the fault days (`tools/launch/look-check.js`) | any difference; pages with nothing on them |
 | freeze | Commits the crossing's four files | uncommitted code beside them |
 | **test** | The 14 days nobody has looked at, once | a mark is missed |
 
 **The bars** (`tools/launch/marks.json`, each with the known-bad build it was checked to catch) are the same at every crossing. They move only with Rich's word, never to let one crossing through.
 `look` marks go into the report for Rich to weigh; `stop` marks stop.
 
-**Trains cancelled on the day are off the page** (Rich, 28 Dec 2026; gate 14 of the old process, now two of the marks). No setting: every crossing has it from the shared code (`src/cancellations.js`). A
+**Trains cancelled on the day are off the page** (Rich, 28 Dec 2026; gate 14 of the old process, now one of the marks). No setting: every crossing has it from the shared code (`src/cancellations.js`). A
 train still listed over 5 s after it is cancelled stops the launch, unless the signalling has it. The days need `cancellations/` in the log copy: `pack-sync.sh` brings what the server has written, and
 `tools/replay/cancellations-cut.js` makes older days from its TRUST log. The records start on 19 Nov 2026 at 21:52. A file that covers part of its day counts as missing, so these days can't be used: 19-21 Nov and 9-13 Dec.
 
-**A train standing still on its way in is never "Not yet seen"** (Rich, 30 Dec 2026; gate 15 of the old process, now three of the marks). No setting either: it reads "Delayed", which must be right (the barrier 1 minute
+**A train standing still on its way in is never "Not yet seen"** (Rich, 30 Dec 2026; gate 15 of the old process, now two of the marks). No setting either: it reads "Delayed", which must be right (the barrier 1 minute
 or more after the time shown) at least 80% of the time it is shown, once there are 5 minutes of it. The live crossings: 92% at Portslade, 100% at Yapton and Polegate. Under 80% means the typical times from the berths don't fit this
 crossing: look at the berths where its trains stood, never at the 1 minute, which is every crossing's (`DELAYED_MS`, `shared/predict.js`).
 
@@ -117,7 +116,7 @@ On `main`'s side, on a branch from `origin/main`. `node scripts/build-crossings.
 
 `node tools/launch.js release <id> [<id>...]`, from the commit that will be deployed, with the latest `origin/backend-v2` merged in:
 
-- **others**: if shared code changed, every live crossing's page is replayed on a weekday and a Sunday by the live version and this one, and must be **the same to the byte**.
+- **others**: if shared code changed, every live crossing's page is replayed on a weekday and a Sunday by the live version and this one, and must be **the same to the byte**. Done again only when the server's code or that crossing's own files change.
 - **server**: this commit's real server, run for 30 minutes over a recorded half hour with every crossing on. It picks a half hour in which every crossing with a barrier signal has a real closure, so no page passes unchecked.
 - **history**: each crossing's run history up to the newest day, ready to copy.
 
@@ -128,7 +127,7 @@ And by hand: `npm test` green, and **the server's room** (next).
 Before "go", read the always-on samples: join the last days' `~/capacity/always-*.log` from the server and run
 `node .claude/skills/crossing-launch/scripts/capacity-read.js all.log --hours 25`. **PAUSE = stop the release** and tell Rich which limit and both figures (live-crossings ticket 02 holds the options). Limits: the busiest
 60 minutes at most **60% of the guaranteed processor share**, free memory never under **250 MB**. A crossing takes roughly 7-17 MB (estimate, 28 Dec 2026): a batch that would land under the floor waits for a bigger server.
-If the server has no always-on samples yet, take 25 hours of them first (`.claude/skills/crossing-launch/scripts/capacity-sample.sh`, its first lines). A day after the release read it again, and add a row to `SCALE.md` item 8.
+The samples have been taken every five minutes since 31 Dec 2026, 22:25 UTC (`.claude/skills/crossing-launch/scripts/capacity-sample.sh`, a line in the server's crontab), so no launch waits for a reading. A day after the release read it again, and add a row to `SCALE.md` item 8.
 
 ## The report
 
@@ -194,6 +193,9 @@ three jobs at once, or a crossing with many more trains (a Polegate day can take
 The release checks take about 35 minutes (the server runs in real time). If shared code changed they also replay the live crossings: 1 h 45 min for three of
 them, two jobs at a time.
 
+**Less since 31 Dec 2026:** the replays read the page's six rows instead of 40. Three whole days both ways: the same page and scores, for 34% (Polegate), 39% (Newhaven Town)
+and 44% (Wallsend) less processor time. So Wallsend's 3 hours should be about 2 (worked out, not yet run).
+
 The rebuild gave the settings already accepted, value for value, and the same results on the 14 test days: 82% down and 83% up right in all seven windows, 1 train
 missed, 1,392 closures.
 
@@ -206,7 +208,7 @@ From the first five launches with barrier data (Polegate, Pevensey, Wallsend, Ne
 - **21 replayed days instead of ~65.** The 13 "choose" days for two or three versions went with the improvement round. 7 fault days stay: every known-bad build we kept is stopped on them, but for a 13-second
   aiming error that changed nothing a visitor would see. A full week, because one fault showed only on a Wednesday.
 - **The same 14 unseen days, and more bars on them** than before: what a visitor would call broken is now held to a bar too.
-- **Beside Yapton at its launch** (the old ship gates 2 and 3) is shown, not a stop: all five missed one of them and were accepted. The stop is now the closures right in all seven windows.
+- **Beside Yapton at its launch** (the old ship gates 2 and 3) is no stop, and since 31 Dec 2026 no longer worked out: all five missed one of them and were accepted. The stop is now the closures right in all seven windows.
 - **The server is read all the time** instead of for 25 hours before each release; **PageSpeed by hand** is dropped: the page check runs the same test.
 
 **Old stage numbers**, where another document still uses them: 0 = pick; 1 = desk facts; 2-8 = the command (2 barrier, 3 routes, 4 data, 5 settings, 6 sharing, 7 definition, 8 faults and test); 9 = release and go; 10 = the page's own things; 11 = watch.
