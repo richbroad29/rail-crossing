@@ -152,6 +152,7 @@ const vstpFeed = [], tt = { publishes: 0, vstpMsgs: 0, vstpEntries: 0, error: nu
 const { parseScheduleFile } = require(B('src/schedule-parser'));
 const { berthFirstTimetables } = require(B('src/timetable-publish'));
 const { VstpStore } = require(B('src/vstp'));
+const { stillListed } = require('./cancelled-rows');
 const parseFor = async d => { const f = path.join(TT_DIR, `cif-${d}.json.gz`); if (!fs.existsSync(f)) return null;
   NOW = londonMidnightOf(d) + 4 * 3600e3; const w = console.warn, l = console.log, e = console.error; console.warn = console.log = console.error = () => {};
   try { return await parseScheduleFile(f, { [id]: def }); } finally { console.warn = w; console.log = l; console.error = e; } };
@@ -310,9 +311,9 @@ for (let t = warm; t <= end; t += TICK) {
   { const why = shipSame(t); if (why) { ship.mismatch++; if (ship.mismatchEx.length < 20) ship.mismatchEx.push(new RealDate(t).toISOString().slice(11, 19) + ' ' + why); } }
   const st = silence(() => eng.getApiState(40));
   if (cx.trains.size) {
-    const onPage = new Set([...st.upcomingClosures.flatMap(c => c.trains), ...((st.berthFirst && st.berthFirst.forecast) || [])].map(x => x.uid).filter(Boolean));
+    const onPage = [...st.upcomingClosures.flatMap(c => c.trains), ...((st.berthFirst && st.berthFirst.forecast) || [])];
     const linked = new Set([...eng.links.keys()].map(x => x.uid));   // the timetable entries of the trains the berths have
-    for (const c of cx.trains.values()) if (!c.reinstated && onPage.has(c.uid) && !linked.has(c.uid)) c.listedSecs += TICK / 1000;
+    for (const c of cx.trains.values()) if (!c.reinstated && !linked.has(c.uid) && stillListed(c, onPage)) c.listedSecs += TICK / 1000;
   }
   // trains standing still on their way in, near or past their time: how the page shows each (launch check 15)
   for (const x of (st.berthFirst && st.berthFirst.forecast) || []) { if (!x.standing || x.runSecs == null || !x.expectedClose) continue;
