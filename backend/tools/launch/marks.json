@@ -1,5 +1,13 @@
 {
   "_comment": "The bars a new crossing is held to (tools/launch/judge.js), the same at every crossing (Rich, 28 Dec 2026: one launch command). Set from what Rich has accepted: Polegate, Pevensey, Wallsend and Newhaven Town on their 14 unseen days (3-20 Dec 2026), each bar a little looser than the worst of the four; and from builds known to be faulty, kept in ~/rc-data/eastbourne/old, which every 'stop' bar here was checked to catch. level stop = a fault: nothing goes on until its cause is found. level look = goes into the report for Rich to weigh. A bar moves only with Rich's word, and never to let one crossing through.",
+  "_comment_look": "The look step (tools/launch/look-check.js; Rich, 31 Dec 2026): the page with lookAhead against the page without it. The first three are the bar the six live crossings were held to on 30 Dec 2026. The last two stop a check that proves nothing: empty pages, or a setting that did nothing.",
+  "look": [
+    { "name": "Looks at which what a page is sent was not the same with lookAhead", "figure": "differ", "most": 0, "level": "stop", "fix": "find the cause in src/berth-first/look-ahead.js (the first differences are in this crossing's look.json). It may be at the live crossings too: tell Rich, and change nothing there without an agreed" },
+    { "name": "Looks at which the page's own copy was not the same with lookAhead", "figure": "pageDiffer", "most": 0, "level": "stop" },
+    { "name": "Times the whole day was asked for (Show more) and was not the same with lookAhead", "figure": "wholeDiffer", "most": 0, "level": "stop" },
+    { "name": "Looks with something listed, % (worst day)", "figure": "listed", "least": 50, "level": "stop", "fix": "two empty pages are the same: are the areas' heartbeats in the cut logs?" },
+    { "name": "Trains left out, on average a look (worst day)", "figure": "left", "least": 0.1, "level": "stop", "fix": "lookAhead did nothing on these days, so they prove nothing" }
+  ],
   "faults": [
     { "name": "Trains that crossed while the page did not say BARRIERS CLOSED", "figure": "missed", "most": 2, "level": "stop", "caught": "Newhaven Town 23 Dec: 216 in 3 days, the barrier signal read the wrong way round" },
     { "name": "Closures never shown as BARRIERS CLOSED", "figure": "never", "most": 0, "level": "stop" },

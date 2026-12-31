@@ -1,7 +1,7 @@
 {
   "_comment": "What every new crossing starts with unless its own seed says otherwise (tools/launch.js writes them into the seed it installs, so the definition names them). A crossing already live is never touched by a change here: it runs what its own definition names (Rich, 23 Dec 2026: launching one crossing never changes another).",
-  "engineFixes": ["aheadGone", "bookedMade", "comingBack", "oneListing"],
-  "_comment_engineFixes": "src/crossing-definitions.js ENGINE_FIXES, all but inOrder (28 Dec 2026, on at Yapton only and not tried at a new crossing) and earlyReturn: Polegate got worse with that one (23 Dec 2026) and it moved nothing at Newhaven Town or Hampden Park. Put it in a seed only where that crossing's own replays gain from it, as at Wallsend and Pevensey.",
+  "engineFixes": ["aheadGone", "bookedMade", "comingBack", "oneListing", "lookAhead"],
+  "_comment_engineFixes": "src/crossing-definitions.js ENGINE_FIXES, all but inOrder (28 Dec 2026, on at Yapton only and not tried at a new crossing) and earlyReturn: Polegate got worse with that one (23 Dec 2026) and it moved nothing at Newhaven Town or Hampden Park. Put it in a seed only where that crossing's own replays gain from it, as at Wallsend and Pevensey. lookAhead (Rich, 31 Dec 2026: every new crossing) changes nothing on the page, only how much work the server does; tools/launch.js also adds it to a seed with a list of its own, and proves it at each crossing (the look step).",
   "push": true,
   "live": { "ttlSecs": 240 }
 }

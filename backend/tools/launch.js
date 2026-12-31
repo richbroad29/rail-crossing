@@ -23,6 +23,8 @@
  *   definition   written and checked: app = fit (tools/check-groups.js), no booked train thrown away (tools/check-timetable.js)
  *   inputs       day timetables, run history, Darwin, the national log cut to the crossing's areas
  *   faults       the 7 fault days replayed and held to tools/launch/marks.json; a badly broken first day stops the rest
+ *   look         lookAhead, the lighter server: the page the same with it as without, after every message of two of the fault days
+ *                (tools/launch/look-check.js; the replays can't show it)
  *   freeze       the crossing's files committed, so what is tested is exactly what will go live
  *   test         the 14 test days replayed, once. They are never used again for another version: it gets new days
  *
@@ -129,6 +131,7 @@ async function launch(id, opt) {
   if (live && !opt['no-commit']) throw new Stop(`${id} is already on backend-v2`, 'a change to a live crossing is crossing-improve and tools/replay-check.js --vs-def, not a launch');
   const { _comment, ...base } = readJ(T('launch/defaults.json')), seed = c.seed = readJ(seedFile), added = Object.keys(base).filter(k => k[0] !== '_' && seed[k] === undefined);
   if (added.length) { for (const k of added) seed[k] = base[k]; writeJ(seedFile, seed); say(`desk facts: ${added.join(', ')} filled in from tools/launch/defaults.json`); }
+  if (!seed.engineFixes.includes('lookAhead')) { seed.engineFixes.push('lookAhead'); writeJ(seedFile, seed); say('desk facts: lookAhead added to its own engineFixes (every new crossing has it: Rich, 31 Dec 2026)'); }
   const slots = Object.keys(seed.directions), code7 = `${seed.barrier.area || seed.area}:${seed.barrier.crossing}`, bits = ((readJ(path.join(ROOT, 'config', 'sclass.json')).areas[code7.split(':')[0]] || {}).crossings || {})[seed.barrier.crossing];
   if (!bits) throw new Stop(`its barrier ${code7} is not in config/sclass.json`, 'add its byte and bit (crossing-directory-refresh, barrier-train-check.js), then run this again');
   const needClear = slots.filter(k => !(seed.directions[k].clear || {}).to);
@@ -227,6 +230,17 @@ async function launch(id, opt) {
     await J.scoreDays(judge, faults); const fig = figures(faults), h = held(fig, 'faults'); writeJ(w('faults.json'), fig); if (h.stop.length) throw new Stop(`${h.stop.length} fault(s) on the fault days: ${h.stop.map(m => `${m.name}: ${typeof m.value === 'number' ? +m.value.toFixed(1) : m.value}`).join('; ')}`, [...h.stop.map(m => m.fix).filter(Boolean), 'find the cause on these days, fix it for every crossing like it, then run this again (crossing-launch, "When it stops")'].join('\n       else: '));
     return `no fault on ${faults.length} days: ${short(fig)}`; });
   if (opt.until === 'faults') return c;
+
+  // 7b. lookAhead: the same page with it as without. The replays ask for 40 rows every second, which keeps the whole day worked out, so
+  // they can't show it. The busiest weekday (one with Darwin's live forecasts, where the crossing uses them) and the Sunday
+  const lookCode = code('tools/launch/look-check.js'), hasDarwin = d => !!dFault && darwinDays.includes(d), lookOut = d => path.join(dir, `${d}.look-${lookCode}.json`);
+  const lookDays = [...new Set([order.find(d => weekday(d) && (!dFault || hasDarwin(d))) || order[0], faults.find(d => weekday(d) === 0) || order[order.length - 1]])];
+  await step('look', [version, lookDays, lookDays.map(hasDarwin), lookCode, fileHash(T('launch/marks.json'))], [w('look.json')], async () => {
+    await pool(lookDays, 2, async d => { if (!exists(lookOut(d))) await run(`look-${d}`, 'launch/look-check.js', [id, d, lookOut(d), '--logs', cut, '--tt', tt, '--page', page, '--def', DEF, '--routes', R, '--hist', runs, ...(hasDarwin(d) ? ['--darwin', dFault] : [])], { heavy: 'replay' }); });
+    const fig = require('./launch/look-check').total(lookDays.map(d => readJ(lookOut(d)))), h = held(fig, 'look'); writeJ(w('look.json'), fig);
+    if (h.stop.length) throw new Stop(`the page with lookAhead: ${h.stop.map(m => `${m.name}: ${+m.value.toFixed(1)}`).join('; ')}${fig.examples.length ? ` (first: ${fig.examples[0]})` : ''}`, [...h.stop.map(m => m.fix).filter(Boolean), `the differences are in ${w('look.json')}`].join('\n       else: '));
+    return `the same page with lookAhead at all ${fig.looks} looks (${lookDays.join(', ')}), ${Math.round(fig.left)} or more trains left out on average${boards && !lookDays.some(hasDarwin) ? "; Darwin's live forecasts not in it: none logged on these days" : ''}`; });
+  if (opt.until === 'look') return c;
 
   // 8. frozen, then the one look at the test days
   if (!opt['no-commit']) await freeze(c, [seedFile, R, H, DEF]);
