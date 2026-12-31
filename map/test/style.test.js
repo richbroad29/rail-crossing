@@ -1,7 +1,9 @@
 'use strict';
-// The calm-base-map plan (map/style.js) against trimmed copies of the REAL OpenFreeMap styles
-// (test/fixtures/openfreemap-styles.json): every land fill hidden, one ground colour, water, roads
-// and place names kept, buildings faint, labels at WCAG AA.
+// The calm-base-map plan (shared/map-style.js, used by the homepage map) against trimmed copies of the REAL OpenFreeMap
+// styles (fixtures/openfreemap-styles.json): every land fill hidden, one ground colour, water, roads and place names kept,
+// buildings faint, labels at WCAG AA. Run: node --test map/test/style.test.js
+//
+// The train map's own tests (the map is off the site since 17 Dec 2026) are on the branch claude/map-service.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
@@ -134,4 +136,62 @@ test('the flat ground is dark enough or light enough for the train colours to st
     assert.ok(S.contrast(c, S.GROUND.light) >= 1.8, k + ' on light ' + S.contrast(c, S.GROUND.light).toFixed(2));
     assert.ok(S.contrast(c, S.GROUND.dark) >= 1.8, k + ' on dark ' + S.contrast(c, S.GROUND.dark).toFixed(2));
   });
+});
+
+// ---- the plan on small made-up styles -------------------------------------------------------------------
+const libertyLike = { layers: [
+  { id: 'poi_transit', type: 'symbol', layout: { 'text-field': 'x' } },
+  { id: 'poi_r1', type: 'symbol', filter: ['>=', ['get', 'rank'], 1], layout: { 'text-field': 'x' } }, { id: 'poi_r7', type: 'symbol', layout: { 'text-field': 'x' } },
+  { id: 'poi_r20', type: 'symbol', layout: { 'text-field': 'x' } },
+  { id: 'highway-name-path', type: 'symbol', layout: { 'text-field': 'x' } },
+  { id: 'waterway_line_label', type: 'symbol', layout: { 'text-field': 'x' } }
+] };
+const darkLike = { layers: [
+  { id: 'aeroway-runway', type: 'line' }, { id: 'aeroway-runway-casing', type: 'line' }, { id: 'aeroway-area', type: 'fill' }, { id: 'aeroway-taxiway', type: 'line' },
+  { id: 'place_city', type: 'symbol', layout: { 'text-field': 'x' } }, { id: 'place_town', type: 'symbol', layout: { 'text-field': 'x' } },
+  { id: 'highway_name_motorway', type: 'symbol', layout: { 'text-field': 'x' } }, { id: 'water_name', type: 'symbol', layout: { 'text-field': 'x' } },
+  { id: 'symbol_without_text', type: 'symbol', layout: {} }
+] };
+
+test('light plan: hides transit POIs, delays the rest, lifts two weak label colours', () => {
+  const ops = S.planStyle(libertyLike, 'light');
+  assert.ok(ops.some((o) => o.op === 'visibility' && o.id === 'poi_transit' && o.value === 'none'));
+  const z = Object.fromEntries(ops.filter((o) => o.op === 'minzoom').map((o) => [o.id, o.min]));
+  assert.ok(z.poi_r1 >= 16 && z.poi_r7 > z.poi_r1 && z.poi_r20 > z.poi_r7);
+  const f = ops.find((o) => o.op === 'filter' && o.id === 'poi_r1').value;
+  assert.deepEqual(f[0], 'all');
+  assert.deepEqual(f[1], ['>=', ['get', 'rank'], 1], 'the style\'s own filter is kept');
+  assert.match(JSON.stringify(f[2]), /railway.*bus.*airport|rail.*bus/, 'station and stop classes are excluded');
+  assert.deepEqual(ops.find((o) => o.op === 'filter' && o.id === 'poi_r7').value[0], '!', 'a layer with no filter gets just the exclusion');
+  assert.ok(ops.some((o) => o.id === 'highway-name-path' && o.prop === 'text-color'));
+  assert.ok(!ops.some((o) => /aeroway/.test(o.id)), 'light plan does not touch aeroways');
+});
+
+test('dark plan: runways recoloured away from pure black, every text layer lifted', () => {
+  const ops = S.planStyle(darkLike, 'dark');
+  const paint = (id, prop) => (ops.find((o) => o.id === id && o.prop === prop) || {}).value;
+  ['aeroway-runway', 'aeroway-taxiway'].forEach((id) => assert.notEqual(paint(id, 'line-color'), '#000'));
+  assert.notEqual(paint('aeroway-area', 'fill-color'), '#000');
+  ['place_city', 'place_town', 'highway_name_motorway', 'water_name'].forEach((id) => assert.ok(paint(id, 'text-color'), id));
+  assert.ok(!ops.some((o) => o.id === 'symbol_without_text'));
+});
+
+test('a layer the style does not have is simply not in the plan', () => {
+  assert.deepEqual(S.planStyle({ layers: [{ id: 'unrelated', type: 'fill' }] }, 'dark'), []);
+  assert.deepEqual(S.planStyle({}, 'light'), []);
+});
+
+test('WCAG contrast helper is right', () => {
+  assert.ok(Math.abs(S.contrast('#000000', '#ffffff') - 21) < 1e-6);
+  assert.ok(Math.abs(S.contrast('#777777', '#ffffff') - 4.48) < 0.02);
+  assert.equal(S.contrast('#123456', '#123456'), 1);
+});
+
+test('every label colour we set clears WCAG AA (4.5:1) against the ground it sits on', () => {
+  Object.entries(S.TEXT.dark).forEach(([k, c]) => assert.ok(S.contrast(c, S.DARK_GROUND) >= 4.5, k + ' ' + S.contrast(c, S.DARK_GROUND)));
+  assert.ok(S.contrast(S.TEXT.light.footpath, S.LIGHT_GROUND) >= 4.5, 'footpath ' + S.contrast(S.TEXT.light.footpath, S.LIGHT_GROUND));
+  assert.ok(S.contrast(S.TEXT.light.waterway, S.WATER_LIGHT) >= 4.5, 'waterway ' + S.contrast(S.TEXT.light.waterway, S.WATER_LIGHT));
+  // and the colours the dark style shipped with really did fail, which is why we replaced them
+  assert.ok(S.contrast('#656565', S.DARK_GROUND) < 4.5);
+  assert.ok(S.contrast('#5e5e5e', S.DARK_GROUND) < 4.5);
 });
