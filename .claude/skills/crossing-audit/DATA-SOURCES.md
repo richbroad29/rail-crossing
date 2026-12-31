@@ -22,7 +22,7 @@ truth**, which is why these files matter so much.
 
 Running total of **westbound stopper closes: 11** (8 from 24 Jun + 3 from 31 Jul).
 
-## Backend logs on the VPS — `ssh -i ~/Downloads/ssh-key-2026-03-22.key ubuntu@130.162.167.237`
+## Backend logs on the VPS — `ssh -i ~/.ssh/railcrossing-server.key ubuntu@130.162.167.237`
 
 `~/rail-crossing/backend/data/`
 

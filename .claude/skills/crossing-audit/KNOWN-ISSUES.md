@@ -56,7 +56,7 @@ unchanged since 2026-08-14.**
 **Do not read the deployed commit off this file — check it.** On 2026-08-14 a session took
 "live backend = `4732d49`" from this register and was two commits wrong, which would have made
 its rollback point wrong. The answers are
-`ssh -i ~/Downloads/ssh-key-2026-03-22.key ubuntu@130.162.167.237 'cd ~/rail-crossing && git rev-parse HEAD'`
+`ssh -i ~/.ssh/railcrossing-server.key ubuntu@130.162.167.237 'cd ~/rail-crossing && git rev-parse HEAD'`
 and, for the frontend, the `?v=` token in the served HTML. Entries 3, 4, 5, 7, 8, 10 closed and 6 split;
 12 opened; **13 closed live 2026-07-30 (C15)**; **1 measured and closed as not-worth-building 2026-07-30**.
 **Re-verify those in the next window rather than trusting this file** — several are closed on a

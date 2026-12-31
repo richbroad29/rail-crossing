@@ -3,7 +3,7 @@
 
 Run it without deploying anything, by piping it in over ssh:
 
-    ssh -i ~/Downloads/ssh-key-2026-03-22.key ubuntu@130.162.167.237 \
+    ssh -i ~/.ssh/railcrossing-server.key ubuntu@130.162.167.237 \
       'python3 - 2026-08-15' < .claude/skills/crossing-audit/vps/estimate-provenance.py
 
 Defaults to today (Europe/London, which is how the log files are named).

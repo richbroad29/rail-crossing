@@ -57,7 +57,7 @@ detectable after the fact.
 ## Phase 1 — pin versions (while recording)
 
 ```bash
-ssh -i ~/Downloads/ssh-key-2026-03-22.key ubuntu@130.162.167.237 \
+ssh -i ~/.ssh/railcrossing-server.key ubuntu@130.162.167.237 \
   'cd ~/rail-crossing && git rev-parse HEAD && systemctl is-active rail-crossing'
 curl -s https://railcrossing.uk/shared/crossing.js | diff - <(git show main:shared/crossing.js) \
   && echo "live frontend == main tip"

@@ -95,7 +95,7 @@ and nothing to look up by hand.
    config into `~/rc-data/sclass-survey/`, then run it there (~30 min; it reads `.gz`):
    ```
    mkdir -p ~/rc-data/sclass-survey/<date> && cd ~/rc-data/sclass-survey/<date>
-   ssh -i ~/Downloads/ssh-key-2026-03-22.key ubuntu@130.162.167.237 'cd ~/rail-crossing/backend && tar cf - config/sclass.json data/logs/sclass/{sclass,survey,barrier}-2026-11-{14..20}.jsonl.gz' | tar xf -
+   ssh -i ~/.ssh/railcrossing-server.key ubuntu@130.162.167.237 'cd ~/rail-crossing/backend && tar cf - config/sclass.json data/logs/sclass/{sclass,survey,barrier}-2026-11-{14..20}.jsonl.gz' | tar xf -
    for f in data/logs/sclass/*.gz; do gzip -t "$f" || echo "BAD $f"; done
    node --max-old-space-size=8000 <repo>/.claude/skills/crossing-directory-refresh/scripts/barrier-bit-scan.js --days 7 --dir "$PWD/data/logs/sclass" --config "$PWD/config/sclass.json" > <repo>/.claude/skills/crossing-directory-refresh/history/barrier-scan-<date>.txt
    ```
@@ -126,7 +126,7 @@ and nothing to look up by hand.
    It needs the all-area train steps for the same days (`td-all-<date>`, kept since 19 Nov 2026, 90
    days); copy them beside the S-Class files, in the same folder as step 4:
    ```
-   ssh -i ~/Downloads/ssh-key-2026-03-22.key ubuntu@130.162.167.237 'cd ~/rail-crossing/backend && tar cf - data/logs/td-all/td-all-2026-11-{14..20}.jsonl.gz' | tar xf -
+   ssh -i ~/.ssh/railcrossing-server.key ubuntu@130.162.167.237 'cd ~/rail-crossing/backend && tar cf - data/logs/td-all/td-all-2026-11-{14..20}.jsonl.gz' | tar xf -
    node --max-old-space-size=12000 <repo>/.claude/skills/crossing-directory-refresh/scripts/barrier-train-check.js --sclass "$PWD/data/logs/sclass" --cclass "$PWD/data/logs/td-all" --from 2026-11-14 --to 2026-11-20 --scan <repo>/.claude/skills/crossing-directory-refresh/history/barrier-scan-<date>.txt --json <scratch>/train-check.json > <repo>/.claude/skills/crossing-directory-refresh/history/barrier-train-check-<date>.txt
    ```
    (2 days: 45 s, 0.5 GB on the Mac.) **Read the last line first:** the Yapton known answer must say
