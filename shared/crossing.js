@@ -149,9 +149,9 @@ function forecastBeforeGap(time, gapMs, fcs) {
 // It is the page's one countdown: the two boxes under the header (Next Open, Next Close) said the same things again.
 //
 // `pr` is PREDICT.derive's answer, `shown` and `fcs` the periods and forecast trains it was given, `t` now. Returns
-// { when: [words, figure, after], then: [words, figure], long }: the figure is drawn bold; long = smaller type. A line never repeats the heading's
-// words (live-crossings tickets 06 + 11, Rich agreed 20 Dec 2026).
-function statusLines(pr, shown, fcs, t) {
+// { when: [words, figure, after], then: [words, figure] or { more: why }, long }: the figure is drawn bold; long = smaller type. A line never repeats the heading's
+// words (live-crossings tickets 06 + 11, Rich agreed 20 Dec 2026). `still`: the countdown has stood still (stoodStill below).
+function statusLines(pr, shown, fcs, t, still) {
   var cur = pr.current, up = pr.upcoming;
   if (cur) {
     // Down with no train expected: no open time at all. Held open: the train has not cleared the crossing, so we don't know
@@ -160,6 +160,7 @@ function statusLines(pr, shown, fcs, t) {
     if (pr.openHeld) return { when: ['Opening once the train is clear'] };
     var end = cur.end.getTime(), left = end - t;
     if (pr.openAwaiting || left <= 0) return { when: ['Opening any moment'] };
+    if (still) return { when: ['Opening in', fmtCountdown(left)], then: { more: SLOW } };
     // How long it will be open. A forecast train that comes before the next closure has no countdown: "until around" its time.
     var gap = gapToNextCloseAfter(end, cur, shown), fc = forecastBeforeGap(end, gap, fcs);
     return { when: ['Opening in', fmtCountdown(left)],
@@ -177,7 +178,7 @@ function statusLines(pr, shown, fcs, t) {
     // at the point that lowers the barrier. Never the berth: "0006" means nothing at the roadside. Its time is a minimum,
     // "or more", and stands still between messages (PREDICT.heldRef), except behind the train ahead (closeBehind): that is a
     // moment, that train's barrier-up, so it counts down to it. Once even the minimum has passed, the reason alone.
-    var why = /queued/.test(up.closePendingReason || '') ? 'Waiting for the train ahead' : 'Train slower than expected';
+    var why = /queued/.test(up.closePendingReason || '') ? 'Waiting for the train ahead' : SLOW;
     var least = close - (pr.closeBehind ? t : pr.heldRef);
     return least > 0 ? { when: ['Closing in', fmtCountdown(least), 'or more'], then: [why], long: true } : { when: [why] };
   }
@@ -186,14 +187,73 @@ function statusLines(pr, shown, fcs, t) {
   // would overstate it.
   if (close <= t) return { when: ['Expected at', fmtShort(pr.nextCloseTime)],
                            then: up.end.getTime() > t ? ['Open again in', fmtCountdown(up.end.getTime() - t)] : null };
+  if (still) return { when: ['Closing in', fmtCountdown(close - t)], then: { more: SLOW } };
   return { when: ['Closing in', fmtCountdown(close - t)], then: ['Closed for', fmtLength(up.end.getTime() - close, close - t)] };
 }
+// A countdown that stands still, and why (live-crossings ticket 26; Rich agreed 1 Jan 2027). While a train takes longer than usual
+// on its way, its time is a minimum, "not before now + X" (predict.js closeMin / openMin): X is right, but on the page it was a
+// clock that had stopped, with no word of why, 40-75 min a day at each crossing. After STILL_MS of it the box says so in the words
+// of a held train: "Closing in 2m 10s" / "or more" / "Train slower than expected", and the current row "Open in 45s or more". Not at
+// once: a third of these stops at Portslade are over in under 3 s, and the words would flash. They go as soon as the number moves.
+// The figure is being read, so it keeps its place and its size ("or more" does not fit beside it under 430 px); only the line
+// under it changes, and that rolls (rollSub).
+var SLOW = 'Train slower than expected';
+var STILL_MS = 3000;
+var stillOf = null, stillSince = 0;   // which countdown stands still ('open' / 'close', null: none), and since when
+function stoodStill(pr, t) {
+  var cur = pr.current, up = pr.upcoming;
+  var of = cur ? (cur.openMin && !pr.openHeld && pr.nextOpenTime && pr.nextOpenTime.getTime() > t ? 'open' : null)
+    : up && up.closeMin && !pr.closeHeld && pr.nextCloseTime.getTime() > t ? 'close' : null;
+  if (of !== stillOf) { stillOf = of; stillSince = t; }
+  return !!of && t - stillSince >= STILL_MS;
+}
 // One line of the box. A clock time is set in normal figures, not the countdown's tabular ones, whose colon is digit-wide ("10 : 26").
+// { more: why }: two small lines in the place of one, "or more" and why (crossing.css .status-note).
 function setLine(id, line) {
-  var html = !line ? '' : fbEsc(line[0]) + (line[1] ? ' <b class="status-fig' + (/:/.test(line[1]) ? ' status-clock' : '') + '">' + fbEsc(line[1]) + '</b>' : '') +
+  var html = !line ? '' : line.more ? '<span class="status-note">or more <br>' + fbEsc(line.more) + '</span>' : fbEsc(line[0]) + (line[1] ? ' <b class="status-fig' + (/:/.test(line[1]) ? ' status-clock' : '') + '">' + fbEsc(line[1]) + '</b>' : '') +
     (line[2] ? ' <span class="status-more">' + fbEsc(line[2]) + '</span>' : '');
   var el = $(id);
   if (el._html !== html) { el.innerHTML = html; el._html = html; }
+}
+// The line under the figure when a countdown stops (up) and when it runs again (down), as on a departure board: the old words and
+// the new ones move as one strip behind the line's own edges. One movement, nothing fades, the figure above stays still (Rich,
+// 1 Jan 2027: "make sure the transition looks nice"). A change half-way turns round from where the strip is.
+var ROLL_MS = 300;
+var rolling = null;           // the roll under way: { was: the old words' copy, anims, done }
+function rollSub(line, up) {
+  var el = $('statusSub'), box = el.parentNode, line1 = box.clientHeight, y = 0, edge = line1 - tall(el);
+  if (rolling) {
+    y = new DOMMatrix(getComputedStyle(el).transform).m42;
+    edge = parseFloat((/(-?[\d.]+)px\)$/.exec(getComputedStyle(box).clipPath) || [0, edge])[1]);
+    rolling.done();
+  }
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {      // less movement asked for: nothing slides
+    setLine('statusSub', line);
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease' });
+    return;
+  }
+  var was = el.cloneNode(true);
+  was.removeAttribute('id'); was.setAttribute('aria-hidden', 'true'); was.classList.add('status-was');
+  setLine('statusSub', line);
+  box.appendChild(was);
+  // The strip moves by one line, the new words straight behind the old; its lower edge goes with it, from one line to two or back.
+  var d = up ? line1 : -line1, cut = function (px) { return 'inset(0px 0px ' + px + 'px)'; }, how = { duration: ROLL_MS, easing: getComputedStyle(document.documentElement).getPropertyValue('--rc-ease-move').trim() || 'ease-in-out', fill: 'both' };
+  var run = rolling = { anims: [was.animate([{ transform: 'translateY(' + y + 'px)' }, { transform: 'translateY(' + -d + 'px)' }], how),
+    el.animate([{ transform: 'translateY(' + (y + d) + 'px)' }, { transform: 'translateY(0)' }], how),
+    box.animate([{ clipPath: cut(edge) }, { clipPath: cut(line1 - tall(el)) }], how)],
+    done: function () { if (rolling !== run) return; rolling = null; run.anims.forEach(function (a) { a.cancel(); }); was.remove(); } };
+  run.anims[1].onfinish = run.done;
+}
+function tall(el) { return Math.max(el.offsetHeight, el.firstElementChild ? el.firstElementChild.offsetHeight : 0); }
+var slowShown = false;        // the line under the figure says "or more" now
+// Rolls only when the countdown stops or runs again in front of someone: not with a change of state (the sign moves then), nor
+// as the page opens, nor out of sight.
+function setSub(line, sameState) {
+  var slow = !!(line && line.more), el = $('statusSub');
+  var rolls = slow !== slowShown && sameState && line && el._html && !document.hidden && typeof el.animate === 'function';
+  if (slow !== slowShown && !rolls && rolling) rolling.done();
+  slowShown = slow;
+  if (rolls) rollSub(line, slow); else setLine('statusSub', line);
 }
 
 // ---- the sign (Rich, 29 Dec 2026: "Fold") ----
@@ -508,7 +568,8 @@ function renderClosures(periods) {
     return;
   }
   drawList(CLOSURE_CARD.listHtml(periods, now, closuresVisible,
-    PREDICT.heldRef(now.getTime(), payloadAgeMs), { layout: 'rows', forecast: fcs }),
+    PREDICT.heldRef(now.getTime(), payloadAgeMs), { layout: 'rows', forecast: fcs,
+      openStill: stillOf === 'open' && now.getTime() - stillSince >= STILL_MS }),
     function () { drawShowMore(relevant.length, fcs.length); });
 }
 
@@ -557,14 +618,14 @@ function showNoLiveData() {
   $('statusTitle').textContent = 'NO LIVE DATA';
   // The backend cannot predict (outage): the same look, its message in the list below (renderClosures).
   setLine('statusMsg', [outage ? 'Network Rail data is unavailable' : 'Can\u2019t reach the train data. Retrying\u2026']);
-  setLine('statusSub', null);
+  setSub(null);
 }
 
 function updateStatus() {
   if (liveData === 'loading') return;
   // Too old to describe: the line is lost, or the phone slept. Say so, and ask again now rather than at the next poll.
   if (liveData === 'ok' && Date.now() - lastPayloadAt > STALE_MS) { liveData = 'failed'; refreshData(); }
-  if (liveData === 'failed' || outage) { showNoLiveData(); renderClosures(); return; }
+  if (liveData === 'failed' || outage) { stillOf = null; showNoLiveData(); renderClosures(); return; }
   var now = new Date();
   var t = now.getTime();
   payloadAgeMs = lastPayloadAt ? (t - lastPayloadAt) : Infinity;
@@ -572,13 +633,14 @@ function updateStatus() {
   // different state for the same moment. Everything below this line is presentation.
   var shown = shownPeriods();
   var pr = PREDICT.derive(shown, now, payloadAgeMs);
-  var status = pr.status, lines = statusLines(pr, shown, shownForecasts(), t);
+  var status = pr.status, lines = statusLines(pr, shown, shownForecasts(), t, stoodStill(pr, t));
+  var same = status === signState;
   setSign(status);
   setStatusTone(status);
   setTone($('statusCard'), ['st-long'], lines.long ? 'st-long' : null);
   $('statusTitle').textContent = PREDICT.stateLabel(status);   // BARRIERS OPEN / CLOSING SOON / BARRIERS CLOSED
   setLine('statusMsg', lines.when);
-  setLine('statusSub', lines.then);
+  setSub(lines.then, same);
   renderClosures(shown);
 
   var allForHistory = trainHistory.length > 0 ? trainHistory : trains;

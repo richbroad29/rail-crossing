@@ -194,7 +194,8 @@
   // by fmtLength here, as in the status box: whole minutes for a closure an hour or more away; the observer's cards keep the seconds.) In particular the
   // current closure's "Open in" countdown is P.fmtEta on exactly the pair the status box's "Opening in" is
   // derived from (see the comment in cardHtml), and card-test.js checks the two agree.
-  function rowHtml(p, now, heldT) {
+  // `openStill`: the countdown to this closure's end has stood still (crossing.js stoodStill): a minimum, "or more", as in the box.
+  function rowHtml(p, now, heldT, openStill) {
     var t = now.getTime();
     if (typeof heldT !== 'number') heldT = t;
     var isCurrent = p.barrier ? P.barrierCurrent(p, t) : t >= p.start.getTime() && (p.holdingOpen || t <= p.end.getTime());
@@ -209,7 +210,7 @@
       // time has passed and the barrier is still down; a held open is a minimum, "or more" (tickets 06 + 11: the state's words
       // are said once, in the heading and the line under it, never again here).
       under = eta === 'held' ? 'Open once the train is clear' : eta === 'Soon' ? 'Was due to open at ' + P.fmtShort(p.end)
-        : p.holdingOpen ? 'Open in ' + P.fmtCountdown(openLeft) + ' or more' : 'Open in ' + eta;
+        : p.holdingOpen || (openStill && p.openMin) ? 'Open in ' + P.fmtCountdown(openLeft) + ' or more' : 'Open in ' + eta;
       // The real barrier (predict.js derive): down with no train expected, or still down past its open estimate.
       if (p.barrier === 'down' && p.openUnknown) under = 'No train expected';
     } else {
@@ -271,14 +272,15 @@
       return cur || p.holdingOpen || p.barrier === 'down' || p.end.getTime() > tt;
     }) : periods, now, fc.length ? 0 : limit);
     if (!rel.length && !fc.length) return '<div class="empty">No upcoming closures</div>';
-    var one = opts && opts.layout === 'rows' ? rowHtml : cardHtml;
-    if (!fc.length) return rel.map(function (p) { return one(p, now, heldT); }).join('');
+    var rows = opts && opts.layout === 'rows';
+    var one = function (p) { return rows ? rowHtml(p, now, heldT, opts.openStill) : cardHtml(p, now, heldT); };
+    if (!fc.length) return rel.map(one).join('');
     // By time: a closure by its close (the current one first), a forecast train by its barrier-down time, or, shown with no time,
     // where its train can come (PREDICT.placeForecasts).
     var t = tt, items = [];
     rel.forEach(function (p, i) {
       var cur = p.barrier ? P.barrierCurrent(p, t) : t >= p.start.getTime();
-      items.push({ k: cur ? -Infinity : (p.predictedStart || p.start).getTime(), i: i, trains: (p.trains || []).map(function (x) { return x.headcode + '|' + x.direction; }), html: function () { return one(p, now, heldT); } });
+      items.push({ k: cur ? -Infinity : (p.predictedStart || p.start).getTime(), i: i, trains: (p.trains || []).map(function (x) { return x.headcode + '|' + x.direction; }), html: function () { return one(p); } });
     });
     fc.forEach(function (f, i) { items.push({ k: f.at.getTime(), i: rel.length + i, f: f, trains: [f.headcode + '|' + f.direction], html: function () { return forecastRowHtml(f, now); } }); });
     P.placeForecasts(items, t).sort(function (a, b) { return a.k - b.k || a.i - b.i; });

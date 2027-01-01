@@ -11,6 +11,8 @@
 //   - the first row has its "In 12 mins" like every other, though the status box counts down to it too: without one it looked like
 //     a fault (Rich, 30 Dec 2026).
 //   - a closure that has ended is not listed.
+//   - a countdown that has stood still for 3 s: under its figure, which keeps its place, "or more" and "Train slower than expected"
+//     (ticket 26).
 // Runs the REAL shared/predict.js + closure-card.js + crossing.js against a stub DOM at a frozen clock, as replay.js does.
 //   node .claude/skills/crossing-audit/scripts/say-once-test.js [repo-root]
 const fs = require('fs'), path = require('path');
@@ -142,6 +144,45 @@ console.log('\nDecision 2: a train is held');
   check('...4 s on, no new message: counts down', at({ closeBehind: true }, '2026-12-16T19:02:20Z', '2026-12-16T19:02:24Z')[0], 'Closing in 2m 56s or more');
   check('...the train ahead itself overdue to clear (closeMin): the figure stands still', at({ closeBehind: true, closeMin: true }, '2026-12-16T19:02:20Z', '2026-12-16T19:02:24Z')[0], 'Closing in 3m 0s or more');
   check('any other held close: stands still, its row says since when, as before', at({}, '2026-12-16T19:02:20Z', '2026-12-16T19:02:24Z'), ['Closing in 3m 0s or more', '18:56']);
+}
+
+console.log('\nA countdown that stands still says why, after 3 s (live-crossings ticket 26; Rich agreed 1 Jan 2027)');
+{
+  // A train taking longer than usual on its way: its time is "not before now + X" (closeMin / openMin), so the figure stands still.
+  // `tick`: the page a moment later with no new message; `again`: the server's next message (the same closures, moved on with the clock).
+  const look = iso => { setNow(RealDate.parse(iso)); app.updateStatus(); return [els.statusMsg.textContent, els.statusSub.textContent]; };
+  const firstRow = () => strip(els.closureList.innerHTML.split('<div class="cr-row').slice(1)[0].replace(/^[^>]*>/, '').replace(/<\/span>/g, ' | ')).replace(/\s+/g, ' ');
+  // Portslade 31 Dec 2026, 15:55:47-15:56:19: 2E36 32 s over its usual time in a signal section, as the server sent it.
+  const t2E36 = tr('2E36', 'west', 'Brighton', 'Littlehampton');
+  const close = on => [{ start: new RealDate(RealDate.parse('2026-12-31T15:56:57Z') + on * 1000).toISOString(), predictedStart: new RealDate(RealDate.parse('2026-12-31T15:56:57Z') + on * 1000).toISOString(),
+    end: new RealDate(RealDate.parse('2026-12-31T15:59:21Z') + on * 1000).toISOString(), startMin: true, closeMin: true, openMin: true, trains: [t2E36] }];
+  const plain = ['Closing in 1m 10s', 'Closed for 2m 20s'], why = ['Closing in 1m 10s', 'or more Train slower than expected'];
+  const v = show('portslade', close(0), '2026-12-31T15:55:47Z'), row0 = firstRow();
+  check('closing, the figure just stopped: as ever', [v.heading, v.line, v.sub], ['CLOSING SOON', ...plain]);
+  check('...1 s and 2 s on: still as ever (most short stops are over by then)', [look('2026-12-31T15:55:48Z'), look('2026-12-31T15:55:49Z')], [plain, plain]);
+  check('...3 s: why, and "or more"', look('2026-12-31T15:55:50Z'), why);
+  check('...the heading, and the row but for its clock time (which moves on, as ever), do not change', [els.statusTitle.textContent, firstRow().replace(/^\S+/, '')], ['CLOSING SOON', row0.replace(/^\S+/, '')]);
+  const w = show('portslade', close(4), '2026-12-31T15:55:51Z');
+  check('...a new message while it stands still: the words stay', [w.line, w.sub], why);
+  check('...30 s on', look('2026-12-31T15:56:19Z'), why);
+  const go = show('portslade', [{ start: '2026-12-31T15:57:27Z', predictedStart: '2026-12-31T15:57:27Z', end: '2026-12-31T15:59:47Z', trains: [t2E36] }], '2026-12-31T15:56:20Z');
+  check('...the train moves: the countdown as ever, at once', [go.line, go.sub], ['Closing in 1m 7s', 'Closed for 2m 20s']);
+  check('...and a later stop waits its own 3 s', [show('portslade', close(40), '2026-12-31T15:56:27Z').sub, look('2026-12-31T15:56:29Z')[1], look('2026-12-31T15:56:30Z')[1]],
+    ['Closed for 2m 20s', 'Closed for 2m 20s', 'or more Train slower than expected']);
+
+  // Yapton 29 Dec 2026, 16:52:45-16:53:28: the barrier down for 1N46 + 1N43, 1N43 slow: the opening stands still at 1m 55s.
+  const down = on => [{ start: '2026-12-29T16:51:13.826Z', predictedStart: '2026-12-29T16:51:13.826Z', end: new RealDate(RealDate.parse('2026-12-29T16:54:40Z') + on * 1000).toISOString(), barrier: 'down', closeConfirmed: true, openMin: true,
+      trains: [tr('1N46', 'down', 'Brighton', 'Southampton Central'), tr('1N43', 'up', 'Southampton Central', 'Brighton')] },
+    { start: '2026-12-29T17:01:55Z', predictedStart: '2026-12-29T17:01:55Z', end: '2026-12-29T17:04:27Z', barrier: 'awaiting', trains: [tr('2Y46', 'down', 'Brighton', 'Chichester')] }];
+  const o = show('yapton', down(0), '2026-12-29T16:52:45Z');
+  check('opening, the figure just stopped: as ever', [...o.box, o.row], ['BARRIERS CLOSED', 'Opening in 1m 55s', 'Open for 7m 20s', 'Now |  | Open in 1m 55s']);
+  check('...3 s: why, and "or more", in the box and the current row', [...look('2026-12-29T16:52:48Z'), /Open in 1m 55s or more/.test(firstRow())], ['Opening in 1m 55s', 'or more Train slower than expected', true]);
+  const og = show('yapton', [{ ...down(38)[0], openMin: undefined }, down(0)[1]], '2026-12-29T16:53:29Z');
+  check('...moving again: as ever', [og.line, og.sub, og.row], ['Opening in 1m 49s', 'Open for 6m 40s', 'Now |  | Open in 1m 49s']);
+  // A figure that is counting down never gets the words, however long the page is open.
+  const ticking = [{ start: '2026-12-31T16:10:00Z', predictedStart: '2026-12-31T16:10:00Z', end: '2026-12-31T16:12:20Z', trains: [t2E36] }];
+  show('portslade', ticking, '2026-12-31T16:00:00Z');
+  check('a countdown that runs: never', [5, 20, 40].map(s => look(new RealDate(RealDate.parse('2026-12-31T16:00:00Z') + s * 1000).toISOString())[1]), ['Closed for 2m 20s', 'Closed for 2m 20s', 'Closed for 2m 20s']);
 }
 
 console.log('\nAn hour or more away: hours and minutes, lengths to the nearest minute; nearer, nothing changes (Rich, 26 Dec 2026)');

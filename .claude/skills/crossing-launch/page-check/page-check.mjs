@@ -156,6 +156,7 @@ const BOX_LINES = [
   ['OPEN', ['Closing in', '12m 30s', 'or more'], ['Train slower than expected'], 1], ['CLOSING_SOON', ['Closing in', '1m 29s'], ['Closed for', '10m 40s']],
   ['CLOSING_SOON', ['Closing in', '1m 29s', 'or more'], ['Waiting for the train ahead'], 1], ['CLOSING_SOON', ['Train slower than expected']],
   ['CLOSING_SOON', ['Expected at', '18:53'], ['Open again in', '10m 24s']], ['CLOSED', ['Opening in', '10m 36s'], ['Open for', '13h 44m']],
+  ['OPEN', ['Closing in', '12m 30s'], { more: 'Train slower than expected' }], ['CLOSED', ['Opening in', '10m 36s'], { more: 'Train slower than expected' }],
   ['CLOSED', ['Opening in', '10m 36s'], ['Open until around', '10:26']], ['CLOSED', ['Opening once the train is clear']], ['CLOSED', ['Opening any moment']],
   ['CLOSED', ['No train expected \u2014 opening time unknown'], null, 1], [null, ['Network Rail data is unavailable']], [null, ['Can\u2019t reach the train data. Retrying\u2026']]];
 async function statusBoxCheck(path) {
@@ -177,9 +178,9 @@ async function statusBoxCheck(path) {
           setSign(st); setStatusTone(st || 'NONE'); card.classList.remove('st-long'); if (long) card.classList.add('st-long');
           q('#statusTitle').textContent = st ? PREDICT.stateLabel(st) : 'NO LIVE DATA'; setLine('statusMsg', when); setLine('statusSub', then);
           const box = card.getBoundingClientRect(), sign = q('#barrierWrap').getBoundingClientRect(), t = q('#statusTitle');
-          const spill = ['#statusTitle', '#statusMsg', '#statusSub'].filter(s => { const e = q(s), b = e.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || b.bottom > box.bottom - 8 || (s !== '#statusTitle' && b.right > sign.left + 1); });
+          const spill = ['#statusTitle', '#statusMsg', '#statusSub', '.status-note'].filter(s => { const e = q(s); if (!e) return false; const b = e.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || b.bottom > box.bottom - 8 || (s !== '#statusTitle' && b.right > sign.left + 1); });
           const more = q('.status-more'); if (more && more.offsetTop > q('.status-fig').offsetTop + 4 && innerWidth >= 360) spill.push('"or more" on a line of its own');
-          out.push([Math.round(box.height * 10) / 10, spill, when.concat(then || []).join(' '), document.documentElement.scrollWidth]);
+          out.push([Math.round(box.height * 10) / 10, spill, when.concat(then && then.more ? ['or more', then.more] : then || []).join(' '), document.documentElement.scrollWidth]);
         } return out; })())`));
       const h = [...new Set(r.map((x) => x[0]))];
       heights.push(width + ': ' + h.join('/'));

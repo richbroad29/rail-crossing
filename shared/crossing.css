@@ -43,6 +43,12 @@ h1.hdr-name{font-size:20px;line-height:1.2;letter-spacing:-.3px;margin-top:2px}
 .status-fig{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .status-clock{font-variant-numeric:normal}
 .status-more{white-space:nowrap}
+/* A countdown that stands still: "or more" and why, two small lines where "Closed for 2m 40s" was. The line keeps its height, so the
+   figure above it does not move (crossing.js setSub, rollSub); .75em fits each on one line from 320px up. */
+.status-swap{position:relative}
+.status-note{display:block;font-size:.75em;line-height:1.3;white-space:nowrap}
+.status-sub:has(.status-note){height:1.25em}
+.status-was{position:absolute;left:0;top:0;margin-top:0}
 
 /* The sign (crossing.js, SIGN). Only its colours are here; its outline is worked out in drawSign. The stroke rounds its corners. */
 .barrier-wrap{flex:none;width:96px;height:96px}
