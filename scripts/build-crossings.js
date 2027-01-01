@@ -59,6 +59,18 @@ const THEME = (() => {
   };
   return { browserBar: read('rc-browser-bar'), appSplash: read('rc-app-splash') };
 })();
+// The picture a shared link shows (Rich, 1 Jan 2027): a live crossing's own, the map for every other page. Both are made by
+// scripts/render-share-images.mjs. The ?v= is the picture's own fingerprint: Facebook and the rest keep a picture by its
+// address, so a remade one needs a new address to be fetched. No picture yet for a crossing = the map, and page-check.mjs fails.
+const shareTags = (id, name) => {
+  const own = id && fs.existsSync(path.join(ROOT, id, 'share.png')), rel = own ? `${id}/share.png` : 'shared/share-map.png';
+  const v = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, rel))).digest('hex').slice(0, 10);
+  const alt = own ? `Example of the ${name} page on a phone: the barriers are closed, with the time until they open and the next closures`
+    : 'Example map of level crossings: green where the barriers are open, red where they are closed';
+  return `<meta property="og:image" content="${SITE}/${rel}?v=${v}">\n<meta property="og:image:type" content="image/png">\n` +
+    `<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n` +
+    `<meta property="og:image:alt" content="${esc(alt)}">\n<meta name="twitter:card" content="summary_large_image">`;
+};
 const withTheme = t => t.replace(/\{\{themeColor\}\}/g, THEME.browserBar);
 const SITE = 'https://railcrossing.uk';
 const DEFS_REF = 'origin/backend-v2';
@@ -394,7 +406,7 @@ function page(id, d, r, template) {
   const about = aboutLive({ name: d.name, road: d.road, r, typeCode: f.typeCode, typeWords: f.typeWords, fw: f.fw });
   const raw = { jsonLd: jsonLd(id, d, r, f, about.qs.map(([q, ps]) => [q, ps.join(' ')])), localMap, nearby: me ? nearbyFold(id, me, DIR) : '',
     countyNav: cp ? `<a data-track="county-link: ${esc(id)} page footer" href="${esc(cp.path)}">${esc(f.county)} crossings</a>` : '',
-    about: aboutLiveHtml(about), figureCredit: figureCreditHtml(f.fw) };                    // {{{x}}}: inserted unescaped
+    about: aboutLiveHtml(about), share: shareTags(id, d.name), figureCredit: figureCreditHtml(f.fw) };                    // {{{x}}}: inserted unescaped
   const body = template.replace(/^<!--[\s\S]*?-->\n/, '');     // drop the template's own header
   return body
     .replace(/\{\{\{(\w+)\}\}\}/g, (m, k) => {
@@ -616,7 +628,7 @@ function homePage(defs, rows, dirText, dirUrl, template, countyList) {
   }, null, 1).replace(/</g, '\\u003c');
   const vals = { description, directoryUrl: dirUrl, liveCount: String(live.length), soonCountText: soonText,
     liveSentence, requestUrl: REQUEST_URL };
-  const raw = { liveList, jsonLd, countyList, downtimeQa: downtimeQa(defs) };
+  const raw = { liveList, jsonLd, countyList, downtimeQa: downtimeQa(defs), share: shareTags() };
   return template.replace(/^<!--[\s\S]*?-->\n/, '')
     .replace(/\{\{\{(\w+)\}\}\}/g, (m, k) => { if (!(k in raw)) throw new Error(`home template {{{${k}}}} has no source`); return raw[k]; })
     .replace(/\{\{(\w+)\}\}/g, (m, k) => { if (!(k in vals)) throw new Error(`home template {{${k}}} has no source`); return esc(vals[k]); });
@@ -865,6 +877,7 @@ function countyPage(county, entries, template) {
 
 // {{x}} values are escaped, {{{x}}} blocks inserted as HTML; the template's own header comment goes.
 function fill(template, vals, raw) {
+  raw = { share: shareTags(), ...raw };
   return template.replace(/^<!--[\s\S]*?-->\n/, '')
     .replace(/\{\{\{(\w+)\}\}\}/g, (m, k) => { if (!(k in raw)) throw new Error(`template value {{{${k}}}} has no source`); return raw[k]; })
     .replace(/\{\{(\w+)\}\}/g, (m, k) => { if (!(k in vals)) throw new Error(`template value {{${k}}} has no source`); return esc(vals[k]); });
@@ -957,7 +970,9 @@ const stamp = text => token ? text.replace(/((?:src|href)=")((?:\.\.\/)*(?:share
 for (const k of Object.keys(writes)) if (k.endsWith('.html')) writes[k] = stamp(writes[k]);
 
 // The sitemap last, once each page's final text is known: its dates say which pages changed.
-const differs = rel => { const full = path.join(ROOT, rel); return !fs.existsSync(full) || fs.readFileSync(full, 'utf8') !== writes[rel]; };
+// A new share picture is not a change to the page's content.
+const noShare = t => t.replace(/<meta (?:property="og:image|name="twitter:card)[^>]*>\n?/g, '');
+const differs = rel => { const full = path.join(ROOT, rel); return !fs.existsSync(full) || noShare(fs.readFileSync(full, 'utf8')) !== noShare(writes[rel]); };
 const sitemapPages = [['index.html', `${SITE}/`], ['about/index.html', `${SITE}/about/`]]
   .concat(listedLive.map(([id]) => [`${id}/index.html`, `${SITE}/${id}/`]))
   .concat(DIR.filter(e => e.pg).map(e => [`${e.pg}/index.html`, `${SITE}/${e.pg}/`]))

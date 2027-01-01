@@ -20,6 +20,7 @@ index.html                       Homepage: the crossing finder (GENERATED, see b
 manifest.webmanifest             Homepage app file (generated)
 portslade/index.html             The actual app (Boundary Road) (GENERATED from the template)
 portslade/local-map.webp/.json   Its About-block street map (scripts/render-local-maps.mjs); local-map-420/-610.webp = its smaller copies
+portslade/share.png              The picture a shared link to it shows; shared/share-map.png = every other page's (scripts/render-share-images.mjs)
 shared/predict.js                PREDICTION CORE — shared by BOTH apps (see below)
 shared/closure-card.js           Closure card markup — shared by BOTH apps (see below)
 shared/closure-card.css          Styles for the above; loaded by both apps
@@ -46,6 +47,7 @@ scripts/build-crossings.js       Generates every page/file marked generated, fro
 scripts/templates/               crossing-page.html, home-page.html
 scripts/render-local-maps.mjs    Makes each live crossing's local map picture (Mac + Chrome)
 scripts/local-map-sizes.mjs      Makes each picture's 420 and 610 wide copies (render-local-maps runs it; the pages offer all three)
+scripts/render-share-images.mjs  Makes the pictures shared links show (Mac + Chrome)
 scripts/render-icons.mjs         Makes the icon PNGs and favicon.ico from shared/icon.svg (Mac + Chrome)
 scripts/finder-test.js           Tests for shared/finder.js against the search rules
 README.md                        Almost empty
@@ -155,6 +157,14 @@ their own template and change to this one when they go live.
   animation frames back there: `node .claude/skills/crossing-audit/scripts/sign-test.js`.
 - **The status box is one height for every message**, 320 to 430px wide. A new or longer line: run `page-check.mjs`.
 - **Inside a fold, plain text under sub-headings:** nothing is folded twice. The street map is fetched when its fold opens.
+
+### The picture a shared link shows (Rich, 2027-01-01)
+
+A live crossing's page shows that page on a phone beside its name (`<id>/share.png`); every other page shows the homepage map with
+crossings open and closed (`shared/share-map.png`). 1200 x 630, made by `node scripts/render-share-images.mjs`, put in the pages by
+`shareTags()` in `build-crossings.js`.
+- **Examples, never live:** Facebook and WhatsApp keep their copy for days or weeks, so a real reading would be wrong when seen.
+- **Make them again, then rebuild,** when the crossing page's look changes or a crossing goes live (the map gains its dot).
 
 ### When the train data stops arriving (2026-12-27)
 

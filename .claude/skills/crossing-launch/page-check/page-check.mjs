@@ -24,6 +24,7 @@
 // every file 10 minutes and cannot be changed (PAGESPEED.md); it is reported, not failed.
 import http from 'node:http';
 import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { readFileSync, existsSync, statSync, mkdtempSync, rmSync, readdirSync } from 'node:fs';
@@ -211,6 +212,15 @@ function staticChecks(path) {
   // dependency tree, by choice (PAGESPEED.md).
   const pre = [...head.matchAll(/<link[^>]+rel="preload"[^>]*>/g)].map((m) => m[0]).filter((l) => /as="font"/.test(l));
   report(path, 'no font asked for early (it holds the first paint)', !pre.length, pre.join(' '));
+  // The picture a shared link shows: a live crossing's own, the map anywhere else (Rich, 1 Jan 2027). Facebook and WhatsApp
+  // crop any other shape, and keep a picture by its address, so the address carries the picture's fingerprint.
+  const og = (head.match(/property="og:image" content="https:\/\/railcrossing\.uk\/([^"?]+)\?v=(\w+)"/) || []).slice(1);
+  const wantPic = isLive(html) ? path.slice(1) + 'share.png' : 'shared/share-map.png';
+  const pic = og[0] && existsSync(join(ROOT, og[0])) ? readFileSync(join(ROOT, og[0])) : null;
+  const picWrong = !pic ? 'missing' : og[0] !== wantPic ? `${og[0]}, not ${wantPic}` : pic.readUInt32BE(16) !== 1200 || pic.readUInt32BE(20) !== 630 ? 'not 1200 x 630'
+    : pic.length > 300000 ? 'over 300 KB' : createHash('sha256').update(pic).digest('hex').slice(0, 10) !== og[1] ? 'remade since the pages were built'
+    : !/name="twitter:card" content="summary_large_image"/.test(head) ? 'twitter:card is not summary_large_image' : '';
+  report(path, 'the picture a shared link shows', !picWrong, picWrong ? `${picWrong}: node scripts/render-share-images.mjs${isLive(html) ? path.replace(/\//g, ' ').trimEnd() : ''}, then rebuild` : `${og[0]}, ${Math.round(pic.length / 1024)} KB`);
   if (IDS.some((id) => path === `/${id}/`)) {   // crossing pages only
     const img = (html.match(/<img src="local-map\.webp"[^>]*>/) || [])[0];
     // On a live page the picture is in the closed About fold, so it is fetched when that opens; on a coming-soon page it
