@@ -176,7 +176,7 @@ console.log('\nAn hour or more away: hours and minutes, lengths to the nearest m
     const next = p.heading === 'BARRIERS CLOSED' || !/^Closed for/.test(p.sub) ? null : p.sub;
     if (/\b(?!60 min)([6-9]\d|\d{3,})(m| min)/.test(all) || /\dh \d+m \d/.test(all) || (next && next !== p.row.split(' | ')[2])) bad.push(new RealDate(ms).toISOString() + ' ' + all);
     p.rows.map(r => r.split(' | ')).filter(r => r[0] !== 'Now').forEach(r => { pills.add(r[1]);
-      if (!/^(In (1 min|([2-9]|\d\d) mins|\d+h \d+m|under a minute)|Overdue)$/.test(r[1])) noPill.push(new RealDate(ms).toISOString() + ' ' + r.join(' | ')); });
+      if (!/^(In (1 min|([2-9]|\d\d) mins|\d+h \d+m)|Under 1 min|Overdue)$/.test(r[1])) noPill.push(new RealDate(ms).toISOString() + ' ' + r.join(' | ')); });
   }
   check('the whole day, ' + drawn + ' moments: none in long minutes, box and row agree', bad.slice(0, 3), []);
   check('...every row still to come has its pill, "1 min" or "2 mins"', noPill.slice(0, 3), []);

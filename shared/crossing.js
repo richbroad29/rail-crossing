@@ -473,21 +473,30 @@ function waitingRows(text) {
     '<button class="show-more-btn" type="button" tabindex="-1" aria-hidden="true" disabled style="visibility:hidden">Show more closures</button>';
 }
 
+// Puts the list on the page, with whatever goes with it further down. Rows that merge, split, swap or end slide to their new
+// places and the page below goes with them (list-motion.js); everything else, and every change out of sight, is put in place
+// at once. So is the answer to Show More (`listGrows`): a tap is answered now.
+var listGrows = false;
+function drawList(html, also) {
+  var list = $('closureList');
+  if (typeof LIST_MOTION !== 'undefined' && list.animate) LIST_MOTION.draw(list, html, !document.hidden && !listGrows, also);
+  else { list.innerHTML = html; also(); }
+}
+function hideShowMore() { $('showMoreBtn').classList.add('hidden'); }
+
 function renderClosures(periods) {
   // Before the first poll returns, leave the page's placeholder cards alone: rendering an empty
   // list then wrote "No upcoming closures" with no data behind it, and collapsed the list so the
   // page jumped when the closures arrived. After a failed poll, say there is no data (see liveData).
   if (liveData === 'loading') return;
   if (liveData === 'failed') {
-    $('closureList').innerHTML = waitingRows('No live data right now');
-    $('showMoreBtn').classList.add('hidden');
+    drawList(waitingRows('No live data right now'), hideShowMore);
     return;
   }
   // The backend cannot predict: the agreed message (Rich, 19 Nov) where the closures would be, and nothing else. The
   // page's own copy of it, in the site's typography (the backend sends the same words with straight apostrophes).
   if (outage) {
-    $('closureList').innerHTML = '<div class="empty">' + OUTAGE_TEXT + '</div>';
-    $('showMoreBtn').classList.add('hidden');
+    drawList('<div class="empty">' + OUTAGE_TEXT + '</div>', hideShowMore);
     return;
   }
   var now = new Date();
@@ -495,24 +504,27 @@ function renderClosures(periods) {
   var fcs = shownForecasts();
   var relevant = CLOSURE_CARD.relevant(periods, now);
   if (!relevant.length && !fcs.length) {
-    $('closureList').innerHTML = '<div class="empty">No upcoming closures</div>';
-    $('showMoreBtn').classList.add('hidden');
+    drawList('<div class="empty">No upcoming closures</div>', hideShowMore);
     return;
   }
-  $('closureList').innerHTML = CLOSURE_CARD.listHtml(periods, now, closuresVisible,
-    PREDICT.heldRef(now.getTime(), payloadAgeMs), { layout: 'rows', forecast: fcs });
+  drawList(CLOSURE_CARD.listHtml(periods, now, closuresVisible,
+    PREDICT.heldRef(now.getTime(), payloadAgeMs), { layout: 'rows', forecast: fcs }),
+    function () { drawShowMore(relevant.length, fcs.length); });
+}
+
+function drawShowMore(closures, forecasts) {
   // "Are there more?" is now the BACKEND's count, not the length of what it sent — the
-  // response is capped at what we asked for, so `relevant.length` can no longer answer it
+  // response is capped at what we asked for, so the number of `closures` can no longer answer it
   // and Show More would have hidden itself the moment the cap bound. Forecast trains are
   // rows of the same list, so they count too.
-  var haveMore = Math.max(closureTotal, relevant.length) + Math.max(forecastTotal, fcs.length);
+  var haveMore = Math.max(closureTotal, closures) + Math.max(forecastTotal, forecasts);
   if (haveMore > closuresVisible) {
     $('showMoreBtn').textContent = 'Show more closures';
     $('showMoreBtn').classList.remove('hidden');
     $('showMoreBtn').disabled = false;
     $('showMoreBtn').style.opacity = '';
     $('showMoreBtn').style.cursor = '';
-  } else if (closuresVisible > 3 && closuresVisible >= haveMore && (relevant.length > 0 || fcs.length > 0)) {
+  } else if (closuresVisible > 3 && closuresVisible >= haveMore && (closures > 0 || forecasts > 0)) {
     $('showMoreBtn').textContent = 'Return later for further closures';
     $('showMoreBtn').classList.remove('hidden');
     $('showMoreBtn').disabled = true;
@@ -529,8 +541,9 @@ function showMoreClosures() {
   if (closuresVisible + 1 > STREAM_LIMIT) stopStream();
   // The backend now sends only what we asked for, so "show more" needs more fetching, not
   // just more rendering. Refresh immediately rather than waiting for the next tick.
+  listGrows = true;
   renderClosures();
-  refreshData();
+  refreshData().then(function () { listGrows = false; });
 }
 
 // No data to describe (see liveData): say so in the status box, and put the sign back to the page's own LOADING look, a plain
