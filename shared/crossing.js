@@ -218,7 +218,7 @@ function setLine(id, line) {
 // The line under the figure when a countdown stops (up) and when it runs again (down), as on a departure board: the old words and
 // the new ones move as one strip behind the line's own edges. One movement, nothing fades, the figure above stays still (Rich,
 // 1 Jan 2027: "make sure the transition looks nice"). A change half-way turns round from where the strip is.
-var ROLL_MS = 300;
+var ROLL_MS = 1500;           // slow on purpose, as the closures list (Rich chose it on 1 Jan 2027, beside 300)
 var rolling = null;           // the roll under way: { was: the old words' copy, anims, done }
 function rollSub(line, up) {
   var el = $('statusSub'), box = el.parentNode, line1 = box.clientHeight, y = 0, edge = line1 - tall(el);
@@ -251,7 +251,7 @@ var slowShown = false;        // the line under the figure says "or more" now
 function setSub(line, sameState) {
   var slow = !!(line && line.more), el = $('statusSub');
   var rolls = slow !== slowShown && sameState && line && el._html && !document.hidden && typeof el.animate === 'function';
-  if (slow !== slowShown && !rolls && rolling) rolling.done();
+  if (rolling && (!sameState || !line || (slow !== slowShown && !rolls))) rolling.done();   // the state changed half-way: the words are simply there
   slowShown = slow;
   if (rolls) rollSub(line, slow); else setLine('statusSub', line);
 }
