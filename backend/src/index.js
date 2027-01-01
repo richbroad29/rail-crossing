@@ -96,7 +96,7 @@ function onVstp(msg) {
   vstpTimer = setTimeout(() => { vstpTimer = null; if (cifByCrossing) publishSchedules(cifByCrossing); }, VSTP_SETTLE_MS);
 }
 
-// Trains cancelled on the day (src/cancellations.js), from the movement feed: every crossing's berth-first engine reads the
+// Trains cancelled on the day, or changed to start beyond the crossing (src/cancellations.js), from the movement feed: every crossing's berth-first engine reads the
 // one store, and those the train is booked over work their list out again at once. It remembers the trains booked at our
 // crossings (publishSchedules); every message is kept in the day's file, for a train a later timetable brings in.
 const cancellations = new cancelled.Cancellations(new Set());

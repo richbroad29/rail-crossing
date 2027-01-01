@@ -1,0 +1,17 @@
+{"rx":"2026-12-21T17:40:16.716Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797874816000","from":"1414","to":"1385","descr":"2D43"}
+{"rx":"2026-12-21T17:41:52.710Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797874912000","from":"1385","to":"1387","descr":"2D43"}
+{"rx":"2026-12-21T17:43:31.708Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797875011000","from":"1387","to":"0101","descr":"2D43"}
+{"rx":"2026-12-21T17:44:37.720Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797875077000","from":"0101","to":"0103","descr":"2D43"}
+{"rx":"2026-12-21T17:45:12.967Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797875112000","from":"0103","to":"0105","descr":"2D43"}
+{"rx":"2026-12-21T17:47:02.185Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797875221000","from":"0105","to":"0110","descr":"2D43"}
+{"rx":"2026-12-21T17:48:10.502Z","type":"CC_MSG","msg_type":"CC","area_id":"X7","time":"1797875290000","to":"0110","descr":"2D54"}
+{"rx":"2026-12-21T17:52:08.177Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797875528000","from":"0110","to":"0106","descr":"2D54"}
+{"rx":"2026-12-21T17:53:19.857Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797875599000","from":"0106","to":"0104","descr":"2D54"}
+{"rx":"2026-12-21T17:53:48.128Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797875628000","from":"0104","to":"0102","descr":"2D54"}
+{"rx":"2026-12-21T17:54:33.257Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797875672000","from":"0102","to":"1382","descr":"2D54"}
+{"rx":"2026-12-21T17:54:58.468Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797875698000","from":"1382","to":"1378","descr":"2D54"}
+{"rx":"2026-12-21T17:57:09.685Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797875829000","from":"1378","to":"1376","descr":"2D54"}
+{"rx":"2026-12-21T17:58:03.561Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797875883000","from":"1376","to":"1415","descr":"2D54"}
+{"rx":"2026-12-21T18:00:15.951Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797876015000","from":"1415","to":"1417","descr":"2D54"}
+{"rx":"2026-12-21T18:01:26.438Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797876086000","from":"1417","to":"1423","descr":"2D54"}
+{"rx":"2026-12-21T18:04:22.894Z","type":"CA_MSG","msg_type":"CA","area_id":"X7","time":"1797876262000","from":"1423","to":"1427","descr":"2D54"}

@@ -1,0 +1,366 @@
+[
+ {
+  "crossing": "polegate",
+  "uid": "G26351",
+  "headcode": "1F57",
+  "category": "XX",
+  "operator": "SN",
+  "trainType": "passenger",
+  "power": "EMU",
+  "direction": "up",
+  "callsAtStation": true,
+  "callsAtApproach": null,
+  "stp": "P",
+  "runsAsRequired": false,
+  "daysPattern": "1111100",
+  "nonRail": false,
+  "estimatedCrossingTime": "19:13",
+  "estimatedCrossingMins": 1153.45,
+  "originMins": 1101,
+  "nearFromTiploc": "POLGATE",
+  "nearFromTime": "19:13",
+  "nearToTiploc": "STHRHMJ",
+  "nearToTime": "19:22",
+  "origin": "OREE",
+  "destination": "VICTRIC",
+  "source": "schedule",
+  "tt": {
+   "stationMins": 1152.5,
+   "dwellSecs": 60,
+   "line": "WILDJN",
+   "platform": null,
+   "origin": "OREE",
+   "dest": "VICTRIC",
+   "calls": [
+    "NRMNSBY",
+    "PVNSYAW",
+    "HMPDNPK",
+    "EBOURNE",
+    "LEWES",
+    "PLMPTON",
+    "WVLSFLD"
+   ],
+   "crossMins": 1153.45,
+   "lastCall": {
+    "tiploc": "POLGATE",
+    "mins": 1152.5
+   },
+   "before": {
+    "tiploc": "POLGATE",
+    "mins": 1152.5
+   },
+   "after": {
+    "tiploc": "STHRHMJ",
+    "mins": 1162
+   }
+  },
+  "legIndex": 0,
+  "legCount": 1,
+  "serviceDate": "2026-11-24"
+ },
+ {
+  "crossing": "pevensey",
+  "uid": "G26351",
+  "headcode": "1F57",
+  "category": "XX",
+  "operator": "SN",
+  "trainType": "passenger",
+  "power": "EMU",
+  "direction": "up",
+  "callsAtStation": true,
+  "callsAtApproach": null,
+  "stp": "P",
+  "runsAsRequired": false,
+  "daysPattern": "1111100",
+  "nonRail": false,
+  "estimatedCrossingTime": "18:50",
+  "estimatedCrossingMins": 1129.85,
+  "originMins": 1101,
+  "nearFromTiploc": "PVNSYAW",
+  "nearFromTime": "18:50",
+  "nearToTiploc": "WILDJN",
+  "nearToTime": "18:53",
+  "origin": "OREE",
+  "destination": "VICTRIC",
+  "source": "schedule",
+  "tt": {
+   "stationMins": 1129.5,
+   "dwellSecs": 30,
+   "line": "NRMNSBY",
+   "platform": null,
+   "origin": "OREE",
+   "dest": "VICTRIC",
+   "calls": [
+    "OREE",
+    "HASTING",
+    "STLNRWS",
+    "BEXHILL",
+    "CTNG",
+    "CODNBCH",
+    "NRMNSBY",
+    "HMPDNPK",
+    "EBOURNE",
+    "POLGATE"
+   ],
+   "crossMins": 1129.85,
+   "lastCall": {
+    "tiploc": "PVNSYAW",
+    "mins": 1129.5
+   },
+   "before": {
+    "tiploc": "PVNSYAW",
+    "mins": 1129.5
+   },
+   "after": {
+    "tiploc": "WILDJN",
+    "mins": 1133
+   }
+  },
+  "legIndex": 0,
+  "legCount": 1,
+  "serviceDate": "2026-11-24"
+ },
+ {
+  "crossing": "yapton",
+  "uid": "G26122",
+  "headcode": "1B20",
+  "category": "XX",
+  "operator": "SN",
+  "trainType": "passenger",
+  "power": "EMU",
+  "direction": "down",
+  "callsAtStation": true,
+  "callsAtApproach": null,
+  "stp": "P",
+  "runsAsRequired": false,
+  "daysPattern": "1111100",
+  "nonRail": false,
+  "estimatedCrossingTime": "11:46",
+  "estimatedCrossingMins": 705.75,
+  "originMins": 666,
+  "nearFromTiploc": "FORD",
+  "nearFromTime": "11:43",
+  "nearToTiploc": "BRHM",
+  "nearToTime": "11:49",
+  "origin": "HORSHAM",
+  "destination": "BOGNORR",
+  "source": "schedule",
+  "tt": {
+   "stationMins": 702.5,
+   "dwellSecs": 30,
+   "line": "ARUNDLJ",
+   "platform": "2",
+   "origin": "HORSHAM",
+   "dest": "BOGNORR",
+   "calls": [
+    "BILSHST",
+    "PULBRO",
+    "AMLY",
+    "ARUNDEL",
+    "BRHM",
+    "BOGNORR"
+   ],
+   "crossMins": 705.75,
+   "lastCall": {
+    "tiploc": "FORD",
+    "mins": 702.5
+   },
+   "before": {
+    "tiploc": "FORD",
+    "mins": 702.5
+   },
+   "after": {
+    "tiploc": "BRHM",
+    "mins": 709
+   }
+  },
+  "legIndex": 0,
+  "legCount": 1,
+  "serviceDate": "2026-12-02"
+ },
+ {
+  "crossing": "portslade",
+  "uid": "G26462",
+  "headcode": "1H57",
+  "category": "XX",
+  "operator": "SN",
+  "trainType": "passenger",
+  "power": "EMU",
+  "direction": "east",
+  "callsAtStation": true,
+  "callsAtApproach": false,
+  "stp": "P",
+  "runsAsRequired": false,
+  "daysPattern": "1111100",
+  "nonRail": false,
+  "estimatedCrossingTime": "19:18",
+  "estimatedCrossingMins": 1157.95,
+  "originMins": 1120,
+  "nearFromTiploc": "SHRHMBS",
+  "nearFromTime": "19:12",
+  "nearToTiploc": "HOVE",
+  "nearToTime": "19:21",
+  "origin": "LTLHMPT",
+  "destination": "VICTRIC",
+  "source": "schedule",
+  "tt": {
+   "stationMins": 1157,
+   "dwellSecs": 60,
+   "line": "SHRHMBS",
+   "platform": null,
+   "origin": "LTLHMPT",
+   "dest": "VICTRIC",
+   "calls": [
+    "ANGMRNG",
+    "GORNGBS",
+    "DRNGTOS",
+    "WWRTHNG",
+    "WORTHNG",
+    "LNCG",
+    "SHRHMBS",
+    "HOVE",
+    "PRSP",
+    "HASOCKS",
+    "BURGESH",
+    "HYWRDSH"
+   ],
+   "crossMins": 1157.95,
+   "lastCall": {
+    "tiploc": "PSLDAWH",
+    "mins": 1157
+   },
+   "before": {
+    "tiploc": "PSLDAWH",
+    "mins": 1157
+   },
+   "after": {
+    "tiploc": "HOVE",
+    "mins": 1160.5
+   }
+  },
+  "legIndex": 0,
+  "legCount": 1,
+  "serviceDate": "2026-12-02"
+ },
+ {
+  "crossing": "pevensey",
+  "uid": "L31400",
+  "headcode": "1F17",
+  "category": "XX",
+  "operator": "SN",
+  "trainType": "passenger",
+  "power": "EMU",
+  "direction": "up",
+  "callsAtStation": true,
+  "callsAtApproach": null,
+  "stp": "P",
+  "runsAsRequired": false,
+  "daysPattern": "1111100",
+  "nonRail": false,
+  "estimatedCrossingTime": "08:50",
+  "estimatedCrossingMins": 529.85,
+  "originMins": 502,
+  "nearFromTiploc": "PVNSYAW",
+  "nearFromTime": "08:50",
+  "nearToTiploc": "WILDJN",
+  "nearToTime": "08:53",
+  "origin": "OREE",
+  "destination": "VICTRIC",
+  "source": "schedule",
+  "tt": {
+   "stationMins": 529.5,
+   "dwellSecs": 60,
+   "line": "CODNBCH",
+   "platform": null,
+   "origin": "OREE",
+   "dest": "VICTRIC",
+   "calls": [
+    "OREE",
+    "HASTING",
+    "STLNRWS",
+    "BEXHILL",
+    "CTNG",
+    "CODNBCH",
+    "HMPDNPK",
+    "EBOURNE",
+    "POLGATE"
+   ],
+   "crossMins": 529.85,
+   "lastCall": {
+    "tiploc": "PVNSYAW",
+    "mins": 529.5
+   },
+   "before": {
+    "tiploc": "PVNSYAW",
+    "mins": 529.5
+   },
+   "after": {
+    "tiploc": "WILDJN",
+    "mins": 533
+   }
+  },
+  "legIndex": 0,
+  "legCount": 1,
+  "serviceDate": "2026-12-14"
+ },
+ {
+  "crossing": "pevensey",
+  "uid": "X41511",
+  "headcode": "2D54",
+  "category": "OO",
+  "operator": "SN",
+  "trainType": "passenger",
+  "power": "DMU",
+  "direction": "down",
+  "callsAtStation": true,
+  "callsAtApproach": null,
+  "stp": "N",
+  "runsAsRequired": false,
+  "daysPattern": "1111000",
+  "nonRail": false,
+  "estimatedCrossingTime": "18:00",
+  "estimatedCrossingMins": 1080.05,
+  "originMins": 1070,
+  "nearFromTiploc": "WILDJN",
+  "nearFromTime": "17:56",
+  "nearToTiploc": "PVNSYAW",
+  "nearToTime": "18:01",
+  "origin": "EBOURNE",
+  "destination": "ASHFKY",
+  "source": "schedule",
+  "tt": {
+   "stationMins": 1080.5,
+   "dwellSecs": 30,
+   "line": "WILDJN",
+   "platform": null,
+   "origin": "EBOURNE",
+   "dest": "ASHFKY",
+   "calls": [
+    "EBOURNE",
+    "HMPDNPK",
+    "CODNBCH",
+    "CTNG",
+    "BEXHILL",
+    "STLNRWS",
+    "HASTING",
+    "OREE"
+   ],
+   "crossMins": 1080.05,
+   "lastCall": {
+    "tiploc": "HMPDNPK",
+    "mins": 1074.5
+   },
+   "before": {
+    "tiploc": "WILDJN",
+    "mins": 1076
+   },
+   "after": {
+    "tiploc": "PVNSYAW",
+    "mins": 1080.5
+   }
+  },
+  "legIndex": 0,
+  "legCount": 1,
+  "serviceDate": "2026-12-21"
+ }
+]

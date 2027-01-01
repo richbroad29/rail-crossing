@@ -100,11 +100,12 @@ function context(id, opt) {
 
 // ---- the days: chosen once, before anything is fitted, and not moved afterwards ----
 // the app takes off the trains cancelled on the day (live-crossings ticket 16): a replayed day then needs their messages for itself and the two days before.
-// A file that starts late or stops early counts as missing: the server's own first one, 30 Dec 2026, starts at 09:45
-const CANCELS = path.join(ROOT, 'src/cancellations.js'), read = new Map();
+// A file that starts late or stops early counts as missing: the server's own first one, 30 Dec 2026, starts at 09:45. So does one kept without the
+// changes of start (ticket 19): tools/replay/cancellations-cut.js makes it again from the server's TRUST log.
+const CANCELS = path.join(ROOT, 'src/cancellations.js'), read = new Map(), { hasStarts } = require('./replay/cancelled-rows');
 function wholeDay(f, d) {
   const s = fs.statSync(f), k = `${f}|${s.size}|${s.mtimeMs}`; if (read.has(k)) return read.get(k);
-  let ok = false; try { const b = fs.readFileSync(f), l = (f.endsWith('.gz') ? zlib.gunzipSync(b) : b).toString().trim().split('\n'), h = x => (JSON.parse(x).rx - Date.parse(`${d}T00:00:00Z`)) / 36e5; ok = h(l[0]) >= -1 && h(l[0]) <= 1 && h(l[l.length - 1]) >= 23; } catch (e) { /* cut short or unreadable: not whole */ }
+  let ok = false; try { const b = fs.readFileSync(f), l = (f.endsWith('.gz') ? zlib.gunzipSync(b) : b).toString().trim().split('\n'), h = x => (JSON.parse(x).rx - Date.parse(`${d}T00:00:00Z`)) / 36e5; ok = h(l[0]) >= -1 && h(l[0]) <= 1 && h(l[l.length - 1]) >= 23 && hasStarts(l); } catch (e) { /* cut short or unreadable: not whole */ }
   read.set(k, ok); return ok;
 }
 const cancelsMissing = (logs, d) => [0, -1, -2].map(n => dayShift(d, n)).filter(x => !['', '.gz'].map(z => path.join(logs, 'cancellations', `cancellations-${x}.jsonl${z}`)).some(f => exists(f) && wholeDay(f, x)));

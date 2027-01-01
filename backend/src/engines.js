@@ -126,15 +126,16 @@ class CrossingEngines {
   // The trains Network Rail has cancelled today (src/cancellations.js): one store, given to every berth-first engine,
   // serving or shadow, whatever its definition says. The classic engine has no such field and is left as it was.
   useCancellations(store) { for (const [, , eng] of this.all()) if ('cancellations' in eng) eng.cancellations = store; }
-  // One run cancelled or reinstated ({ uid, day, cancelled }): each engine it is booked over works its list out again. A line
-  // in the daily log for each serving crossing (cat "cancelled"), `here`: is the crossing in the part cancelled.
-  cancellationChanged({ uid, day, cancelled }) {
+  // One run cancelled, reinstated or given a new start (cancellations.js apply): each engine it is booked over works its list
+  // out again. A line in the daily log for each serving crossing (cat "cancelled"; change "cancelled", "reinstated" or "starts"),
+  // `here`: is the train off the page here for it, the crossing in the part cancelled or before its new start.
+  cancellationChanged({ uid, day, cancelled, starts }) {
     for (const [id, role, eng] of this.all()) {
       if (typeof eng.cancellationChanged !== 'function') continue;
       const booked = eng.cancellationChanged(uid).filter(t => t.serviceDate === day);
       if (role !== 'serving') continue;
       for (const t of booked) this._log('cancelled', { crossing: id, uid, headcode: t.headcode, direction: t.direction, day,
-        booked: t.estimatedCrossingTime, change: cancelled ? 'cancelled' : 'reinstated', here: eng.cancellations.covers(t) });
+        booked: t.estimatedCrossingTime, change: starts !== undefined ? 'starts' : cancelled ? 'cancelled' : 'reinstated', here: eng.cancellations.covers(t) });
     }
   }
 

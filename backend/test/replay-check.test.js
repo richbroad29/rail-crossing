@@ -75,6 +75,8 @@ console.log('B. Scoring a made-up day');
   check('14: one still listed for 30 min: FAIL, named', g14(logs([off({ listedSecs: 1800 })])), ['FAIL', '1 cancelled before due, 1 still listed (2026-12-01 2U53 due 11:00, 1800 s), 0 ran all the same']);
   check('14: gone within 5 s of the message: PASS', g14(logs([off({ listedSecs: 5 })]))[0], 'PASS');
   check('14: one that ran all the same is named', g14(logs([off({ crossed: T0 + 3700e3 })])), ['PASS', '1 cancelled before due, 0 still listed, 1 ran all the same (2026-12-01 2U53 due 11:00)']);
+  check('14: trains changed to start beyond the crossing counted with them; one still listed: FAIL', [g14(logs([off(), off({ starts: true })])), g14(logs([off({ starts: true, listedSecs: 1800 })]))],
+    [['PASS', '2 cancelled or starting beyond the crossing (1) before due, 0 still listed, 0 ran all the same'], ['FAIL', '1 cancelled or starting beyond the crossing (1) before due, 1 still listed (2026-12-01 2U53 due 11:00, 1800 s), 0 ran all the same']]);
   check('14: reinstated, or cancelled only once it was due: not counted', g14(logs([off({ reinstated: T0 + 60e3, listedSecs: 900 }), off({ cancelled: T0 + 3601e3, listedSecs: 900 })]))[1], '0 cancelled before due, 0 still listed, 0 ran all the same');
   check('14: no cancellations in the logs, or a day short of them: FAIL', [g14(null), g14({ days: 2, messages: 9, trains: [] }), g14({ days: 3, messages: 0, trains: [] })].map(x => x[0]), ['FAIL', 'FAIL', 'FAIL']);
   // The count behind it: a row is the cancelled train's only if it is that day's (Pevensey, 24 Nov 2026: 1U10, and the next day's from 18:08).
