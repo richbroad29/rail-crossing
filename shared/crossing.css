@@ -150,6 +150,7 @@ h1.hdr-name{font-size:20px;line-height:1.2;letter-spacing:-.3px;margin-top:2px}
 .modal ol{font-size:14px;color:var(--rc-text-2);line-height:1.8;padding-left:20px;margin-bottom:12px}
 .modal-close{width:100%;height:46px;border-radius:10px;border:none;background:var(--rc-accent);color:var(--rc-on-accent);font-family:inherit;font-weight:650;font-size:15px;cursor:pointer;margin-top:8px}
 .modal-close:active{background:var(--rc-accent-press)}
+#closureList{position:relative}   /* rows leaving are laid over it (list-motion.js) */
 .show-more-btn{width:100%;height:44px;margin-top:12px;background:none;border:1px solid var(--rc-accent);border-radius:8px;color:var(--rc-accent);font-family:inherit;font-size:14px;font-weight:650;cursor:pointer}
 .show-more-btn:active{background:var(--rc-press)}
 .show-more-btn:disabled{cursor:default}

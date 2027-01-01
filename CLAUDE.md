@@ -23,6 +23,7 @@ portslade/local-map.webp/.json   Its About-block street map (scripts/render-loca
 shared/predict.js                PREDICTION CORE — shared by BOTH apps (see below)
 shared/closure-card.js           Closure card markup — shared by BOTH apps (see below)
 shared/closure-card.css          Styles for the above; loaded by both apps
+shared/list-motion.js            How the closures list moves: merges, splits, swaps, a closure ending (see "The closures list moves")
 shared/crossing.js               Public app: presentation over the core
 shared/stream.js                 Server push, the page's side: holds what GET /crossing/<id>/stream sent (backend push.js); crossings with push: true
 shared/crossings.json            Per-crossing config (timing params, IDs, feedback URL)
@@ -136,8 +137,8 @@ feedback Sheet and saved replays carry the old words, so `detect.py` and `regres
 - **Three lines, and the page's one countdown (Rich, 28-29 Dec 2026):** the state; when it changes; how long that lasts.
   Open and closing soon: "Closing in 5m 14s" / "Closed for 1m 40s". Closed: "Opening in 1m 36s" / "Open for 11 mins". Every
   other case is in `statusLines()` in `shared/crossing.js`. The first closure row has its
-  pill all the same: without it the row looked like a fault. Row pills are whole minutes, "In 1 min", "In 2 mins", never
-  seconds (Rich, 30 Dec 2026).
+  pill all the same: without it the row looked like a fault. Row pills are whole minutes, "In 2 mins", "In 1 min",
+  then "Under 1 min", never seconds (Rich, 30 Dec 2026 and 1 Jan 2027).
 - "Barriers closed" is the longest heading: the type size in `shared/crossing.css` (`.status-title`) is set from its width, so
   it fills the box on one line at every width. Change that sum for a longer heading.
 - Questions people search for keep "down" ("How much does … go down?").
@@ -202,11 +203,27 @@ in `shared/menu.css`: a `<button>` gets it by itself; a new link drawn as a butt
 `::after` keeps the full size pressable, because a click on the very edge of a shrunken button is otherwise lost. The
 Nearby cards change colour only: shrinking one makes their swipeable strip jump 4px sideways.
 
-Movement on the public pages (2026-12-27): only an answer to a tap, or the barrier itself, moves. Things that open also
+Movement on the public pages (2026-12-27): only an answer to a tap, the barrier itself, or the rows of the closures list
+(below) moves. Things that open also
 close (menu, pop-ups, the map's card), as CSS transitions on the `hidden` attribute (`transition-behavior:allow-discrete`,
 with the old look for browsers without it), so they can be interrupted. The curves are `--rc-ease-out` and
 `--rc-ease-drawer` in theme.css. The sign folds only from a state already drawn (`bw-moves`), and the refresh icon turns
 only for a tap, never for the page's own 10 s poll. Everything has a `prefers-reduced-motion` form that fades instead.
+
+### The closures list moves (Rich, 2027-01-01)
+
+When closures merge, split, swap or end, every train slides from where it was to where it is, over 1.25 s, and everything below
+the list goes with it ("It should all move together and seamlessly"). `shared/list-motion.js` does it; `drawList()` in
+`shared/crossing.js` is the only thing that writes `#closureList`.
+- **Words and figures never move.** They are written in place, in the same rows, every second, also in the middle of a movement.
+- **One sheet:** transforms only, one length, one curve, one start time, the page below included. Never animate a height: it
+  drifts from the transforms.
+- **A row keeps its height when its words change.** The pill's column has a fixed width, and the first line is never lower than
+  a pill. A wider pill than "Under 1 min" brings the jumping back.
+- **Which train is which** is read from the rows' `data-t` (headcode), `data-r` (route) and `data-at` (minutes): a timetable row
+  has no headcode, so it is paired with its train by route and time, within 10 minutes.
+- **At once, not moved:** the answer to Show more, a page out of sight, data going and coming back.
+- Check it, after building: `node .claude/skills/crossing-audit/scripts/list-motion-test.js` (real browser, ~12 s).
 
 ### The look lives in `shared/theme.css` (2026-11 rebrand, "Seaside")
 

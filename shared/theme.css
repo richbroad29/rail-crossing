@@ -215,11 +215,12 @@
   --rc-browser-bar:var(--sea-700);
   --rc-app-splash:var(--sand-50);
 
-  /* movement (2026-12-27): the two curves for things that open and close. Both start fast, so the page answers
-     the tap at once, and settle gently. Colour changes keep plain `ease`; the sign's fold has its own
-     (crossing.js setSign). */
+  /* movement (2026-12-27): the two curves for things that open and close, which start fast, so the page answers
+     the tap at once, and settle gently; then the one for rows that move (2027-01-01). Colour changes keep plain
+     `ease`; the sign's fold has its own (crossing.js setSign). */
   --rc-ease-out:cubic-bezier(.23,1,.32,1);     /* pop-ups, the map's card, an answer unfolding */
   --rc-ease-drawer:cubic-bezier(.32,.72,0,1);  /* the menu: the curve iPhone sheets use */
+  --rc-ease-move:cubic-bezier(.77,0,.175,1);   /* the closures list: rows already on the page going somewhere else (list-motion.js) */
 
   /* the debug panel (?debug=1, internal) */
   --rc-debug-bg:var(--sand-100);

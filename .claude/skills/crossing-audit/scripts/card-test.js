@@ -177,7 +177,7 @@ console.log('\nRow layout: an upcoming closure\n');
   check('how soon in the pill, fmtWhen capitalised, always whole minutes', /cr-pill">([^<]*)</.exec(row)[1],
         (s => s.charAt(0).toUpperCase() + s.slice(1))(P.fmtWhen(upcoming[0].predictedStart - T0, true)));
   // ...however sure the time is: the signalling's narrowest windows gave "In 2m 57s", the status box's own figure again.
-  [['protecting', 177, 'In 3 mins'], ['protecting', 80, 'In 1 min'], ['imminent', 100, 'In 2 mins'], ['imminent', 30, 'In under a minute']].forEach(([berth, s, want]) => {
+  [['protecting', 177, 'In 3 mins'], ['protecting', 80, 'In 1 min'], ['imminent', 100, 'In 2 mins'], ['imminent', 30, 'Under 1 min']].forEach(([berth, s, want]) => {
     const p = { ...upcoming[0], start: new Date(T0 + s * 1000), predictedStart: new Date(T0 + s * 1000), window: { imminent: berth === 'imminent', halfWidthSecs: berth === 'imminent' ? 0 : 30 } };
     check('pill, ' + berth + ', ' + s + ' s', /cr-pill">([^<]*)</.exec(C.rowHtml(p, new Date(T0)))[1], want);
   });

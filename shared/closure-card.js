@@ -173,12 +173,21 @@
 
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
+  // What list-motion.js tells rows and trains apart by: data-at, a row's time in minutes; data-t, a train's headcode (a
+  // timetable row has none until its train is on the signalling); data-r, its route.
+  function atAttr(d) { return ' data-at="' + Math.round(d.getTime() / 60000) + '"'; }
+  function trainLine(t) {
+    return '<span data-t="' + (t.headcode ? esc(t.headcode + '/' + t.direction) : '') + '" data-r="' + esc(t.origin + '>' + t.destination + '/' + t.direction) +
+      '" class="cr-train">' + esc(t.origin) + ' → ' + esc(t.destination) + esc(typeLabel(t)) + '</span>';
+  }
+
   // The same closure as a ROW — the public app's layout since the 2026-11 rebrand. Left: when it
   // closes ("Now" for the current one), with how long underneath ("Closed for 2m 30s", or for the
   // current one "Open in 1m 12s"). Middle: every train, origin → destination. Right: how soon, in a
   // pill ("In 8 mins"), on every row, the first too: the status box counts down to that one as well, but without
-  // its pill it looked like a fault. Always whole minutes, "In 1 min", "In 2 mins", down to "In under a minute": the seconds
-  // are the box's (Rich, 30 Dec 2026). The observer keeps cardHtml, whose pill has seconds when the window is narrow.
+  // its pill it looked like a fault. Always whole minutes, "In 2 mins", "In 1 min", down to "Under 1 min": the seconds are the
+  // box's (Rich, 30 Dec 2026; the last one was "In under a minute" until 1 Jan 2027, so wide that it re-wrapped the names).
+  // The observer keeps cardHtml, whose pill has seconds when the window is narrow.
   //
   // Same values, same formatters and the same held / imminent rules as cardHtml — only arranged
   // differently — so the two layouts cannot describe one closure two ways. (One difference, Rich 26 Dec 2026: "Closed for" is
@@ -218,16 +227,13 @@
         if (p.end.getTime() > t) under = 'Open in ' + P.fmtCountdown(p.end.getTime() - t);
       } else {
         when = P.fmtShort(pStart);
-        pill = cap(P.fmtWhen(pStart.getTime() - t, true));
+        pill = pStart.getTime() - t < 60000 ? 'Under 1 min' : cap(P.fmtWhen(pStart.getTime() - t, true));
       }
     }
-    var html = '<div class="cr-row' + (isCurrent ? ' cr-current' : '') + '">';
+    var html = '<div class="cr-row' + (isCurrent ? ' cr-current' : '') + '"' + atAttr(startsAt) + '>';
     html += '<span class="cr-when' + whenCls + '">' + esc(when) + '</span>';
     html += '<span class="cr-trains">';
-    for (var j = 0; j < p.trains.length; j++) {
-      var tr = p.trains[j];
-      html += '<span class="cr-train">' + esc(tr.origin) + ' → ' + esc(tr.destination) + esc(typeLabel(tr)) + '</span>';
-    }
+    for (var j = 0; j < p.trains.length; j++) html += trainLine(p.trains[j]);
     html += '</span>';
     if (pill) html += '<span class="cr-pill' + pillCls + '">' + esc(pill) + '</span>';
     // A line carrying a clock time ("Was due to open at 18:55") is set in normal figures: the tabular colon reads "18 : 55".
@@ -244,9 +250,9 @@
   // barrier will be down is not known until the train is on the signalling.
   function forecastRowHtml(f, now) {
     var look = P.forecastLook(f, now.getTime()), seen = look === 'forecast';
-    var html = '<div class="cr-row cr-forecast">';
+    var html = '<div class="cr-row cr-forecast"' + atAttr(f.at) + '>';
     html += '<span class="cr-when' + (seen ? '' : ' cr-held') + '">' + esc(seen ? P.fmtShort(f.at) : '—') + '</span>';
-    html += '<span class="cr-trains"><span class="cr-train">' + esc(f.origin) + ' → ' + esc(f.destination) + esc(typeLabel(f)) + '</span></span>';
+    html += '<span class="cr-trains">' + trainLine(f) + '</span>';
     if (!seen) html += '<span class="cr-pill">' + (look === 'delayed' ? 'Delayed' : 'Not yet seen') + '</span>';
     html += '<span class="cr-under">' + esc(seen ? 'Expected around ' + P.fmtShort(f.at) : 'Time not known yet') + '</span>';
     return html + '</div>';
