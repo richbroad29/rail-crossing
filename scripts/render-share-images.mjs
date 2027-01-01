@@ -90,28 +90,31 @@ p{font-size:18px;line-height:1.35;font-weight:500;color:var(--rc-on-hero-dim);ma
 const BRAND = '<div class="brand"><img src="/shared/icon.svg" alt="">railcrossing.uk</div>';
 const crossingPicture = e => `${HEAD}<div class="words">${BRAND}<h1><span id="name">${esc(e.name.replace(/\s+level crossing$/i, ''))}</span><span>level crossing</span></h1>
 <p>See when the barriers<br>open and close</p></div><div class="phone"><div class="screen"><iframe src="/${e.id}/"></iframe></div></div>
-<script>var n=document.getElementById('name');for(var s=34;s>24&&n.scrollHeight>s*1.06*2+4;s--)n.parentNode.style.fontSize=s+'px';
+<script>var n=document.getElementById('name');for(var s=34;s>24&&(n.scrollHeight>s*1.06*2+4||n.scrollWidth>n.clientWidth);s--)n.parentNode.style.fontSize=s+'px';
 window.ready=function(){var d=document.querySelector('iframe').contentDocument,t=d&&d.getElementById('statusTitle');
 return !!t&&/^barriers closed$/i.test(t.textContent)&&d.querySelectorAll('.cr-row:not(.cr-skel)').length>=3&&d.fonts.status==='loaded'&&document.fonts.status==='loaded'}</script>`;
 
 // ---- the map ------------------------------------------------------------------------------------
 // The homepage's base map and dots, drawn bigger: a shared picture is seen about 350 px wide. Every other live crossing,
 // west to east, is shown closed, so there are always both colours; closed goes on top, as on the site (Rich, 31 Dec 2026).
-// The words sit in the sea: the picture is fitted with 140 px clear under the southernmost live crossing. Should the
-// live crossings ever leave the coast, look at it again.
+// The words sit in the sea: the picture is fitted with 140 px clear under VIEW, the stretch of Sussex coast Rich approved
+// (Yapton to Pevensey, 1 Jan 2027). It is fixed: fitted to every live crossing, one in London zoomed it out to France, with
+// the Sussex dots in a heap. A live crossing outside it is named when this runs; moving the view is Rich's choice.
+const VIEW = [[-0.60844, 50.79544], [0.34377, 50.83568]];
+const inView = e => e.lon >= VIEW[0][0] - .05 && e.lon <= VIEW[1][0] + .05 && e.lat >= VIEW[0][1] - .05 && e.lat <= VIEW[1][1] + .1;
 function mapPicture() {
   const R = 10, RING = 2.2, box = Math.round(R * 2 + 6);
-  const at = Object.fromEntries(live.map((e, i) => [e.id, i % 2 === 0]));
+  const at = Object.fromEntries(live.filter(inView).map((e, i) => [e.id, i % 2 === 0]));
   const data = { type: 'FeatureCollection', features: dir.map(e => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [e.lon, e.lat] },
     properties: { live: !!e.id, closed: !!at[e.id] } })) };
-  const lons = live.map(e => e.lon), lats = live.map(e => e.lat);
-  const bounds = [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
+  const away = live.filter(e => !inView(e)).map(e => e.id);
+  if (away.length) console.log(`not on the map picture, which shows the Sussex coast: ${away.join(', ')}. Tell Rich; the view is VIEW in this file`);
   return `${HEAD}<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
 <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script><script src="/shared/map-style.js"></script>
 <div id="m"></div><div class="sea">${BRAND}<h1>Live level crossing barrier times</h1><div class="key"><span><i></i>Open</span><span><i class="c"></i>Closed</span><span><i class="s"></i>Coming soon</span></div></div>
 <div class="cr">© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap</div><script>
 var done=false;window.ready=function(){return done&&document.fonts.status==='loaded'};
-var map=new maplibregl.Map({container:'m',style:'https://tiles.openfreemap.org/styles/${T('map-base')}',bounds:${inScript(bounds)},fitBoundsOptions:{padding:{top:95,bottom:140,left:40,right:40}},
+var map=new maplibregl.Map({container:'m',style:'https://tiles.openfreemap.org/styles/${T('map-base')}',bounds:${inScript(VIEW)},fitBoundsOptions:{padding:{top:95,bottom:140,left:40,right:40}},
   interactive:false,attributionControl:false,fadeDuration:0,preserveDrawingBuffer:true});
 function sign(){var P=4,r=${R}*P,n=2*Math.ceil(r+${RING}*P+2),m=n/2,c=document.createElement('canvas');c.width=c.height=n;var x=c.getContext('2d');
   function disc(q,f){x.fillStyle=f;x.beginPath();x.arc(m,m,q,0,7);x.fill()}disc(r+${RING}*P,'${T('pin-live-ring')}');disc(r,'${T('pin-closed')}');

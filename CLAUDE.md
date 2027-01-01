@@ -165,6 +165,9 @@ crossings open and closed (`shared/share-map.png`). 1200 x 630, made by `node sc
 `shareTags()` in `build-crossings.js`.
 - **Examples, never live:** Facebook and WhatsApp keep their copy for days or weeks, so a real reading would be wrong when seen.
 - **Make them again, then rebuild,** when the crossing page's look changes or a crossing goes live (the map gains its dot).
+- **The map's view is fixed** (`VIEW` in the script): the Sussex coast, words in the sea, as Rich approved it. Fitted to every live
+  crossing, one in London shrank Sussex to a heap with France beside it. The script names a live crossing outside the view:
+  tell Rich, moving it is their choice.
 
 ### When the train data stops arriving (2026-12-27)
 
@@ -373,6 +376,9 @@ sudo systemctl restart rail-crossing            # ~90s reparse on boot
 sudo systemctl status rail-crossing --no-pager  # confirm "active (running)"
 ```
 
+- **After any stop of more than 2 minutes (ours, or the feed silent), wait an hour from the moment the feed is back before
+  restarting again.** A start reloads the last hour and can't see a gap inside it: trains that have gone come back as standing
+  (31 Dec 2026, four closures at Polegate over 3 minutes late). An ordinary restart (feed silent 11-55 s) is not such a stop.
 - **Use `--ff-only`, never `reset --hard`.** `reset --hard` silently discards
   any local commits or uncommitted changes on the VPS to force a match with
   origin. `--ff-only` refuses and errors out if histories have diverged, so a

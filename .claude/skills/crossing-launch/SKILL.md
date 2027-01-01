@@ -83,7 +83,8 @@ into `~/rc-data/launch/jobs` while it runs (0: no new job). In order, each step 
 `look` marks go into the report for Rich to weigh; `stop` marks stop.
 
 **Trains cancelled on the day are off the page** (Rich, 28 Dec 2026; gate 14 of the old process, now one of the marks). No setting: every crossing has it from the shared code (`src/cancellations.js`). A
-train still listed over 5 s after it is cancelled stops the launch, unless the signalling has it. The days need `cancellations/` in the log copy: `pack-sync.sh` brings what the server has written, and
+train still listed over 5 s after it is cancelled stops the launch, unless the signalling has it. **Trains changed on the day to START beyond the crossing** (live 31 Dec 2026) leave the page the
+same way: the same mark counts both, and a day whose kept messages lack the changes of start can't be used. The days need `cancellations/` in the log copy: `pack-sync.sh` brings what the server has written, and
 `tools/replay/cancellations-cut.js` makes older days from its TRUST log. The records start on 19 Nov 2026 at 21:52. A file that covers part of its day counts as missing, so these days can't be used: 19-21 Nov and 9-13 Dec.
 
 **A train standing still on its way in is never "Not yet seen"** (Rich, 30 Dec 2026; gate 15 of the old process, now two of the marks). No setting either: it reads "Delayed", which must be right (the barrier 1 minute
@@ -146,12 +147,15 @@ One after the other. A step that fails stops the ones after it.
 1. **The branch onto `backend-v2`**: merge, `npm test`, push.
 2. **Network Rail, without connecting**: on the server, `/health` `nrod.holdUntil` null and `nrod.lastRefusalAt` over 21 minutes old, no `refused our login` in the journal (a short `--since`). A hold = wait it out.
    **Never open a test connection**, from any machine: during a ban each attempt restarts its 20 minutes.
+   A stop of more than 2 minutes in the last hour = wait the hour out (`CLAUDE.md`).
 3. **Deploy** (`CLAUDE.md`, "Deploying the backend"): fetch, review, `merge --ff-only`. **Before the restart**, copy each crossing's `server-runs/` to the server and add it to the server's history:
    `node tools/launch/merge-runs.js data/logs/runs <the copied folder> <id> <a backup folder>`, read what it says, then again with `--write`. Then restart.
 4. **Verify**: every feed connected once, ~10 s apart; a normal first 5-minute berth count; `/health` ok; `https://api.railcrossing.uk/crossing/<id>/stream` gives a snapshot at once; the `Page record:` line names the crossing. An hour later, `free -m` over 250 MB available.
-5. **The pages**: `git fetch`, `node scripts/build-crossings.js`, `node scripts/render-share-images.mjs <id> [<id>...]` (the picture a shared link shows, with real routes from the server just started, and the map with its new dots; look at each `<id>/share.png` and `shared/share-map.png`), `node scripts/build-crossings.js` again, `--check`, `sh scripts/bump-assets.sh` if `shared/` changed, then **the page check, which must print PASS**:
+5. **The pages**: `git fetch`, `node scripts/build-crossings.js`, `node scripts/render-share-images.mjs <id> [<id>...]` (the picture a shared link shows, with real routes from the server just started, and the map with its new dots; look at each `<id>/share.png` and `shared/share-map.png`. The map shows the Sussex coast only: if it says a crossing is not on it, tell Rich), `node scripts/build-crossings.js` again, `--check`, `sh scripts/bump-assets.sh` if `shared/` changed, then **the page check, which must print PASS**:
    `node .claude/skills/crossing-launch/page-check/page-check.mjs <id> [<id>...]`. It runs Google's own test as a phone and a computer, so nobody runs PageSpeed by hand, and holds the status box to one height for every message at every phone width. Then push.
 6. **After the push**: `node .claude/skills/crossing-audit/scripts/stale-check.js` on the running page; `curl -s -A OAI-SearchBot https://railcrossing.uk/<id>/` shows the title, the heading and the words of its three folds; `node scripts/indexnow.mjs /<id>/ /`.
+   Tell Rich: before first posting the new link on Facebook, put it through https://developers.facebook.com/tools/debug/ (**Debug**, then
+   **Scrape Again**) until the picture shows. A post can go out with no title or picture (1 Jan 2027, the homepage), and keeps that card.
 7. A new state or new words on a page go into the design system (`CLAUDE.md`).
 
 **A FAIL that looks wrong:** run the same check on a live crossing's page first. If it fails there too, the check is wrong: fix the check and go on. (Polegate waited 24 hours for a second word over a fault in the check itself.)
