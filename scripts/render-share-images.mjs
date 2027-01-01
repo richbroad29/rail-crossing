@@ -55,6 +55,7 @@ async function routes(id) {
     seen.add(key); out.push([t.origin, t.destination]);
   }
   if (!out.length) throw new Error(`${id}: no passenger trains listed just now; run it again in the daytime`);
+  if (out.length === 1) out.push([out[0][1], out[0][0]]);      // one route left, late in the evening: its trains come back the other way
   return CLOSURES.map((c, i) => out[i % out.length]);
 }
 function payload(id, rts) {
@@ -88,7 +89,7 @@ p{font-size:18px;line-height:1.35;font-weight:500;color:var(--rc-on-hero-dim);ma
 .key .s{width:9px;height:9px;background:var(--rc-pin-soon)}.cr{position:absolute;right:0;bottom:0;font-size:7.5px;line-height:1.2;color:var(--rc-dim);background:rgba(255,255,255,.72);padding:1px 4px;border-radius:3px 0 0 0}</style>`;
 const BRAND = '<div class="brand"><img src="/shared/icon.svg" alt="">railcrossing.uk</div>';
 const crossingPicture = e => `${HEAD}<div class="words">${BRAND}<h1><span id="name">${esc(e.name.replace(/\s+level crossing$/i, ''))}</span><span>level crossing</span></h1>
-<p>See when the barriers go down, and when they come up</p></div><div class="phone"><div class="screen"><iframe src="/${e.id}/"></iframe></div></div>
+<p>See when the barriers<br>open and close</p></div><div class="phone"><div class="screen"><iframe src="/${e.id}/"></iframe></div></div>
 <script>var n=document.getElementById('name');for(var s=34;s>24&&n.scrollHeight>s*1.06*2+4;s--)n.parentNode.style.fontSize=s+'px';
 window.ready=function(){var d=document.querySelector('iframe').contentDocument,t=d&&d.getElementById('statusTitle');
 return !!t&&/^barriers closed$/i.test(t.textContent)&&d.querySelectorAll('.cr-row:not(.cr-skel)').length>=3&&d.fonts.status==='loaded'&&document.fonts.status==='loaded'}</script>`;
